@@ -253,6 +253,12 @@ jobs:
             echo "Verified ${ART} ($(du -h "$LOCAL_ART" | cut -f1))."
           done
 
+      - name: Verify & restore bundled Quran corpora (114 surahs / 6236 ayahs)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/ensure_quran_assets.py
+
       - name: Verify Kotlin compilation
         shell: bash
         run: |
@@ -302,6 +308,17 @@ jobs:
 
           [ -f "$APK_PATH" ] && [ -s "$APK_PATH" ] || { echo "::error::APK missing or empty: $APK_PATH"; exit 1; }
           unzip -t "$APK_PATH" > /dev/null
+          python3 -c '
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as zf:
+              names = set(zf.namelist())
+          required = ["quran_hafs", "quran_warsh", "quran_fr_hamidullah", "quran_en_sahih"]
+          for base in required:
+              candidates = [f"assets/{base}.json", f"assets/{base}.json.gz"]
+              match = next((c for c in candidates if c in names), None)
+              assert match, f"Missing Quran corpus in APK: {candidates}"
+              print("APK Quran asset verified:", match)
+          ' "$APK_PATH"
 
           AAPT2="$(find "${ANDROID_SDK_ROOT}/build-tools" -name aapt2 2>/dev/null | sort -V | tail -n 1 || true)"
           [ -x "$AAPT2" ] || { echo "::error::aapt2 not found"; exit 1; }

@@ -323,8 +323,17 @@ class BismillahMissionTest {
                 assertEquals(6236, db.riwayaDao().countForRiwaya("warsh"))
                 val fatiha1 = db.quranDao().getAyah(1, 1)
                 assertNotNull(fatiha1)
-                assertTrue(fatiha1!!.translationFr.isNotBlank())
+                assertTrue(fatiha1!!.textUthmani.isNotBlank())
+                assertTrue(fatiha1.translationFr.isNotBlank())
                 assertTrue(fatiha1.translationEn.isNotBlank())
+                val nas6 = db.quranDao().getAyah(114, 6)
+                assertNotNull(nas6)
+                assertTrue(nas6!!.textUthmani.isNotBlank())
+                assertTrue(nas6.translationFr.isNotBlank())
+                assertTrue(nas6.translationEn.isNotBlank())
+                val warshNas = db.riwayaDao().getAyahsForSurah("warsh", 114)
+                assertEquals(6, warshNas.size)
+                assertTrue(warshNas.last().textArabic.isNotBlank())
             }
         } finally {
             db.close()

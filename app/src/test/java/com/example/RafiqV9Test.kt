@@ -25,8 +25,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.BufferedInputStream
-import java.io.File
-import java.io.FileInputStream
 import java.io.InputStream
 import java.util.zip.GZIPInputStream
 
@@ -56,14 +54,11 @@ class RafiqV9Test {
                 stream.use { return decodeMaybeGzipJson(it) }
             }
         }
-
-        val diskCandidates = listOf(
-            File("src/main/assets/$filename"),
-            File("app/src/main/assets/$filename"),
+        val availableAssets = runCatching { ctx.assets.list("")?.joinToString() }.getOrNull().orEmpty()
+        throw java.io.FileNotFoundException(
+            "Quran corpus '$filename' missing from Android AssetManager " +
+                "(checked=${assetCandidates.joinToString()}; available=[$availableAssets])."
         )
-        val file = diskCandidates.firstOrNull { it.exists() }
-            ?: error("Asset $filename not found in Android AssetManager or disk from cwd=${File(".").absolutePath}")
-        FileInputStream(file).use { return decodeMaybeGzipJson(it) }
     }
 
     private fun decodeMaybeGzipJson(rawStream: InputStream): JSONObject {

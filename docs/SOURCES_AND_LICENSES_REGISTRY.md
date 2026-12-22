@@ -36,3 +36,12 @@ Source de vérité dans le code : `app/src/main/java/com/example/data/catalog/So
 2. Aucune clé API ni secret codé en dur.
 3. Aucune attribution inventée : les circonstances de révélation (`أسباب النزول`) non authentifiées affichent explicitement *« Aucune circonstance spécifique authentifiée identifiée dans les sources consultées »*.
 4. Distinction explicite entre Tanzil (`CC BY 3.0`), Al-Quran Cloud (`fr.hamidullah` / `en.sahih`) et `fawazahmed0/quran-api` (Warsh / Qira'at).
+
+## Corpus coraniques embarqués (`app/src/main/assets/`)
+
+| Fichier | Édition & Source officielle | Licence / Attribution | Couverture vérifiée | SHA-256 (`.json.gz` local) |
+|---|---|---|---|---|
+| `quran_hafs.json.gz` | Tanzil `quran-uthmani` via Al-Quran Cloud (`https://api.alquran.cloud/v1/quran/quran-uthmani`) | CC BY 3.0 (Tanzil Project / référence Complexe du Roi Fahd) | **114 sourates / 6 236 versets** | `582033ce45114ce1cc1207a712ee1bbe3760071375729591dddc4f6f3a6b063f` |
+| `quran_warsh.json.gz` | Complexe du Roi Fahd `ara-quranwarsh` via `fawazahmed0/quran-api` | Édition publique ouverte avec attribution | **114 sourates / 6 236 versets** | `f336398a14a6e22b45eeb6b6f8773b5796bbb9fa2643a6f7b017965243e8cb48` |
+| `quran_fr_hamidullah.json.gz` | Traduction Muhammad Hamidullah (`fr.hamidullah` via Al-Quran Cloud) | Édition publique avec attribution | **6 236 versets** (1:1 → 114:6) | `d11ff416e627920b85d6c3332585ce8c62ace63670fa499376508b3b0127156d` |
+| `quran_en_sahih.json.gz` | Traduction Saheeh International (`en.sahih` via Al-Quran Cloud) | Édition publique avec attribution | **6 236 versets** (1:1 → 114:6) | `14b87a954fab1366d2ac434edbe13fbbe480ec8514208a675f916f5bf2ee1f45` |

@@ -4,7 +4,7 @@ Dernière mise à jour vérifiée : **2026-12-22**
 
 | Module | Statut | Preuve / Détails |
 | :--- | :--- | :--- |
-| Coran intégral Hafs & Warsh (114 / 6 236 chacun) hors ligne | **Opérationnel et testé** | `assets/quran_hafs.json.gz`, `quran_warsh.json.gz` + `QuranAssetLoader` + `RafiqV9Test` |
+| Coran intégral Hafs & Warsh (114 / 6 236 chacun) hors ligne | **Opérationnel et testé** | `assets/quran_hafs.json.gz`, `quran_warsh.json.gz` + `QuranAssetLoader` + `RafiqV9Test` (`AssetManager` strict) + `scripts/ensure_quran_assets.py` |
 | Traductions complètes FR (Hamidullah) & EN (Saheeh International) | **Opérationnel et testé** | `quran_fr_hamidullah.json.gz` & `quran_en_sahih.json.gz` (6 236 versets chacun) + `RafiqV9Test` |
 | Appui long sur verset (`آية`) + `AyahStudySheet` 6 onglets | **Opérationnel et compilé** | Mode Versets & Mushaf, cache Room `tafsir_cache` (v5), `TafsirStudyClient`, `AsbabAlNuzulCatalog`, bouton IA |
 | Autres Riwāyāt (Qaloon, Shu'bah, Ad-Duri, As-Susi, Al-Bazzi, Qunbul) | **Implémenté (réseau live non testé sur appareil)** | Téléchargement `RIWAYA_PACK` (`fawazahmed0/quran-api`) via `DownloadWorker` avec garde HTTPS & `StatFs` |
@@ -18,5 +18,5 @@ Dernière mise à jour vérifiée : **2026-12-22**
 | Sauvegarde/Restauration dual (`PRIMARY`/`SECONDARY`, SAF, SHA-256) | **Opérationnel et testé** | Transaction atomique, remapping collections, `BackupAndSecurityTest` (5/5), exclusions backup XML |
 | Horaires de prière DST-safe, Qibla, Calendrier Hégirien & Alarmes | **Opérationnel et testé** | MIDI civil pour fuseau DST, `tomorrowTimes` exact, `BootReceiver`, `PrayerAndWorkerTest` (3/3) |
 | Base Room v5 non destructive & export de schéma | **Opérationnel et testé** | `exportSchema = true`, `5.json` généré, `RoomMigrationTest` (v1→v5 & v3→v5, 2/2) |
-| CI GitHub Actions JDK 21, Robolectric Maven Central & Release APK | **Prêt localement / Synchro GitHub externe requise** | `.github/workflows/build-apk.yml` + `app/build.gradle.kts` (`repo.maven.apache.org`, cache `~/.m2` + SHA-512, **47/47** tests, **0** warning Kotlin, **0** erreur Lint) ; aucun `.git` ni `gh` dans ce conteneur cloud |
+| CI GitHub Actions JDK 21, Robolectric & Corpus Coran | **Prêt localement / Synchro GitHub externe requise** | `.github/workflows/build-apk.yml` + `scripts/ensure_quran_assets.py` (**47/47** tests, **0** warning Kotlin, **0** erreur Lint) ; aucun `.git` ni `gh` dans ce conteneur cloud |
 | Vérification sur appareil physique Samsung Galaxy A05s | **En attente (externe)** | Aucun émulateur / ADB disponible dans le conteneur |
