@@ -54,7 +54,20 @@ object SourceLicenseRegistry {
             license = "CC BY 3.0 (attribution obligatoire, texte intact non altéré)",
             allowOfflineCache = true,
             allowRedistribution = true,
-            technicalNotes = "Intégrité stricte du texte coranique ; vérification checksum recommandée."
+            technicalNotes = "Intégrité stricte du texte coranique (Hafs Uthmani embarqué) ; vérification checksum recommandée."
+        ),
+        ProviderEntry(
+            id = "fawazahmed0_quran",
+            name = "fawazahmed0/quran-api (Warsh & Qira'at)",
+            officialUrl = "https://github.com/fawazahmed0/quran-api",
+            domain = "quran",
+            languages = "Arabe (Warsh, Qaloon, Shu'ba, Doori, Soosi, Bazzi, Qumbul)",
+            accessCategory = AccessCategory.TELECHARGEABLE_LIBRE,
+            status = ProviderStatus.VALIDE,
+            license = "Unlicense / éditions publiques (attribution source Roi Fahd / Qira'at distincte)",
+            allowOfflineCache = true,
+            allowRedistribution = true,
+            technicalNotes = "Corpus Warsh embarqué séparément dans quran_warsh.json.gz ; autres riwayat téléchargeables à la demande."
         ),
         ProviderEntry(
             id = "quran_com",

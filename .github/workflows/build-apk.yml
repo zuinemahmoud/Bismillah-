@@ -171,7 +171,10 @@ jobs:
             echo "::error::Expected Gradle 9.3.1."
             exit 1
           fi
-          if [ ! -f debug.keystore ]; then
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+            echo "Restored debug.keystore from committed debug.keystore.base64."
+          elif [ ! -f debug.keystore ]; then
             keytool -genkeypair -keystore debug.keystore \
               -storepass android -alias androiddebugkey -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \
@@ -221,6 +224,9 @@ jobs:
 
           AAPT2="$(find "${ANDROID_SDK_ROOT}/build-tools" -name aapt2 2>/dev/null | sort -V | tail -n 1 || true)"
           [ -x "$AAPT2" ] || { echo "::error::aapt2 not found"; exit 1; }
+          APKSIGNER="$(find "${ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+          [ -x "$APKSIGNER" ] || { echo "::error::apksigner not found"; exit 1; }
+          "$APKSIGNER" verify --print-certs "$APK_PATH" | head -n 6
 
           BADGING_FULL="$("$AAPT2" dump badging "$APK_PATH")"
           printf '%s\n' "$BADGING_FULL" | sed -n '1,10p'
@@ -299,13 +305,20 @@ jobs:
           - **Vérification :** \`sha256sum -c app-debug.apk.sha256\`
           EOF
 
-          # Rolling "latest" release for permanent direct download URL
-          gh release delete latest --yes --cleanup-tag || true
-          gh release create latest "$APK_PATH" "$SHA_FILE" \
-            --target "$GITHUB_SHA" \
-            --title "BISMILLAH — Latest Debug APK (${SHORT_SHA})" \
-            --notes-file "$NOTES_FILE" \
-            --latest
+          # Rolling "latest" release updated atomically (upload --clobber + edit) without deleting existing release first
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest "$APK_PATH" "$SHA_FILE" --clobber
+            gh release edit latest \
+              --title "BISMILLAH — Latest Debug APK (${SHORT_SHA})" \
+              --notes-file "$NOTES_FILE" \
+              --latest
+          else
+            gh release create latest "$APK_PATH" "$SHA_FILE" \
+              --target "$GITHUB_SHA" \
+              --title "BISMILLAH — Latest Debug APK (${SHORT_SHA})" \
+              --notes-file "$NOTES_FILE" \
+              --latest
+          fi
 
           # Immutable commit-tagged release
           TAG="build-${SHORT_SHA}"

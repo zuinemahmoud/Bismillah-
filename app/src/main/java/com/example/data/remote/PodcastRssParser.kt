@@ -46,6 +46,9 @@ data class ArchiveAudioItem(
 object PodcastRssParser {
 
     private const val TIMEOUT_MS = 18_000
+    private const val MAX_HTTP_BODY_BYTES = 5L * 1024L * 1024L
+    private const val MAX_REDIRECTS = 5
+    private val UNSAFE_XML_DTD_REGEX = Regex("<!\\s*(DOCTYPE|ENTITY)\\b", RegexOption.IGNORE_CASE)
 
     fun validateHttpsAudioOrFeedUrl(rawUrl: String): Result<String> {
         val trimmed = rawUrl.trim()
@@ -72,15 +75,17 @@ object PodcastRssParser {
         isKidsSafe: Boolean = false,
         contentKind: String = "podcast",
     ): Result<ParsedPodcastFeed> = runCatching {
+        if (UNSAFE_XML_DTD_REGEX.containsMatchIn(xml)) {
+            error("Flux XML rejeté : déclarations DTD/ENTITY interdites (protection XXE).")
+        }
         val factory = DocumentBuilderFactory.newInstance().apply {
             isNamespaceAware = false
-            // Hardened XML parsing against XXE attacks
-            runCatching { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
+            isXIncludeAware = false
+            isExpandEntityReferences = false
+            setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
             runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
             runCatching { setFeature("http://xml.org/xml/features/external-general-entities", false) }
             runCatching { setFeature("http://xml.org/xml/features/external-parameter-entities", false) }
-            runCatching { isXIncludeAware = false }
-            runCatching { isExpandEntityReferences = false }
         }
         val doc = factory.newDocumentBuilder().parse(InputSource(StringReader(xml.trimStart('\uFEFF', ' ', '\n', '\r'))))
         val channelNodes = doc.getElementsByTagName("channel")
@@ -329,19 +334,44 @@ object PodcastRssParser {
     }
 
     private fun httpGetText(urlStr: String): String {
-        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = TIMEOUT_MS
-            readTimeout = TIMEOUT_MS
-            setRequestProperty("User-Agent", "Bismillah-Android/1.0 (Podcast RSS Reader)")
+        var currentUrl = validateHttpsAudioOrFeedUrl(urlStr).getOrThrow()
+        for (hop in 0..MAX_REDIRECTS) {
+            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = false
+                connectTimeout = TIMEOUT_MS
+                readTimeout = TIMEOUT_MS
+                setRequestProperty("User-Agent", "Bismillah-Android/1.0 (Podcast RSS Reader)")
+            }
+            try {
+                val code = conn.responseCode
+                if (code in 300..399) {
+                    val location = conn.getHeaderField("Location")?.trim().orEmpty()
+                    if (location.isBlank()) error("Redirection HTTP sans destination ($code)")
+                    val resolved = URI(currentUrl).resolve(location).toString()
+                    currentUrl = validateHttpsAudioOrFeedUrl(resolved).getOrThrow()
+                    continue
+                }
+                if (code !in 200..299) error("Erreur HTTP $code")
+                conn.inputStream.use { input ->
+                    val buf = ByteArray(16 * 1024)
+                    val out = java.io.ByteArrayOutputStream()
+                    var total = 0L
+                    var read: Int
+                    while (input.read(buf).also { read = it } != -1) {
+                        total += read
+                        if (total > MAX_HTTP_BODY_BYTES) {
+                            error("Réponse RSS/JSON trop volumineuse (> 5 Mo).")
+                        }
+                        out.write(buf, 0, read)
+                    }
+                    return out.toString(Charsets.UTF_8.name())
+                }
+            } finally {
+                conn.disconnect()
+            }
         }
-        try {
-            val code = conn.responseCode
-            if (code !in 200..299) error("Erreur HTTP $code")
-            return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        } finally {
-            conn.disconnect()
-        }
+        error("Trop de redirections HTTP (> $MAX_REDIRECTS)")
     }
 
     private fun childText(parent: Element, tagName: String): String {

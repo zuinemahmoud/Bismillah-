@@ -66,6 +66,13 @@ sealed interface AiUiState {
     data class Error(val message: String) : AiUiState
 }
 
+sealed interface AiDiscoveryUiState {
+    data object Idle : AiDiscoveryUiState
+    data object Loading : AiDiscoveryUiState
+    data class Done(val result: com.example.ai.ModelDiscoveryResult) : AiDiscoveryUiState
+    data class Error(val message: String) : AiDiscoveryUiState
+}
+
 class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as RafiqApplication
     private val prefs = app.preferences
@@ -167,6 +174,9 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     private val _isQuranCorpusReady = MutableStateFlow(false)
     val isQuranCorpusReady: StateFlow<Boolean> = _isQuranCorpusReady.asStateFlow()
 
+    private val _corpusLoadError = MutableStateFlow<String?>(null)
+    val corpusLoadError: StateFlow<String?> = _corpusLoadError.asStateFlow()
+
     private val _isFetchingSurah = MutableStateFlow(false)
     val isFetchingSurah: StateFlow<Boolean> = _isFetchingSurah.asStateFlow()
 
@@ -199,6 +209,12 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     private val _aiTestResult = MutableStateFlow<Pair<String, String>?>(null)
     val aiTestResult: StateFlow<Pair<String, String>?> = _aiTestResult.asStateFlow()
 
+    private val _aiDiscoveryState = MutableStateFlow<AiDiscoveryUiState>(AiDiscoveryUiState.Idle)
+    val aiDiscoveryState: StateFlow<AiDiscoveryUiState> = _aiDiscoveryState.asStateFlow()
+
+    private val _pendingBackupPreview = MutableStateFlow<BackupManager.BackupPreview?>(null)
+    val pendingBackupPreview: StateFlow<BackupManager.BackupPreview?> = _pendingBackupPreview.asStateFlow()
+
     // Transient UI feedback
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
@@ -211,8 +227,17 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             repo.ensureSeeded()
-            quranAssetLoader.ensureCompleteOfflineQuran()
-            _isQuranCorpusReady.value = true
+            runCatching { quranAssetLoader.ensureCompleteOfflineQuran() }
+                .onSuccess {
+                    _corpusLoadError.value = null
+                    _isQuranCorpusReady.value = true
+                }
+                .onFailure { err ->
+                    Log.e("RafiqViewModel", "Offline Quran corpus initialization failed", err)
+                    _corpusLoadError.value = err.localizedMessage ?: "Échec du chargement du corpus coranique hors ligne."
+                    _isQuranCorpusReady.value = false
+                    _toastMessage.value = _corpusLoadError.value
+                }
             libraryRepo.ensureSeeded()
         }
     }
@@ -772,22 +797,40 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 val s = settings.value
-                val primaryProfile = buildAiProfile(ApiKeyStore.SLOT_PRIMARY, s)
-                val fallbackProfile = buildAiProfile(ApiKeyStore.SLOT_FALLBACK, s)
-                val primaryKey = apiKeyStore.getApiKey(ApiKeyStore.SLOT_PRIMARY)
-                val fallbackKey = apiKeyStore.getApiKey(ApiKeyStore.SLOT_FALLBACK)
+                val connections = com.example.data.preferences.UserPreferencesRepository.resolveAiConnections(s)
+                    .filter { it.enabled }
 
-                val result = aiAssistant.askWithDualProviders(
-                    question = trimmed,
-                    history = priorHistory,
-                    lang = s.language,
-                    contextSnippet = excerptLines.joinToString("\n"),
-                    primaryProfile = primaryProfile,
-                    primaryApiKey = primaryKey,
-                    fallbackProfile = fallbackProfile,
-                    fallbackApiKey = fallbackKey,
-                    onChunk = { partial -> _aiState.value = AiUiState.Streaming(partial) }
-                )
+                val result = if (connections.isNotEmpty()) {
+                    val active = connections.find { it.slot == s.activeAiConnectionId } ?: connections.first()
+                    val backup = connections.find { it.slot == s.backupAiConnectionId && it.slot != active.slot }
+                        ?: connections.firstOrNull { it.slot != active.slot }
+                    aiAssistant.askWithConnections(
+                        question = trimmed,
+                        history = priorHistory,
+                        lang = s.language,
+                        contextSnippet = excerptLines.joinToString("\n"),
+                        primary = active to apiKeyStore.getApiKey(active.slot),
+                        backup = backup?.let { it to apiKeyStore.getApiKey(it.slot) },
+                        autoFailover = s.aiAutoFailover,
+                        onChunk = { partial -> _aiState.value = AiUiState.Streaming(partial) }
+                    )
+                } else {
+                    val primaryProfile = buildAiProfile(ApiKeyStore.SLOT_PRIMARY, s)
+                    val fallbackProfile = buildAiProfile(ApiKeyStore.SLOT_FALLBACK, s)
+                    val primaryKey = apiKeyStore.getApiKey(ApiKeyStore.SLOT_PRIMARY)
+                    val fallbackKey = apiKeyStore.getApiKey(ApiKeyStore.SLOT_FALLBACK)
+                    aiAssistant.askWithDualProviders(
+                        question = trimmed,
+                        history = priorHistory,
+                        lang = s.language,
+                        contextSnippet = excerptLines.joinToString("\n"),
+                        primaryProfile = primaryProfile,
+                        primaryApiKey = primaryKey,
+                        fallbackProfile = fallbackProfile,
+                        fallbackApiKey = fallbackKey,
+                        onChunk = { partial -> _aiState.value = AiUiState.Streaming(partial) }
+                    )
+                }
                 if (result.text.isNotBlank()) {
                     _chatMessages.update {
                         it + AiChatMessage(
@@ -812,6 +855,15 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                 _aiState.value = AiUiState.Error(e.localizedMessage ?: "Erreur de l'assistant IA.")
             }
         }
+    }
+
+    fun askContextualAi(contextLabel: String, contextExcerpt: String, question: String) {
+        val composed = if (contextExcerpt.isNotBlank()) {
+            "[$contextLabel]\nExtrait local vérifié :\n${contextExcerpt.take(900)}\n\nQuestion : $question"
+        } else {
+            "[$contextLabel] $question"
+        }
+        askAi(composed)
     }
 
     fun buildAiProfile(slot: String, s: UserSettings = settings.value): AiProviderProfile =
@@ -843,6 +895,91 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
+    fun detectModelsForForm(baseUrl: String, typedApiKey: String, existingConnectionId: String?) {
+        val effectiveKey = typedApiKey.trim().ifBlank {
+            existingConnectionId?.let { apiKeyStore.getApiKey(it) }.orEmpty()
+        }
+        viewModelScope.launch {
+            _aiDiscoveryState.value = AiDiscoveryUiState.Loading
+            openAiClient.discoverModels(baseUrl = baseUrl, apiKey = effectiveKey)
+                .onSuccess { res -> _aiDiscoveryState.value = AiDiscoveryUiState.Done(res) }
+                .onFailure { err ->
+                    _aiDiscoveryState.value = AiDiscoveryUiState.Error(
+                        err.localizedMessage ?: "Impossible de détecter les modèles."
+                    )
+                }
+        }
+    }
+
+    fun resetDiscoveryState() {
+        _aiDiscoveryState.value = AiDiscoveryUiState.Idle
+    }
+
+    fun saveAiConnection(
+        profile: AiProviderProfile,
+        rawApiKey: String?,
+        setAsActive: Boolean,
+        setAsBackup: Boolean = false,
+    ) = viewModelScope.launch {
+        val sNow = settings.value
+        val current = com.example.data.preferences.UserPreferencesRepository.resolveAiConnections(sNow).toMutableList()
+        val idx = current.indexOfFirst { it.slot == profile.slot }
+        if (idx >= 0) current[idx] = profile else current.add(profile)
+
+        val trimmedKey = rawApiKey?.trim().orEmpty()
+        if (trimmedKey.isNotEmpty()) {
+            apiKeyStore.saveApiKey(profile.slot, trimmedKey)
+        }
+
+        val nextActive = when {
+            setAsActive -> profile.slot
+            sNow.activeAiConnectionId.isBlank() || current.none { it.slot == sNow.activeAiConnectionId } -> profile.slot
+            else -> sNow.activeAiConnectionId
+        }
+        val nextBackup = when {
+            setAsBackup && profile.slot != nextActive -> profile.slot
+            sNow.backupAiConnectionId == nextActive -> ""
+            else -> sNow.backupAiConnectionId
+        }
+        prefs.saveAiConnections(current, nextActive, nextBackup, sNow.aiAutoFailover)
+        _toastMessage.value = "Connexion « ${profile.name.ifBlank { profile.modelId.ifBlank { "IA" } }} » enregistrée."
+    }
+
+    fun deleteAiConnection(connectionId: String) = viewModelScope.launch {
+        val sNow = settings.value
+        val updated = com.example.data.preferences.UserPreferencesRepository.resolveAiConnections(sNow)
+            .filterNot { it.slot == connectionId }
+        apiKeyStore.deleteApiKey(connectionId)
+        val nextActive = if (sNow.activeAiConnectionId == connectionId) {
+            updated.firstOrNull()?.slot.orEmpty()
+        } else sNow.activeAiConnectionId
+        val nextBackup = if (sNow.backupAiConnectionId == connectionId || sNow.backupAiConnectionId == nextActive) {
+            updated.firstOrNull { it.slot != nextActive }?.slot.orEmpty()
+        } else sNow.backupAiConnectionId
+        prefs.saveAiConnections(updated, nextActive, nextBackup, sNow.aiAutoFailover)
+        _toastMessage.value = "Connexion et clé API supprimées."
+    }
+
+    fun setActiveAiConnection(connectionId: String) = viewModelScope.launch {
+        val sNow = settings.value
+        val backup = if (sNow.backupAiConnectionId == connectionId) "" else sNow.backupAiConnectionId
+        val current = com.example.data.preferences.UserPreferencesRepository.resolveAiConnections(sNow)
+        prefs.saveAiConnections(current, connectionId, backup, sNow.aiAutoFailover)
+        _toastMessage.value = "Connexion active mise à jour."
+    }
+
+    fun setBackupAiConnection(connectionId: String?) = viewModelScope.launch {
+        prefs.setBackupAiConnectionId(connectionId.orEmpty())
+    }
+
+    fun setAiAutoFailover(enabled: Boolean) = viewModelScope.launch {
+        prefs.setAiAutoFailover(enabled)
+    }
+
+    fun acceptAiExternalConsent() = viewModelScope.launch {
+        prefs.setAiExternalConsentAccepted(true)
+    }
+
     fun saveAiProviderProfile(profile: AiProviderProfile) = viewModelScope.launch {
         prefs.saveAiProviderProfile(profile)
         _toastMessage.value = "Profil « ${profile.name.ifBlank { profile.slot }} » enregistré."
@@ -858,9 +995,11 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
         _toastMessage.value = "Clé API supprimée."
     }
 
-    fun testAiProvider(profile: AiProviderProfile) {
+    fun testAiProvider(profile: AiProviderProfile, rawKeyOverride: String? = null) {
         viewModelScope.launch {
             _aiTestResult.value = profile.slot to "Test en cours..."
+            val effectiveKey = rawKeyOverride?.trim().takeIf { !it.isNullOrBlank() }
+                ?: apiKeyStore.getApiKey(profile.slot)
             val res = if (profile.type == AiProviderType.FIREBASE_GEMINI) {
                 runCatching {
                     aiAssistant.askWithDualProviders(
@@ -876,7 +1015,7 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                     ).text.take(40)
                 }.map { "Connexion Firebase OK : $it" }
             } else {
-                openAiClient.testConnection(profile, apiKeyStore.getApiKey(profile.slot))
+                openAiClient.testConnection(profile, effectiveKey)
             }
             _aiTestResult.value = profile.slot to res.fold(
                 onSuccess = { "✓ $it" },
@@ -917,6 +1056,36 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                 .onSuccess { msg -> _toastMessage.value = msg }
                 .onFailure { err -> _toastMessage.value = "Échec import : ${err.localizedMessage}" }
         }
+    }
+
+    fun inspectInternalBackup(slot: String) {
+        viewModelScope.launch {
+            backupManager.inspectInternalSlot(slot)
+                .onSuccess { preview -> _pendingBackupPreview.value = preview }
+                .onFailure { err -> _toastMessage.value = "Sauvegarde invalide : ${err.localizedMessage}" }
+        }
+    }
+
+    fun inspectBackupUri(uri: android.net.Uri) {
+        viewModelScope.launch {
+            backupManager.inspectUri(uri)
+                .onSuccess { preview -> _pendingBackupPreview.value = preview }
+                .onFailure { err -> _toastMessage.value = "Fichier invalide : ${err.localizedMessage}" }
+        }
+    }
+
+    fun confirmPendingBackupRestore() {
+        val preview = _pendingBackupPreview.value ?: return
+        _pendingBackupPreview.value = null
+        viewModelScope.launch {
+            backupManager.restoreFromJson(preview.rawEnvelope)
+                .onSuccess { msg -> _toastMessage.value = msg }
+                .onFailure { err -> _toastMessage.value = "Échec restauration : ${err.localizedMessage}" }
+        }
+    }
+
+    fun dismissBackupPreview() {
+        _pendingBackupPreview.value = null
     }
 
     fun clearAiChat() {

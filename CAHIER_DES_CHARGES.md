@@ -1,21 +1,22 @@
-# CAHIER_DES_CHARGES.md — Rafiq Islam V10
+# CAHIER_DES_CHARGES.md — BISMILLAH (بسم الله)
 
-## Périmètre fonctionnel et statut vérifié
+Dernière mise à jour vérifiée : **2026-12-22**
 
 | Module | Statut | Preuve / Détails |
 | :--- | :--- | :--- |
-| Coran intégral Hafs (114 / 6 236) hors ligne | **Opérationnel et testé** | `assets/quran_hafs.json.gz` + `QuranAssetLoader` + `RafiqV9Test` |
-| Coran intégral Warsh (114 / 6 236) hors ligne | **Opérationnel et testé** | `assets/quran_warsh.json.gz` + sélecteur dédié + `RafiqV9Test` |
-| Traductions complètes FR & EN (6 236 chacune) | **Opérationnel et testé** | `quran_fr_hamidullah.json.gz` & `quran_en_sahih.json.gz` + `RafiqV9Test` |
-| Autres Riwāyāt (Qaloon, Shu'bah, Ad-Duri, As-Susi, Al-Bazzi, Qunbul) | **Implémenté (non testé sur appareil)** | Téléchargement `RIWAYA_PACK` via `DownloadWorker` ; autres lectures absentes du CDN honnêtement documentées |
-| Lecture plein écran immersif Android 15 + orientation | **Implémenté (non testé sur appareil)** | `WindowInsetsControllerCompat` + suppression `NavigationBar`/`MiniAudioPlayerBar`/`safeDrawing` |
-| Hadiths complets téléchargeables (10 collections) | **Implémenté (non testé sur appareil)** | `HadithCatalog` + `DownloadWorker` + `HadithBrowserContent` SQL 25/page |
-| Hadiths `SAMPLE_ONLY` (Riyad, Bulugh, Adab) | **Partiel / Bloqué par source externe** | Étiquetés honnêtement (absents en intégralité du CDN ouvert) |
-| Al-Maktaba Al-Shamela MCP réel (`https://mcp.shamela.ws`) | **Opérationnel (parseur testé) / live non testé sur appareil** | `ShamelaMcpClient` (`shamela_find` / `shamela_open`), lecture RTL intégrée et sauvegarde locale |
-| Centre de téléchargements avancé (`StatFs`, lot, pause/reprise/SHA-256) | **Implémenté (non testé sur appareil)** | `DownloadsScreen.kt` + `DownloadWorker.kt` |
-| Double API IA indépendante + Android Keystore | **Opérationnel (logique testée) / UI non testée sur appareil** | `ApiKeyStore` AES-256/GCM + `OpenAiCompatibleClient` + `SettingsAiAndBackupSection` |
-| Deux sauvegardes indépendantes (interne + SAF + SHA-256) | **Opérationnel (sérialisation testée) / SAF non testé sur appareil** | `BackupManager.kt` (`PRIMARY`/`SECONDARY`, zéro clé API exportée) |
-| Room v3 non destructif | **Implémenté & compilé** | `MIGRATION_1_2` + `MIGRATION_2_3` sans `fallbackToDestructiveMigration` |
-| Langues AR (RTL) / FR / EN, thèmes Clair/Sombre/OLED, Prières Habous, Qibla, Audio Media3 | **Opérationnel et compilé (tests unitaires OK)** | Préservés intégralement depuis V7 |
-| CI GitHub Actions / Release APK distante | **Bloqué en conteneur cloud** | Aucun `.git` ni identifiant GitHub ; à pousser via le bouton **GitHub** d'AI Studio |
-| Tests instrumentés Galaxy A05s (4 Go RAM / Android 15) | **Non exécutable en conteneur cloud** | Aucun émulateur / ADB disponible |
+| Coran intégral Hafs & Warsh (114 / 6 236 chacun) hors ligne | **Opérationnel et testé** | `assets/quran_hafs.json.gz`, `quran_warsh.json.gz` + `QuranAssetLoader` + `RafiqV9Test` |
+| Traductions complètes FR (Hamidullah) & EN (Saheeh International) | **Opérationnel et testé** | `quran_fr_hamidullah.json.gz` & `quran_en_sahih.json.gz` (6 236 versets chacun) + `RafiqV9Test` |
+| Appui long sur verset (`آية`) + `AyahStudySheet` 6 onglets | **Opérationnel et compilé** | Mode Versets & Mushaf, cache Room `tafsir_cache` (v5), `TafsirStudyClient`, `AsbabAlNuzulCatalog`, bouton IA |
+| Autres Riwāyāt (Qaloon, Shu'bah, Ad-Duri, As-Susi, Al-Bazzi, Qunbul) | **Implémenté (réseau live non testé sur appareil)** | Téléchargement `RIWAYA_PACK` (`fawazahmed0/quran-api`) via `DownloadWorker` avec garde HTTPS & `StatFs` |
+| Plein écran immersif & orientation lecteur | **Implémenté (UI à valider sur appareil)** | `WindowInsetsControllerCompat` + contrôle barre/mini-lecteur |
+| Hadiths téléchargeables (10 collections) + 3 `SAMPLE_ONLY` | **Opérationnel (catalogue testé / réseau à valider sur appareil)** | `HadithCatalog` + `DownloadWorker` + pagination SQL 25/page |
+| Al-Maktaba Al-Shamela MCP (`https://mcp.shamela.ws`) | **Opérationnel (parseur testé / live non testé sur appareil)** | `ShamelaMcpClient` (`shamela_find` / `shamela_open`), validation URL `https://` avant ouverture |
+| Bibliothèque Universelle (SAF TXT/OpenITI/HTML/JSON/XML/EPUB/PDF) | **Opérationnel et testé** | `BookImporter` avec protection XXE (`parseXmlBook`), Zip-Slip (`parseEpubSafely`) et `BookImporter` testé |
+| Podcasts & Histoires islamiques (RSS 2.0 + Archive.org + Media3) | **Opérationnel et testé** | `PodcastRssParser` (anti-XXE, redirections HTTPS vérifiées) + `PodcastDownloadWorker` (`StatFs`, HTTP 206 `Content-Range`) |
+| Encyclopédie `موسوعة الإسلام` & Recherche Universelle | **Opérationnel et testé** | 25 Prophètes (`EncyclopediaScreen.kt` corrigé), Compagnons, Histoire, Maroc, Batailles, `recent_searches` |
+| IA Universelle multi-connexions + Keystore + Failover | **Opérationnel et testé** | `OpenAiCompatibleClient` + `IslamicAiAssistant` + `ApiKeyStore` testés via `AiUniversalClientTest` (5/5) |
+| Sauvegarde/Restauration dual (`PRIMARY`/`SECONDARY`, SAF, SHA-256) | **Opérationnel et testé** | Transaction atomique, remapping collections, `BackupAndSecurityTest` (5/5), exclusions backup XML |
+| Horaires de prière DST-safe, Qibla, Calendrier Hégirien & Alarmes | **Opérationnel et testé** | MIDI civil pour fuseau DST, `tomorrowTimes` exact, `BootReceiver`, `PrayerAndWorkerTest` (3/3) |
+| Base Room v5 non destructive & export de schéma | **Opérationnel et testé** | `exportSchema = true`, `5.json` généré, `RoomMigrationTest` (v1→v5 & v3→v5, 2/2) |
+| CI GitHub Actions JDK 21 & Release APK | **Prêt localement / Synchro GitHub externe requise** | `.github/workflows/build-apk.yml` vérifié ; aucun `.git` ni `gh` dans ce conteneur cloud |
+| Vérification sur appareil physique Samsung Galaxy A05s | **En attente (externe)** | Aucun émulateur / ADB disponible dans le conteneur |

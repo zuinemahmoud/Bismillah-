@@ -183,6 +183,7 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
             "podcasts" -> activeScreen = ActiveScreen.Podcasts(openPlayer = false)
             "encyclopedia" -> activeScreen = ActiveScreen.Encyclopedia
             "settings" -> activeScreen = ActiveScreen.Settings
+            "assistant" -> navigateToRootTab(4)
             "audio" -> activeScreen = if (audioState.isPodcast) ActiveScreen.Podcasts(openPlayer = true) else ActiveScreen.AudioPlayer
             "mosques" -> {
                 val geoIntent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=mosquee")).apply {
@@ -304,6 +305,10 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
                                 onClearRecentSearches = { viewModel.clearRecentSearches() },
                                 onToggleHomeCard = { k, v -> viewModel.setHomeCardVisibility(k, v) },
                                 onResetHomeLayout = { viewModel.resetHomeLayoutDefaults() },
+                                onAskAi = { q ->
+                                    viewModel.askAi(q)
+                                    navigateToRootTab(4)
+                                },
                             )
                         }
 
@@ -380,13 +385,21 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
                             onOpenBook = { id -> activeScreen = ActiveScreen.BookReader(id) },
                             onToggleBookFavorite = { id, fav -> viewModel.toggleLibraryFavorite(id, fav) },
                             onImportLocalBook = { uri -> viewModel.importLocalBook(uri) },
-                            onOpenDownloads = { activeScreen = ActiveScreen.Downloads }
+                            onOpenDownloads = { activeScreen = ActiveScreen.Downloads },
+                            onExplainHadithWithAi = { l, ex, q ->
+                                viewModel.askContextualAi(l, ex, q)
+                                navigateToRootTab(4)
+                            }
                         )
 
                         is ActiveScreen.BookReader -> BookReaderScreen(
                             bookId = screen.bookId,
                             viewModel = viewModel,
                             settings = settings,
+                            onExplainChapterWithAi = { l, ex, q ->
+                                viewModel.askContextualAi(l, ex, q)
+                                navigateToRootTab(4)
+                            },
                             onBack = { navigateToRootTab(2) }
                         )
 
@@ -400,7 +413,8 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
                             viewModel = viewModel,
                             settings = settings,
                             messages = chatMessages,
-                            aiState = aiState
+                            aiState = aiState,
+                            onOpenAiSettings = { activeScreen = ActiveScreen.Settings }
                         )
 
                         is ActiveScreen.Settings -> SettingsScreen(
@@ -440,6 +454,10 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
                             viewModel = viewModel,
                             settings = settings,
                             onOpenQuranRef = { s, a -> activeScreen = ActiveScreen.QuranReader(s, a) },
+                            onExplainWithAi = { l, ex, q ->
+                                viewModel.askContextualAi(l, ex, q)
+                                navigateToRootTab(4)
+                            },
                             onBack = { navigateToRootTab(activeTab) }
                         )
                     }

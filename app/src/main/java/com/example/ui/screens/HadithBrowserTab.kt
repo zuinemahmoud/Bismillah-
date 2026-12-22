@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
@@ -59,6 +60,7 @@ fun HadithBrowserContent(
     viewModel: RafiqViewModel,
     settings: UserSettings,
     onOpenDownloads: () -> Unit,
+    onExplainWithAi: (label: String, excerpt: String, question: String) -> Unit = { _, _, _ -> },
 ) {
     val metaList by viewModel.hadithMeta.collectAsStateWithLifecycle()
     val metaById = remember(metaList) { metaList.associateBy { it.collectionId } }
@@ -199,6 +201,20 @@ fun HadithBrowserContent(
                             )
                         }
                         Text("${selectedCol.titleLatin} · ${h.source}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        OutlinedButton(
+                            onClick = {
+                                onExplainWithAi(
+                                    "${selectedCol.titleLatin} #${h.hadithNumber}",
+                                    h.text.take(650),
+                                    "Explique les enseignements généraux de ce hadith selon les commentaires reconnus sans inventer de chaîne de transmission."
+                                )
+                            },
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Expliquer (IA)")
+                        }
                     }
                 }
             }

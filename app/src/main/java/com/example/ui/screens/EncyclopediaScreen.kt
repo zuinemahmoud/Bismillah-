@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Favorite
@@ -88,6 +89,7 @@ fun EncyclopediaScreen(
     viewModel: RafiqViewModel,
     settings: UserSettings,
     onOpenQuranRef: (surah: Int, ayah: Int) -> Unit,
+    onExplainWithAi: (label: String, excerpt: String, question: String) -> Unit = { _, _, _ -> },
     onBack: () -> Unit,
 ) {
     BackHandler { onBack() }
@@ -368,6 +370,10 @@ fun EncyclopediaScreen(
                 onOpenQuranRef = { s, a ->
                     selectedItem = null
                     onOpenQuranRef(s, a)
+                },
+                onExplainWithAi = { label, excerpt, q ->
+                    selectedItem = null
+                    onExplainWithAi(label, excerpt, q)
                 }
             )
         }
@@ -415,6 +421,7 @@ private fun EncyclopediaDetailSheet(
     lang: String,
     parallelTrilingual: Boolean,
     onOpenQuranRef: (Int, Int) -> Unit,
+    onExplainWithAi: (String, String, String) -> Unit,
 ) {
     LazyColumn(
         contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 32.dp),
@@ -454,6 +461,21 @@ private fun EncyclopediaDetailSheet(
                         }
                     }
                     Text("Sources : ${p.sources}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                    OutlinedButton(
+                        onClick = {
+                            onExplainWithAi(
+                                "Prophète ${p.nameFr} (${p.nameAr})",
+                                "${p.mission.fr} | ${p.lessons.fr} | Sources : ${p.sources}",
+                                "Présente les enseignements principaux et les références coraniques concernant ${p.nameFr} en distinguant les textes des commentaires."
+                            )
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Approfondir avec l'IA")
+                    }
                 }
             }
             is SelectedEncyclopediaItem.Companion -> {
@@ -489,7 +511,25 @@ private fun EncyclopediaDetailSheet(
                         }
                     }
                 }
-                item { Text("Sources : ${c.sources}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary) }
+                item {
+                    Text("Sources : ${c.sources}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = {
+                            onExplainWithAi(
+                                "Compagnon ${c.nameFr} (${c.nameAr})",
+                                "${c.conversionSummary.fr} | ${c.relationToProphet.fr} | Sources : ${c.sources}",
+                                "Explique le rôle et les repères historiques vérifiés de ${c.nameFr}."
+                            )
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Approfondir avec l'IA")
+                    }
+                }
             }
             is SelectedEncyclopediaItem.History -> {
                 val h = item.h
@@ -502,6 +542,21 @@ private fun EncyclopediaDetailSheet(
                     Text("Acteurs : ${h.keyFigures}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                     Text(h.contextAndImpact.get(lang), style = MaterialTheme.typography.bodySmall)
                     Text("Sources : ${h.sources}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                    OutlinedButton(
+                        onClick = {
+                            onExplainWithAi(
+                                "Histoire : ${h.title.fr}",
+                                "${h.summary.fr} | ${h.contextAndImpact.fr} | Sources : ${h.sources}",
+                                "Explique le contexte historique et l'héritage de cet événement."
+                            )
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Approfondir avec l'IA")
+                    }
                 }
             }
             is SelectedEncyclopediaItem.Battle -> {
@@ -520,6 +575,21 @@ private fun EncyclopediaDetailSheet(
                     Text("Pertes (selon sources) : ${b.casualtiesNote.get(lang)}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                     b.statistics?.let { BattleForcesChart(it, lang) }
                     Text("Sources : ${b.sources}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                    OutlinedButton(
+                        onClick = {
+                            onExplainWithAi(
+                                "Événement : ${b.name.fr}",
+                                "${b.historicalContext.fr} | ${b.outcomeAndConsequences.fr} | Sources : ${b.sources}",
+                                "Synthétise le contexte et les conséquences documentées sans ajouter de chiffres non sourcés."
+                            )
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Approfondir avec l'IA")
+                    }
                 }
             }
         }

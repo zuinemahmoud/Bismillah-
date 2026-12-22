@@ -85,6 +85,35 @@ class IslamicAiAssistant(
         createFirebaseModel(modelName = "gemini-3.5-flash-lite", level = ThinkingLevel.MINIMAL)
     }
 
+    suspend fun askWithConnections(
+        question: String,
+        history: List<AiChatMessage>,
+        lang: AppLanguage,
+        contextSnippet: String,
+        primary: Pair<AiProviderProfile, String>?,
+        backup: Pair<AiProviderProfile, String>?,
+        autoFailover: Boolean,
+        onChunk: (String) -> Unit,
+    ): AiReplyResult {
+        val active = primary ?: throw AiProviderException(
+            "Aucune connexion IA configurée. Ouvrez Paramètres → Intelligence artificielle → Ajouter une API.",
+            isTransient = false
+        )
+        val fallbackProfile = backup?.first?.copy(enabled = autoFailover && backup.first.enabled)
+            ?: AiProviderProfile(slot = ApiKeyStore.SLOT_FALLBACK, enabled = false)
+        return askWithDualProviders(
+            question = question,
+            history = history,
+            lang = lang,
+            contextSnippet = contextSnippet,
+            primaryProfile = active.first,
+            primaryApiKey = active.second,
+            fallbackProfile = fallbackProfile,
+            fallbackApiKey = backup?.second.orEmpty(),
+            onChunk = onChunk,
+        )
+    }
+
     suspend fun askWithDualProviders(
         question: String,
         history: List<AiChatMessage>,
@@ -103,7 +132,10 @@ class IslamicAiAssistant(
         }
 
         if (!primaryProfile.enabled && !fallbackProfile.enabled) {
-            throw AiProviderException("Aucun fournisseur IA activé. Configurez l'API principale ou de secours dans Paramètres.", isTransient = false)
+            throw AiProviderException(
+                "Aucune connexion IA active. Configurez une API dans Paramètres → Intelligence artificielle.",
+                isTransient = false
+            )
         }
 
         // If primary is disabled but fallback is enabled, use fallback directly
@@ -119,10 +151,10 @@ class IslamicAiAssistant(
             throw e
         } catch (e: Exception) {
             val transient = isTransientError(e)
-            if (!transient || !fallbackProfile.enabled) {
+            if (!transient || !fallbackProfile.enabled || fallbackProfile.slot == primaryProfile.slot) {
                 throw e
             }
-            Log.w(TAG, "Primary AI provider failed transiently (${e.message}); failing over to fallback")
+            Log.w(TAG, "Primary AI provider failed transiently (${e.message}); failing over to backup")
             val text = executeProfile(fallbackProfile, fallbackApiKey, history, prompt, onChunk)
             return AiReplyResult(text, "${labelFor(fallbackProfile)} (secours)", didFailover = true)
         }

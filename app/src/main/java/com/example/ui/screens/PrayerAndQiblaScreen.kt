@@ -351,6 +351,11 @@ fun PrayerAndQiblaScreen(
                                 Spacer(Modifier.width(6.dp))
                                 Text(s.testAdhan)
                             }
+                            Text(
+                                "Horaires calculés localement (hors ligne) selon la ville choisie. Les alertes utilisent AlarmManager compatible Google Play (l'optimisation batterie Android peut décaler de quelques minutes selon le constructeur).",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }

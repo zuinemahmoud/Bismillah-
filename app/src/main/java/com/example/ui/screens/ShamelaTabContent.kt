@@ -79,7 +79,7 @@ fun ShamelaTabContent(
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Al-Maktaba Al-Shamela — Serveur MCP officiel", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 Text(
-                    "Connecteur direct en lecture seule vers mcp.shamela.ws (v8.1, sans clé API). Recherchez en arabe pour obtenir des citations vérifiables et ouvrir les pages sources. Aucune redistribution massive.",
+                    "Connecteur direct en lecture seule vers mcp.shamela.ws (sans clé API). Recherchez en arabe pour obtenir des citations vérifiables et ouvrir les pages sources. Aucune redistribution massive.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -190,7 +190,10 @@ fun ShamelaTabContent(
                         }
                         OutlinedButton(
                             onClick = {
-                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page.citationUrl))) }
+                                val parsed = Uri.parse(page.citationUrl)
+                                if (parsed.scheme.equals("https", true) || parsed.scheme.equals("http", true)) {
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, parsed)) }
+                                }
                             }
                         ) {
                             Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Ouvrir sur shamela.ws", modifier = Modifier.size(18.dp))

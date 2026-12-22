@@ -76,6 +76,7 @@ fun LibraryScreen(
     onToggleBookFavorite: (String, Boolean) -> Unit = { _, _ -> },
     onImportLocalBook: (Uri) -> Unit = {},
     onOpenDownloads: () -> Unit = {},
+    onExplainHadithWithAi: (label: String, excerpt: String, question: String) -> Unit = { _, _, _ -> },
 ) {
     val s = LocalStrings.current
     val context = LocalContext.current
@@ -273,8 +274,11 @@ fun LibraryScreen(
                                 onOpen = { onOpenBook(b.id) },
                                 onToggleFavorite = { onToggleBookFavorite(b.id, !b.isFavorite) },
                                 onOpenOfficialUrl = { url ->
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                    val parsed = Uri.parse(url)
+                                    if (parsed.scheme.equals("https", true) || parsed.scheme.equals("http", true)) {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, parsed))
+                                        }
                                     }
                                 }
                             )
@@ -299,6 +303,7 @@ fun LibraryScreen(
                             viewModel = viewModel,
                             settings = settings,
                             onOpenDownloads = onOpenDownloads,
+                            onExplainWithAi = onExplainHadithWithAi,
                         )
                     }
                 }
@@ -395,7 +400,10 @@ fun LibraryScreen(
                                 ) {
                                     Text(src.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
                                     IconButton(onClick = {
-                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(src.officialUrl))) }
+                                        val parsed = Uri.parse(src.officialUrl)
+                                        if (parsed.scheme.equals("https", true) || parsed.scheme.equals("http", true)) {
+                                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, parsed)) }
+                                        }
                                     }) {
                                         Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Ouvrir le site officiel")
                                     }

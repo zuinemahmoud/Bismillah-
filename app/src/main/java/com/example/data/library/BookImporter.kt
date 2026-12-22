@@ -43,7 +43,9 @@ class BookImporter(private val context: Context) {
 
     suspend fun importFromUri(uri: Uri): Result<ImportedBook> = withContext(Dispatchers.IO) {
         runCatching {
-            val displayName = resolveDisplayName(uri) ?: "imported_book.txt"
+            val displayName = resolveDisplayName(uri)
+                ?: uri.lastPathSegment?.takeIf { '.' in it }
+                ?: "imported_book.txt"
             val ext = displayName.substringAfterLast('.', "").lowercase()
             val format = detectFormat(displayName, ext)
             val titleFallback = displayName.substringBeforeLast('.').replace('_', ' ').ifBlank { "Livre importé" }
@@ -278,6 +280,9 @@ class BookImporter(private val context: Context) {
         raw: String,
         titleFallback: String,
     ): Triple<String, String, List<LibraryChapterEntity>> {
+        if (Regex("<!\\s*(DOCTYPE|ENTITY)\\b", RegexOption.IGNORE_CASE).containsMatchIn(raw)) {
+            error("Fichier XML rejeté : déclarations DTD/ENTITY interdites (protection XXE).")
+        }
         val factory = XmlPullParserFactory.newInstance().apply {
             isNamespaceAware = false
             // Disable DTD/entity expansion for XXE safety
@@ -311,8 +316,12 @@ class BookImporter(private val context: Context) {
             while (true) {
                 val entry = zis.nextEntry ?: break
                 val name = entry.name
-                // Zip Slip protection: reject absolute paths and parent traversals
-                if (entry.isDirectory || name.contains("..") || name.startsWith("/")) {
+                val normalized = name.replace('\\', '/')
+                // Zip Slip protection: reject absolute paths, drive letters, backslashes, and parent traversals
+                val hasUnsafeSegment = normalized.startsWith("/") ||
+                    normalized.contains(":") ||
+                    normalized.split('/').any { it == ".." }
+                if (entry.isDirectory || hasUnsafeSegment) {
                     zis.closeEntry()
                     continue
                 }

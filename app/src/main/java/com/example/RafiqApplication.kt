@@ -32,7 +32,7 @@ class RafiqApplication : Application() {
     val apiKeyStore: ApiKeyStore by lazy { ApiKeyStore(this) }
     val openAiClient: OpenAiCompatibleClient by lazy { OpenAiCompatibleClient() }
     val backupManager: BackupManager by lazy {
-        BackupManager(this, database.backupDao(), database.userDataDao(), database.libraryDao(), preferences)
+        BackupManager(this, database, database.backupDao(), database.userDataDao(), database.libraryDao(), preferences)
     }
     val audioController: AudioPlayerController by lazy { AudioPlayerController(this) }
     val aiAssistant: IslamicAiAssistant by lazy { IslamicAiAssistant(openAiClient) }

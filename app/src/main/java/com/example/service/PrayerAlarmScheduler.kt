@@ -229,6 +229,23 @@ object PrayerAlarmScheduler {
             maghribOffsetMin = settings.maghribOffsetMin,
             ishaOffsetMin = settings.ishaOffsetMin,
         )
+        val tomorrowCal = Calendar.getInstance(java.util.TimeZone.getTimeZone(city.timeZoneId)).apply {
+            add(Calendar.DAY_OF_MONTH, 1)
+        }
+        val tomorrowTimes = PrayerTimeCalculator.calculate(
+            latitude = city.latitude,
+            longitude = city.longitude,
+            timeZoneId = city.timeZoneId,
+            method = method,
+            fajrOffsetMin = settings.fajrOffsetMin,
+            dhuhrOffsetMin = settings.dhuhrOffsetMin,
+            asrOffsetMin = settings.asrOffsetMin,
+            maghribOffsetMin = settings.maghribOffsetMin,
+            ishaOffsetMin = settings.ishaOffsetMin,
+            dateCalendar = tomorrowCal,
+            computeTomorrow = false,
+        )
+        val tomorrowByName = tomorrowTimes.listOfFive().toMap()
         val now = System.currentTimeMillis()
         times.listOfFive().forEachIndexed { idx, (name, timeMs) ->
             val adhanForPrayer = settings.adhanEnabled && when (name) {
@@ -239,7 +256,7 @@ object PrayerAlarmScheduler {
                 PrayerName.ISHA -> settings.adhanIsha
                 else -> false
             }
-            val targetMs = if (timeMs > now) timeMs else if (name == PrayerName.FAJR) times.tomorrowFajrMillis else timeMs + 86_400_000L
+            val targetMs = if (timeMs > now) timeMs else (tomorrowByName[name] ?: (timeMs + 86_400_000L))
 
             if (adhanForPrayer) {
                 scheduleSingle(
@@ -449,12 +466,13 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             } else {
                 "Hayya 'ala as-Salah · C'est l'heure de la prière de $prayer."
             }
+            val prayerIdx = PrayerName.entries.indexOfFirst { it.name == prayer }.coerceAtLeast(0)
             PrayerAlarmScheduler.showNotification(
                 context = context,
                 title = title,
                 body = body,
                 isFajrSpecial = isFajr,
-                notificationId = prayer.hashCode() + if (alertKind == "pre_reminder") 100 else 0,
+                notificationId = (if (alertKind == "pre_reminder") 7200 else 7100) + prayerIdx,
                 alertKind = alertKind,
                 soundMode = soundMode,
                 vibrate = vibrate,
@@ -473,6 +491,16 @@ class BootReceiver : BroadcastReceiver() {
             action == Intent.ACTION_DATE_CHANGED
         ) {
             PrayerAlarmScheduler.scheduleDailyPrayers(context)
+            val appWidgetManager = android.appwidget.AppWidgetManager.getInstance(context)
+            val component = android.content.ComponentName(context, com.example.widget.PrayerWidgetProvider::class.java)
+            val ids = appWidgetManager.getAppWidgetIds(component)
+            if (ids.isNotEmpty()) {
+                val updateIntent = Intent(context, com.example.widget.PrayerWidgetProvider::class.java).apply {
+                    this.action = android.appwidget.AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                    putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+                }
+                context.sendBroadcast(updateIntent)
+            }
         }
     }
 }

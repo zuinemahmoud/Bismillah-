@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.BookmarkRemove
 import androidx.compose.material.icons.filled.Delete
@@ -95,6 +96,7 @@ fun BookReaderScreen(
     bookId: String,
     viewModel: RafiqViewModel,
     settings: UserSettings,
+    onExplainChapterWithAi: (label: String, excerpt: String, question: String) -> Unit = { _, _, _ -> },
     onBack: () -> Unit,
 ) {
     BackHandler { onBack() }
@@ -262,8 +264,10 @@ fun BookReaderScreen(
                     if (b.officialUrl.isNotBlank()) {
                         Button(
                             onClick = {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(b.officialUrl))
-                                runCatching { context.startActivity(intent) }
+                                val parsed = Uri.parse(b.officialUrl)
+                                if (parsed.scheme.equals("https", true) || parsed.scheme.equals("http", true)) {
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, parsed)) }
+                                }
                             },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp)
@@ -320,6 +324,21 @@ fun BookReaderScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
+                            OutlinedButton(
+                                onClick = {
+                                    onExplainChapterWithAi(
+                                        "${b.titleLatin} · ${chapter.title}",
+                                        chapter.content.take(900),
+                                        "Résume et explique fidèlement les points essentiels de ce chapitre sans inventer de citation."
+                                    )
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.testTag("book_explain_ai_btn")
+                            ) {
+                                Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Résumer avec l'IA")
+                            }
                             CompositionLocalProvider(
                                 LocalLayoutDirection provides if (isArabicContent) LayoutDirection.Rtl else LayoutDirection.Ltr
                             ) {

@@ -110,6 +110,7 @@ fun HomeScreen(
     onClearRecentSearches: () -> Unit = {},
     onToggleHomeCard: (String, Boolean) -> Unit = { _, _ -> },
     onResetHomeLayout: () -> Unit = {},
+    onAskAi: (String) -> Unit = {},
 ) {
     val s = LocalStrings.current
     var showSearchSheet by remember { mutableStateOf(false) }
@@ -812,6 +813,7 @@ fun HomeScreen(
             onClearRecent = onClearRecentSearches,
             onOpenQuranSurah = onOpenQuranReader,
             onNavigateRoute = onNavigateRoute,
+            onAskAi = onAskAi,
             onDismiss = { showSearchSheet = false }
         )
     }

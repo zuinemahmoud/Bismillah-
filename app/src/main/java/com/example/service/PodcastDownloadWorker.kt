@@ -51,21 +51,59 @@ class PodcastDownloadWorker(
             return@withContext Result.success()
         }
 
+        val hasSpace = runCatching {
+            android.os.StatFs(dir.absolutePath).availableBytes >= 24L * 1024L * 1024L
+        }.getOrDefault(true)
+        if (!hasSpace) {
+            podcastDao.updateDownloadState(episodeId, false, null, 0L, "ERROR", 0, "Espace de stockage insuffisant")
+            return@withContext Result.failure()
+        }
+
         var existingBytes = if (partFile.exists()) partFile.length() else 0L
         podcastDao.updateDownloadState(episodeId, false, null, existingBytes, "DOWNLOADING", 0, null)
 
         var conn: HttpURLConnection? = null
         try {
-            conn = (URL(episode.audioUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 20_000
-                readTimeout = 30_000
-                setRequestProperty("User-Agent", "Bismillah-Android/1.0")
-                if (existingBytes > 0L) {
-                    setRequestProperty("Range", "bytes=$existingBytes-")
+            var currentUrl = episode.audioUrl
+            var activeConn: HttpURLConnection? = null
+            for (hop in 0..5) {
+                val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = false
+                    connectTimeout = 20_000
+                    readTimeout = 30_000
+                    setRequestProperty("User-Agent", "Bismillah-Android/1.0")
+                    if (existingBytes > 0L) {
+                        setRequestProperty("Range", "bytes=$existingBytes-")
+                    }
                 }
+                val rc = c.responseCode
+                if (rc in 300..399) {
+                    val loc = c.getHeaderField("Location")?.trim().orEmpty()
+                    c.disconnect()
+                    if (loc.isBlank()) {
+                        podcastDao.updateDownloadState(episodeId, false, null, existingBytes, "ERROR", 0, "Redirection HTTP invalide ($rc)")
+                        return@withContext Result.failure()
+                    }
+                    val resolved = java.net.URI(currentUrl).resolve(loc).toString()
+                    if (PodcastRssParser.validateHttpsAudioOrFeedUrl(resolved).isFailure) {
+                        podcastDao.updateDownloadState(episodeId, false, null, existingBytes, "ERROR", 0, "Redirection non sécurisée refusée (HTTPS requis)")
+                        return@withContext Result.failure()
+                    }
+                    currentUrl = resolved
+                    continue
+                }
+                activeConn = c
+                break
+            }
+            conn = activeConn ?: run {
+                podcastDao.updateDownloadState(episodeId, false, null, existingBytes, "ERROR", 0, "Trop de redirections HTTP")
+                return@withContext Result.failure()
             }
             val code = conn.responseCode
-            val append = code == HttpURLConnection.HTTP_PARTIAL && existingBytes > 0L
+            val contentRange = conn.getHeaderField("Content-Range").orEmpty()
+            val append = code == HttpURLConnection.HTTP_PARTIAL &&
+                existingBytes > 0L &&
+                contentRange.startsWith("bytes $existingBytes-")
             if (code !in listOf(HttpURLConnection.HTTP_OK, HttpURLConnection.HTTP_PARTIAL)) {
                 podcastDao.updateDownloadState(episodeId, false, null, existingBytes, "ERROR", 0, "Erreur serveur HTTP $code")
                 return@withContext Result.retry()

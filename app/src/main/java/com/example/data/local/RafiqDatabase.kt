@@ -38,7 +38,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RecentSearchEntity::class,
     ],
     version = 5,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class RafiqDatabase : RoomDatabase() {
     abstract fun quranDao(): QuranDao

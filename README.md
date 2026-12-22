@@ -3,53 +3,45 @@
 Application Android islamique complète, trilingue (**العربية RTL / Français / English**), conçue pour fonctionner hors ligne et en ligne, y compris sur des appareils Android modestes (4 Go de RAM, ex. Samsung Galaxy A05s Android 15).
 
 - **Nom officiel :** BISMILLAH — بسم الله (anciennement Rafiq Islam)
-- **Package ID (préservé) :** `com.aistudio.rafiqislam.kqmwzp`
-- **Base de données locale :** Room `rafiq_islam.db` (**version 5**, migrations non destructives `MIGRATION_1_2` → `MIGRATION_4_5`)
+- **Application ID (préservé) :** `com.aistudio.rafiqislam.kqmwzp`
+- **Namespace Kotlin/R :** `com.example`
+- **Base de données locale :** Room `rafiq_islam.db` (**version 5**, `exportSchema = true`, schéma exporté dans `app/schemas/com.example.data.local.RafiqDatabase/5.json`, migrations non destructives `MIGRATION_1_2` → `MIGRATION_4_5`)
 
-## Nouveautés majeures intégrées
+## Modules principaux et état réel
 
-1. **Appui long sur un verset (`آية`) — Étude 6 onglets (`AyahStudySheet`)**
-   - Accessible par **appui long** sur chaque verset (mode Versets et mode Mushaf) **et** par icône d'information (`Icons.Outlined.Info`, zone tactile accessible `48.dp`).
-   - 6 onglets : **الآية (Verset)**, **التفسير (Tafsir multi-savants : Al-Muyassar, Al-Jalalayn, Ibn Kathir AR/EN, As-Sa'di, Al-Qurtubi, At-Tabari)**, **أسباب النزول (Circonstances de révélation authentifiées ou repli honnête « Aucune circonstance spécifique authentifiée… »)**, **السياق (Contexte précédent/suivant)**, **الفوائد (Enseignements + bouton « Explique-moi ce verset » branché à l'assistant IA réel)**, **المفردات (Lexique coranique vérifié)**.
-   - Chargement à la demande HTTPS (`TafsirStudyClient`) + **cache hors ligne Room (`tafsir_cache`)**.
+1. **Coran intégral hors ligne (Hafs & Warsh — 114 sourates / 6 236 versets)**
+   - Corpus embarqués (`quran_hafs.json.gz`, `quran_warsh.json.gz`, `quran_fr_hamidullah.json.gz`, `quran_en_sahih.json.gz`) chargés par lots de 500 lignes (`QuranAssetLoader`, compatible APK avec ou sans extension `.gz`).
+   - Appui long + icône Info (`48.dp`) ouvrant `AyahStudySheet` (6 onglets : Verset, Tafsir multi-savants + cache Room `tafsir_cache`, Asbab al-Nuzul sans fabrication, Contexte, Fawa'id + IA, Lexique).
+   - Plein écran immersif Android 15 avec sélecteur d'orientation et `WindowInsetsControllerCompat`.
 
-2. **Accueil « Ma journée » personnalisable & Quality of Life**
-   - Barre de **Recherche Universelle AR/FR/EN** directement accessible en haut de l'accueil (tolérance aux diacritiques arabes / tashkeel, filtres par catégorie, **historique local persistant `recent_searches`**).
-   - **Bouton Personnaliser** pour afficher/masquer chaque carte et réinitialiser par défaut (DataStore).
-   - Carte **Reprendre l'écoute** (dernier podcast écouté, position exacte), carte **Découvrir aujourd'hui (Mot arabe du jour sourcé)**, et **espacement entre versets réglable**.
+2. **IA Universelle configurable par l'utilisateur (`OpenAiCompatibleClient`, `ApiKeyStore`, `IslamicAiAssistant`)**
+   - Multi-connexions illimitées compatibles OpenAI (`/chat/completions`, Ollama, LM Studio, OpenRouter, Gemini OpenAI-compatible ou Firebase Gemini optionnel).
+   - Découverte dynamique des modèles (`/models`, `/v1/models`, `/api/tags`), sans catalogue figé.
+   - Chiffrement matériel Android Keystore (`AES/GCM/NoPadding`), détection des clés corrompues/illisibles (`isKeyUnreadable`), blocage HTTP distant et redirections non-TLS, annulation coroutine native sur OkHttp, et basculement secours uniquement sur erreurs transitoires (`408`/`429`/`5xx`/réseau). Voir `docs/AI_CONFIGURATION_AND_SECURITY.md`.
 
-3. **Podcasts & Histoires islamiques (`PodcastsScreen`)**
-   - Parseur RSS 2.0 XML protégé contre XXE + validation HTTPS + API JSON officielle **Internet Archive** + lecture Media3 + ±15s / vitesse / minuteur / file + téléchargement hors ligne WorkManager (reprise HTTP `Range`, Wi-Fi seul) + parseur SRT/VTT réel + filtre enfants.
+3. **Grande Bibliothèque Universelle (`المكتبة الإسلامية الشاملة`), Hadiths, Encyclopédie (`موسوعة الإسلام`) & Podcasts**
+   - Bibliothèque SAF (`TXT`, `OpenITI mARkdown`, `HTML`, `JSON`, `XML` anti-XXE, `EPUB` anti-Zip-Slip, `PDF` page par page).
+   - 10 collections de Hadiths téléchargeables (`fawazahmed0/hadith-api`, pagination SQL 25/page) + 3 recueils `SAMPLE_ONLY` honnêtement étiquetés.
+   - Al-Maktaba Al-Shamela MCP lecture seule (`https://mcp.shamela.ws`, `shamela_find` / `shamela_open`).
+   - Podcasts & Histoires (RSS 2.0 XML anti-XXE + HTTPS strict, API Internet Archive, Media3, téléchargement WorkManager avec contrôle `StatFs` et reprise `Content-Range` HTTP 206).
+   - Encyclopédie (25 Prophètes, Compagnons & Compagnes, Histoire & Maroc/Al-Qarawiyyin, Batailles & Traités) + Recherche Universelle (`recent_searches`).
 
-4. **Encyclopédie de l'Islam (`موسوعة الإسلام`) & Grande Bibliothèque Universelle (`المكتبة الإسلامية الشاملة`)**
-   - Les **25 Prophètes coraniques** complets (AR/FR/EN, références versets vérifiées), **Compagnons et Compagnes**, **Chronologie historique** (incluant **Maroc / Al-Qarawiyyin 859 EC** & Al-Andalus), **Batailles & Traités** (fourchettes sourcées / « Inconnu avec précision »).
-   - **Registre central des sources & licences** (`SourceLicenseRegistry` / `docs/SOURCES_AND_LICENSES_REGISTRY.md`), **9 parcours d'apprentissage**, et **moteur de recherche universelle**.
+4. **Prières, Qibla, Calendrier Hégirien & Sauvegarde chiffrée en intégrité (`BackupManager`)**
+   - Calcul astronomique local résilient aux jours de changement d'heure (évaluation du décalage horaire au midi civil local) + heures du lendemain réelles dans `PrayerAlarmScheduler` (`BootReceiver` incluant `ACTION_DATE_CHANGED` et rafraîchissement du widget).
+   - Sauvegardes indépendantes `PRIMARY` & `SECONDARY` (interne + SAF), transaction Room atomique, remapping des IDs de collections, zéro export de clé API, inspection préalable + empreinte SHA-256 64-hex obligatoire, exclusion de `rafiq_ai_keystore_vault.xml` et `backups/` dans `backup_rules.xml` & `data_extraction_rules.xml`.
 
-5. **Thèmes (6 modes) & Rappels de prière / événements islamiques**
-   - Clair, Sombre, Système, OLED noir, Contraste élevé, Nuit chaude + fond sombre au démarrage (`values-night/themes.xml`).
-   - Rappels avant prière **indépendants par prière**, choix son/vibration, rappels d'événements islamiques (Ramadan, Suhur/Iftar, Aïd, Arafat/Achoura, jours blancs/lun-jeu), `DATE_CHANGED` & `BOOT_COMPLETED`.
+## Compilation, Audit & Vérifications locales
 
-6. **CI Temurin JDK 21 & Robolectric API 36**
-   - `.github/workflows/build-apk.yml` migré vers **Temurin JDK 21** (sans supprimer aucun test `@Config(sdk = [36])`), garde-fous de toolchain (`docs/TOOLCHAIN_COMPATIBILITY.md`), et publication automatique de GitHub Release (`latest` + `build-<shortsha>`).
-
-## Compilation & Tests (vérifiés localement)
-
-- **Toolchain :** Temurin JDK `21.0.13.1` / Gradle Wrapper `9.3.1` / AGP `9.1.1` / Kotlin `2.4.21` / Robolectric `4.16.1` (API 36) / `minSdk = 24` / `compileSdk = 37` / `targetSdk = 37`
-- **Tests (`:app:testDebugUnitTest`) :** **31 / 31 réussis** (0 échec, 0 erreur)
-  - `BismillahMissionTest` : **11 / 11**
-  - `ExampleRobolectricTest` : **1 / 1**
-  - `ExampleUnitTest` : **1 / 1**
-  - `RafiqIntegrityTest` : **7 / 7**
-  - `RafiqV7Test` : **4 / 4**
-  - `RafiqV9Test` : **7 / 7**
-- **Lint (`:app:lintDebug`) :** **BUILD SUCCESSFUL**
-- **APK debug local validé :** `app/build/outputs/apk/debug/app-debug.apk`
-  - Taille : **36 275 696 octets** (~35 Mo)
-  - Intégrité ZIP (`zipfile -t`) : **OK**
-  - Package ID : `com.aistudio.rafiqislam.kqmwzp`
-  - SHA-256 : `3e1250e8d45a1ac65543c319ee60079e1d5dd37c1f756e918e9b9d2e8a7bcffd`
+- **Toolchain :** Temurin JDK `21` · Gradle Wrapper `9.3.1` · AGP `9.1.1` · Kotlin `2.4.21` · Robolectric `4.16.1` (`@Config(sdk = [36])`) · `minSdk = 24` · `compileSdk/targetSdk = 37`
+- **Tests (`./gradlew :app:testDebugUnitTest`) :** **47 / 47 réussis** (0 échec, 0 erreur, 0 ignoré)
+  - `AiUniversalClientTest` (**5/5**), `BackupAndSecurityTest` (**5/5**), `BismillahMissionTest` (**11/11**), `ExampleRobolectricTest` (**1/1**), `ExampleUnitTest` (**1/1**), `PrayerAndWorkerTest` (**3/3**), `RafiqIntegrityTest` (**7/7**), `RafiqV7Test` (**4/4**), `RafiqV9Test` (**8/8**), `RoomMigrationTest` (**2/2**).
+- **Android Lint (`./gradlew :app:lintDebug`) :** **0 erreur** (`78` avertissements mineurs de dépendances/layout, `1` hint).
+- **APK debug (`./gradlew :app:assembleDebug`) :** `app/build/outputs/apk/debug/app-debug.apk`
+  - Taille : **33 915 555 octets** (~32,3 MiB) · Intégrité ZIP : **OK** · Signature Debug V2 vérifiée (`apksigner`)
+  - SHA-256 : `1589e6a50cef4d627bfc64d457f25bb076f39633c3d44035f4b83b60aa86f3ec`
+  - Rapport complet d'audit : `docs/FORENSIC_AUDIT_REPORT.md`
 
 ## Transparence sur les limites externes
 
-- Ce conteneur cloud ne dispose **ni d'un dépôt `.git` ni d'identifiants GitHub (`gh`)** : utilisez le bouton **GitHub** d'AI Studio pour synchroniser ces modifications vers `zuinemahmoud/Bismillah-`, déclencher le workflow Actions JDK 21 et générer la Release téléchargeable.
-- Aucun émulateur Android ni ADB n'est accessible ici : la vérification finale sur appareil physique (ex. Samsung Galaxy A05s / Android 15 / 4 Go RAM) reste à effectuer après installation de l'APK.
+- Ce conteneur ne dispose **ni d'un dépôt `.git` ni d'identifiants GitHub (`gh`)** : utilisez l'action **GitHub** d'AI Studio pour synchroniser vers `zuinemahmoud/Bismillah-`, exécuter GitHub Actions (Temurin JDK 21) et publier l'APK.
+- Aucun émulateur Android ni ADB n'est disponible ici : la validation finale sur appareil physique (Samsung Galaxy A05s / Android 15 / 4 Go RAM) reste à effectuer après installation de l'APK.

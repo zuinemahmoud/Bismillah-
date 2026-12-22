@@ -183,7 +183,11 @@ object PrayerTimeCalculator {
         val year = cal.get(Calendar.YEAR)
         val month = cal.get(Calendar.MONTH) + 1
         val day = cal.get(Calendar.DAY_OF_MONTH)
-        val tzOffsetHours = tz.getOffset(cal.timeInMillis) / 3_600_000.0
+        val noonCal = Calendar.getInstance(tz).apply {
+            set(year, month - 1, day, 12, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val tzOffsetHours = tz.getOffset(noonCal.timeInMillis) / 3_600_000.0
 
         val jd = julianDateDouble(year, month, day) - longitude / (15.0 * 24.0)
         val d = jd - 2451545.0

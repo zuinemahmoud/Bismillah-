@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.History
@@ -66,6 +67,7 @@ fun HomeUniversalSearchSheet(
     onClearRecent: () -> Unit,
     onOpenQuranSurah: (surah: Int, ayah: Int) -> Unit,
     onNavigateRoute: (String) -> Unit,
+    onAskAi: (String) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
@@ -180,11 +182,28 @@ fun HomeUniversalSearchSheet(
                             )
                         }
                     }
-                } else if (filtered.isEmpty()) {
-                    item {
-                        Text("Aucun résultat local pour « $query ».", style = MaterialTheme.typography.bodySmall)
-                    }
                 } else {
+                    if (filtered.isEmpty()) {
+                        item {
+                            Text("Aucun résultat local pour « $query ».", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    item {
+                        OutlinedButton(
+                            onClick = {
+                                val trimmed = query.trim()
+                                onRecordSearch(trimmed, rawResults.size)
+                                onDismiss()
+                                onAskAi(trimmed)
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().testTag("universal_search_ask_ai_btn")
+                        ) {
+                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text("Interroger l'Assistant IA sur « ${query.trim()} »")
+                        }
+                    }
                     items(filtered, key = { it.id }) { res ->
                         Surface(
                             modifier = Modifier.fillMaxWidth().clickable {

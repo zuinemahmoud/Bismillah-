@@ -6,8 +6,11 @@
    See https://developer.android.com/about/versions/12/backup-restore
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <!-- Exclude encrypted API key vault and ephemeral tokens from cloud backups -->
+    <exclude domain="sharedpref" path="rafiq_ai_keystore_vault.xml"/>
+    <exclude domain="sharedpref" path="com.google.firebase.appcheck.debug.xml"/>
+    <exclude domain="sharedpref" path="com.google.firebase.appcheck.STORE.xml"/>
+    <!-- Exclude local backup snapshots directory to prevent recursive duplication -->
+    <exclude domain="file" path="backups"/>
 </full-backup-content>
+

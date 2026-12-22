@@ -1,6 +1,7 @@
 package com.example.service
 
 import android.content.Context
+import android.os.StatFs
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.Data
@@ -18,11 +19,13 @@ import com.example.data.local.HadithEntryEntity
 import com.example.data.local.RafiqDatabase
 import com.example.data.local.RiwayaAyahEntity
 import com.example.data.remote.AlQuranCloudClient
+import com.example.data.remote.PodcastRssParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
@@ -49,6 +52,12 @@ class DownloadWorker(
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
+        .followSslRedirects(false)
+        .addNetworkInterceptor { chain ->
+            val req = chain.request()
+            PodcastRssParser.validateHttpsAudioOrFeedUrl(req.url.toString()).getOrThrow()
+            chain.proceed(req)
+        }
         .build()
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
@@ -110,9 +119,17 @@ class DownloadWorker(
     }
 
     private suspend fun handleSurahAudio(existing: DownloadItemEntity): Result {
+        if (PodcastRssParser.validateHttpsAudioOrFeedUrl(existing.url).isFailure) {
+            markFailed(existing, "URL audio non sécurisée (HTTPS requis)")
+            return Result.failure()
+        }
         val reciterId = existing.reciterId ?: "ar.alafasy"
         val surahNum = existing.surahNumber ?: return Result.failure()
         val audioDir = File(applicationContext.filesDir, "audio").apply { mkdirs() }
+        if (!hasFreeSpace(audioDir, existing.estimatedBytes)) {
+            markFailed(existing, "Espace de stockage insuffisant pour télécharger cette sourate audio.")
+            return Result.failure()
+        }
         val destFile = File(audioDir, "${reciterId}_$surahNum.mp3")
         val tempFile = File(audioDir, "${reciterId}_$surahNum.mp3.part")
 
@@ -129,7 +146,11 @@ class DownloadWorker(
                 markFailed(existing, "Réponse audio vide")
                 return Result.failure()
             }
-            val isResuming = resp.code == 206 && existingPartBytes > 0L
+            val contentRange = resp.header("Content-Range").orEmpty()
+            val rangeMatchesOffset = existingPartBytes > 0L &&
+                resp.code == 206 &&
+                contentRange.startsWith("bytes $existingPartBytes-")
+            val isResuming = rangeMatchesOffset
             val startOffset = if (isResuming) existingPartBytes else 0L
             val total = if (body.contentLength() > 0) startOffset + body.contentLength() else existing.estimatedBytes
             var copied = startOffset
@@ -442,16 +463,44 @@ class DownloadWorker(
         return Result.success()
     }
 
-    private fun downloadToString(url: String, existing: DownloadItemEntity): String? {
+    private suspend fun downloadToString(url: String, existing: DownloadItemEntity): String? {
+        if (PodcastRssParser.validateHttpsAudioOrFeedUrl(url).isFailure) {
+            markFailed(existing, "URL non sécurisée (HTTPS requis)")
+            return null
+        }
+        if (!hasFreeSpace(applicationContext.filesDir, existing.estimatedBytes.coerceAtLeast(4L * 1024L * 1024L))) {
+            markFailed(existing, "Espace de stockage interne insuffisant.")
+            return null
+        }
         val req = Request.Builder().url(url).get().build()
         httpClient.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
-                kotlinx.coroutines.runBlocking { markFailed(existing, "HTTP ${resp.code} ($url)") }
+                markFailed(existing, "HTTP ${resp.code} ($url)")
                 return null
             }
-            return resp.body?.string()
+            val body = resp.body ?: return null
+            val out = ByteArrayOutputStream()
+            body.byteStream().use { input ->
+                val buf = ByteArray(16 * 1024)
+                var total = 0L
+                var read: Int
+                while (input.read(buf).also { read = it } != -1) {
+                    total += read
+                    if (total > MAX_JSON_DOWNLOAD_BYTES) {
+                        markFailed(existing, "Réponse JSON supérieure à la limite mémoire (${MAX_JSON_DOWNLOAD_BYTES / (1024 * 1024)} Mo)")
+                        return null
+                    }
+                    out.write(buf, 0, read)
+                }
+            }
+            return out.toString(Charsets.UTF_8.name())
         }
     }
+
+    private fun hasFreeSpace(dir: File, requiredBytes: Long): Boolean = runCatching {
+        val stat = StatFs(dir.absolutePath)
+        stat.availableBytes >= requiredBytes + STORAGE_SAFETY_HEADROOM_BYTES
+    }.getOrDefault(true)
 
     private data class SectionRange(val first: Int, val last: Int, val title: String)
 
@@ -497,6 +546,8 @@ class DownloadWorker(
     companion object {
         const val KEY_DOWNLOAD_ID = "download_id"
         private const val BATCH_SIZE = 500
+        private const val MAX_JSON_DOWNLOAD_BYTES = 45L * 1024L * 1024L
+        private const val STORAGE_SAFETY_HEADROOM_BYTES = 16L * 1024L * 1024L
 
         fun enqueue(context: Context, downloadId: String, wifiOnly: Boolean) {
             val constraints = Constraints.Builder()

@@ -1,11 +1,12 @@
 # Registre central des sources, API et licences — BISMILLAH
 
-Date d'audit : **2026-12-21**  
+Date d'audit : **2026-12-22**  
 Source de vérité dans le code : `app/src/main/java/com/example/data/catalog/SourceLicenseRegistry.kt`
 
 | ID | Nom | URL officielle | Catégorie d'accès | Statut | Licence / Droits | Cache hors ligne | Redistribution |
 |---|---|---|---|---|---|---|---|
 | `tanzil` | Tanzil Quran Text | https://tanzil.net/ | Redistribuable | **VALIDÉ** | CC BY 3.0 (attribution, texte intact) | Oui | Oui |
+| `fawazahmed0_quran` | fawazahmed0/quran-api | https://github.com/fawazahmed0/quran-api | Téléchargeable libre | **VALIDÉ** | API ouverte / éditions coraniques publiques | Oui (Warsh + Riwayat) | Non |
 | `quran_com` | Quran.com / Foundation API v4 | https://quran.com/ | API gratuite | **VALIDÉ** | ToS Quran Foundation (droits distincts par édition) | Oui | Non (dataset brut) |
 | `quranenc` | QuranEnc | https://quranenc.com/ | API gratuite | **VALIDÉ** | Ouverte avec attribution obligatoire | Oui | Non |
 | `alquran_cloud` | AlQuran Cloud & AlAdhan API | https://alquran.cloud/ | API gratuite | **VALIDÉ** | API publique gratuite | Oui | Non |
@@ -34,3 +35,4 @@ Source de vérité dans le code : `app/src/main/java/com/example/data/catalog/So
 1. Aucun scraping non autorisé.
 2. Aucune clé API ni secret codé en dur.
 3. Aucune attribution inventée : les circonstances de révélation (`أسباب النزول`) non authentifiées affichent explicitement *« Aucune circonstance spécifique authentifiée identifiée dans les sources consultées »*.
+4. Distinction explicite entre Tanzil (`CC BY 3.0`), Al-Quran Cloud (`fr.hamidullah` / `en.sahih`) et `fawazahmed0/quran-api` (Warsh / Qira'at).

@@ -116,6 +116,12 @@ data class UserSettings(
     val homeShowHadith: Boolean = true,
     val homeShowDua: Boolean = true,
     val ayahSpacingDp: Float = 12f,
+    // Universal multi-connection AI (metadata ONLY in DataStore; keys strictly in Android Keystore ApiKeyStore)
+    val aiConnectionsJson: String = "",
+    val activeAiConnectionId: String = "",
+    val backupAiConnectionId: String = "",
+    val aiAutoFailover: Boolean = true,
+    val aiExternalConsentAccepted: Boolean = false,
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -215,6 +221,11 @@ class UserPreferencesRepository(private val context: Context) {
         val HOME_SHOW_HADITH = booleanPreferencesKey("home_show_hadith")
         val HOME_SHOW_DUA = booleanPreferencesKey("home_show_dua")
         val AYAH_SPACING_DP = floatPreferencesKey("ayah_spacing_dp")
+        val AI_CONNECTIONS_JSON = stringPreferencesKey("ai_connections_json")
+        val AI_ACTIVE_ID = stringPreferencesKey("ai_active_id")
+        val AI_BACKUP_ID = stringPreferencesKey("ai_backup_id")
+        val AI_AUTO_FAILOVER = booleanPreferencesKey("ai_auto_failover")
+        val AI_EXTERNAL_CONSENT = booleanPreferencesKey("ai_external_consent")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { p ->
@@ -311,6 +322,11 @@ class UserPreferencesRepository(private val context: Context) {
             homeShowHadith = p[Keys.HOME_SHOW_HADITH] ?: true,
             homeShowDua = p[Keys.HOME_SHOW_DUA] ?: true,
             ayahSpacingDp = p[Keys.AYAH_SPACING_DP] ?: 12f,
+            aiConnectionsJson = p[Keys.AI_CONNECTIONS_JSON] ?: "",
+            activeAiConnectionId = p[Keys.AI_ACTIVE_ID] ?: "",
+            backupAiConnectionId = p[Keys.AI_BACKUP_ID] ?: "",
+            aiAutoFailover = p[Keys.AI_AUTO_FAILOVER] ?: true,
+            aiExternalConsentAccepted = p[Keys.AI_EXTERNAL_CONSENT] ?: false,
         )
     }
 
@@ -482,6 +498,150 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setAyahSpacingDp(spacing: Float) = context.dataStore.edit {
         it[Keys.AYAH_SPACING_DP] = spacing.coerceIn(6f, 28f)
+    }
+
+    suspend fun saveAiConnections(
+        connections: List<com.example.ai.AiProviderProfile>,
+        activeId: String,
+        backupId: String,
+        autoFailover: Boolean,
+    ) = context.dataStore.edit { p ->
+        p[Keys.AI_CONNECTIONS_JSON] = encodeAiConnections(connections)
+        p[Keys.AI_ACTIVE_ID] = activeId
+        p[Keys.AI_BACKUP_ID] = backupId
+        p[Keys.AI_AUTO_FAILOVER] = autoFailover
+    }
+
+    suspend fun setActiveAiConnectionId(id: String) = context.dataStore.edit {
+        it[Keys.AI_ACTIVE_ID] = id
+    }
+
+    suspend fun setBackupAiConnectionId(id: String) = context.dataStore.edit {
+        it[Keys.AI_BACKUP_ID] = id
+    }
+
+    suspend fun setAiAutoFailover(enabled: Boolean) = context.dataStore.edit {
+        it[Keys.AI_AUTO_FAILOVER] = enabled
+    }
+
+    suspend fun setAiExternalConsentAccepted(accepted: Boolean) = context.dataStore.edit {
+        it[Keys.AI_EXTERNAL_CONSENT] = accepted
+    }
+
+    /**
+     * Restores non-secret user preferences from a verified backup JSON object.
+     * NEVER touches AI connection credentials or Keystore material.
+     */
+    suspend fun restoreBackupPreferences(p: org.json.JSONObject) = context.dataStore.edit { prefs ->
+        if (p.has("language")) prefs[Keys.LANGUAGE] = AppLanguage.fromCode(p.optString("language", "fr")).code
+        if (p.has("themeMode")) prefs[Keys.THEME_MODE] = ThemeMode.fromKey(p.optString("themeMode", "system")).key
+        if (p.has("arabicFont")) prefs[Keys.ARABIC_FONT] = ArabicFontChoice.fromKey(p.optString("arabicFont", "amiri")).key
+        if (p.has("arabicFontSizeSp")) prefs[Keys.ARABIC_SIZE] = p.optDouble("arabicFontSizeSp", 28.0).toFloat().coerceIn(18f, 44f)
+        if (p.has("latinFontScale")) prefs[Keys.LATIN_SCALE] = p.optDouble("latinFontScale", 1.0).toFloat().coerceIn(0.85f, 1.3f)
+        if (p.has("lineHeightMultiplier")) prefs[Keys.LINE_HEIGHT] = p.optDouble("lineHeightMultiplier", 1.95).toFloat().coerceIn(1.5f, 2.6f)
+        if (p.has("ayahSpacingDp")) prefs[Keys.AYAH_SPACING_DP] = p.optDouble("ayahSpacingDp", 12.0).toFloat().coerceIn(6f, 28f)
+        if (p.has("showTranslationFr")) prefs[Keys.SHOW_TR_FR] = p.optBoolean("showTranslationFr", true)
+        if (p.has("showTranslationEn")) prefs[Keys.SHOW_TR_EN] = p.optBoolean("showTranslationEn", false)
+        if (p.has("tajwidColorsEnabled")) prefs[Keys.TAJWID_COLORS] = p.optBoolean("tajwidColorsEnabled", false)
+        if (p.has("wifiOnlyDownloads")) prefs[Keys.WIFI_ONLY] = p.optBoolean("wifiOnlyDownloads", true)
+        if (p.has("dailyGoalPages")) prefs[Keys.DAILY_GOAL] = p.optInt("dailyGoalPages", 4).coerceIn(1, 50)
+        if (p.has("selectedCityId")) prefs[Keys.CITY_ID] = p.optString("selectedCityId", "rabat")
+        if (p.has("calculationMethodId")) prefs[Keys.CALC_METHOD] = p.optString("calculationMethodId", "HABOUS_MOROCCO")
+        if (p.has("activeRiwayaId")) prefs[Keys.ACTIVE_RIWAYA] = p.optString("activeRiwayaId", "hafs")
+        if (p.has("lastSurah")) prefs[Keys.LAST_SURAH] = p.optInt("lastSurah", 1).coerceIn(1, 114)
+        if (p.has("lastAyah")) prefs[Keys.LAST_AYAH] = p.optInt("lastAyah", 1).coerceAtLeast(1)
+        if (p.has("lastPage")) prefs[Keys.LAST_PAGE] = p.optInt("lastPage", 1).coerceIn(1, 604)
+    }
+
+    companion object {
+        fun encodeAiConnections(connections: List<com.example.ai.AiProviderProfile>): String {
+            val arr = org.json.JSONArray()
+            connections.forEach { c ->
+                arr.put(
+                    org.json.JSONObject().apply {
+                        put("id", c.slot)
+                        put("enabled", c.enabled)
+                        put("type", c.type.key)
+                        put("name", c.name)
+                        put("baseUrl", c.baseUrl)
+                        put("endpointPath", c.endpointPath)
+                        put("modelId", c.modelId)
+                        put("timeoutSeconds", c.timeoutSeconds)
+                        put("temperature", c.temperature.toDouble())
+                        put("maxTokens", c.maxTokens)
+                    }
+                )
+            }
+            return arr.toString()
+        }
+
+        fun decodeAiConnections(rawJson: String): List<com.example.ai.AiProviderProfile> {
+            if (rawJson.isBlank()) return emptyList()
+            return runCatching {
+                val arr = org.json.JSONArray(rawJson)
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val id = o.optString("id").trim()
+                        if (id.isBlank()) continue
+                        add(
+                            com.example.ai.AiProviderProfile(
+                                slot = id,
+                                enabled = o.optBoolean("enabled", true),
+                                type = com.example.ai.AiProviderType.fromKey(o.optString("type", "openai")),
+                                name = o.optString("name", ""),
+                                baseUrl = o.optString("baseUrl", ""),
+                                endpointPath = o.optString("endpointPath", "/chat/completions"),
+                                modelId = o.optString("modelId", ""),
+                                timeoutSeconds = o.optInt("timeoutSeconds", 30).coerceIn(5, 120),
+                                temperature = o.optDouble("temperature", 0.2).toFloat().coerceIn(0f, 2f),
+                                maxTokens = o.optInt("maxTokens", 1024).coerceIn(64, 8192),
+                            )
+                        )
+                    }
+                }
+            }.getOrDefault(emptyList())
+        }
+
+        /**
+         * Resolves effective list of saved AI connections.
+         * Migrates legacy primary/fallback slots transparently if `aiConnectionsJson` is empty
+         * and a custom URL was previously configured.
+         */
+        fun resolveAiConnections(s: UserSettings): List<com.example.ai.AiProviderProfile> {
+            val saved = decodeAiConnections(s.aiConnectionsJson)
+            if (saved.isNotEmpty()) return saved
+            val migrated = mutableListOf<com.example.ai.AiProviderProfile>()
+            if (s.primaryAiBaseUrl.isNotBlank() || s.primaryAiModelId.isNotBlank()) {
+                migrated += com.example.ai.AiProviderProfile(
+                    slot = com.example.ai.ApiKeyStore.SLOT_PRIMARY,
+                    enabled = s.primaryAiEnabled,
+                    type = com.example.ai.AiProviderType.fromKey(s.primaryAiType),
+                    name = s.primaryAiName,
+                    baseUrl = s.primaryAiBaseUrl,
+                    endpointPath = s.primaryAiEndpointPath,
+                    modelId = s.primaryAiModelId,
+                    timeoutSeconds = s.primaryAiTimeoutSec,
+                    temperature = s.primaryAiTemperature,
+                    maxTokens = s.primaryAiMaxTokens,
+                )
+            }
+            if (s.fallbackAiBaseUrl.isNotBlank() || s.fallbackAiModelId.isNotBlank()) {
+                migrated += com.example.ai.AiProviderProfile(
+                    slot = com.example.ai.ApiKeyStore.SLOT_FALLBACK,
+                    enabled = s.fallbackAiEnabled,
+                    type = com.example.ai.AiProviderType.fromKey(s.fallbackAiType),
+                    name = s.fallbackAiName,
+                    baseUrl = s.fallbackAiBaseUrl,
+                    endpointPath = s.fallbackAiEndpointPath,
+                    modelId = s.fallbackAiModelId,
+                    timeoutSeconds = s.fallbackAiTimeoutSec,
+                    temperature = s.fallbackAiTemperature,
+                    maxTokens = s.fallbackAiMaxTokens,
+                )
+            }
+            return migrated
+        }
     }
 
     private fun currentIsoDate(): String {

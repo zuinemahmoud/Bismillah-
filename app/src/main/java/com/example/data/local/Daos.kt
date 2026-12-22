@@ -117,6 +117,12 @@ interface UserDataDao {
 
     @Query("DELETE FROM reading_history")
     suspend fun clearHistory()
+
+    @Query("DELETE FROM collections")
+    suspend fun clearCollections()
+
+    @Query("DELETE FROM collection_items")
+    suspend fun clearCollectionItems()
 }
 
 @Dao
@@ -203,6 +209,9 @@ interface LibraryDao {
 
     @Query("DELETE FROM library_bookmarks WHERE bookId = :bookId")
     suspend fun deleteBookmarksForBook(bookId: String)
+
+    @Query("DELETE FROM library_bookmarks")
+    suspend fun clearAllBookmarks()
 
     // Reading progress
     @Query("SELECT * FROM library_progress ORDER BY updatedAt DESC")
@@ -363,6 +372,9 @@ interface BackupDao {
 
     @Query("SELECT * FROM downloads WHERE status = 'COMPLETED'")
     suspend fun getCompletedDownloads(): List<DownloadItemEntity>
+
+    @Query("SELECT * FROM khatma_pages ORDER BY page ASC")
+    suspend fun getAllKhatmaPages(): List<KhatmaPageEntity>
 }
 
 @Dao

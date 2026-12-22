@@ -1,18 +1,25 @@
 package com.example.ai
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 enum class AiProviderType(val key: String) {
     OPENAI_COMPATIBLE("openai"),
@@ -24,8 +31,8 @@ enum class AiProviderType(val key: String) {
 }
 
 data class AiProviderProfile(
-    val slot: String, // "PRIMARY" or "FALLBACK"
-    val enabled: Boolean = false,
+    val slot: String, // Unique connection ID (or legacy "PRIMARY" / "FALLBACK")
+    val enabled: Boolean = true,
     val type: AiProviderType = AiProviderType.OPENAI_COMPATIBLE,
     val name: String = "",
     val baseUrl: String = "",
@@ -36,6 +43,19 @@ data class AiProviderProfile(
     val maxTokens: Int = 1024,
 )
 
+data class DiscoveredModel(
+    val id: String,
+    val ownedBy: String = "",
+    val displayName: String = id,
+)
+
+data class ModelDiscoveryResult(
+    val models: List<DiscoveredModel>,
+    val discoveryEndpointUsed: String,
+    val discoverySupported: Boolean,
+    val note: String,
+)
+
 class AiProviderException(
     message: String,
     val isTransient: Boolean,
@@ -44,23 +64,86 @@ class AiProviderException(
 ) : IOException(message, cause)
 
 /**
- * OpenAI-compatible Chat Completions client supporting ANY custom provider or self-hosted server.
- * Zero hardcoded vendors or endpoints. Validates URL schemes safely before sending credentials.
- * Never triggers failover on configuration errors (400/401/403/404 invalid key or model).
+ * Universal OpenAI-compatible AI client supporting ANY user-configured API endpoint.
+ * Zero hardcoded vendor catalogs or fabricated model lists:
+ *  - Dynamically discovers available models from the endpoint (/models, /v1/models, /api/tags)
+ *  - Enforces HTTPS for remote servers (HTTP allowed only for localhost / 127.0.0.1 / private LAN)
+ *  - Never logs or leaks API keys
+ *  - Strictly distinguishes config/auth errors (400/401/403/404) from transient errors (408/429/5xx/timeout)
  */
 class OpenAiCompatibleClient {
 
-    fun validateEndpointUrl(baseUrl: String, endpointPath: String): Result<String> {
+    private val baseClient: OkHttpClient = OkHttpClient.Builder()
+        .followSslRedirects(false)
+        .addNetworkInterceptor { chain ->
+            val req = chain.request()
+            val url = req.url
+            if (url.scheme.equals("http", ignoreCase = true) && !isLocalHost(url.host)) {
+                throw AiProviderException(
+                    "Redirection HTTP non sécurisée refusée (${url.host}).",
+                    isTransient = false
+                )
+            }
+            chain.proceed(req)
+        }
+        .build()
+
+    private fun clientWithTimeout(connectSec: Long, readSec: Long, writeSec: Long): OkHttpClient =
+        baseClient.newBuilder()
+            .connectTimeout(connectSec, TimeUnit.SECONDS)
+            .readTimeout(readSec, TimeUnit.SECONDS)
+            .writeTimeout(writeSec, TimeUnit.SECONDS)
+            .build()
+
+    private suspend fun executeCancellable(client: OkHttpClient, request: Request): Pair<Int, String> =
+        suspendCancellableCoroutine { cont ->
+            val call = client.newCall(request)
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    response.use { resp ->
+                        try {
+                            val code = resp.code
+                            val body = resp.body
+                            if (body == null) {
+                                if (cont.isActive) cont.resume(code to "")
+                                return
+                            }
+                            val out = ByteArrayOutputStream()
+                            body.byteStream().use { inp ->
+                                val buf = ByteArray(16 * 1024)
+                                var total = 0L
+                                var read: Int
+                                while (inp.read(buf).also { read = it } != -1) {
+                                    total += read
+                                    if (total > MAX_AI_RESPONSE_BYTES) {
+                                        throw AiProviderException(
+                                            "Réponse IA trop volumineuse (> 4 Mo).",
+                                            isTransient = false
+                                        )
+                                    }
+                                    out.write(buf, 0, read)
+                                }
+                            }
+                            if (cont.isActive) cont.resume(code to out.toString(Charsets.UTF_8.name()))
+                        } catch (e: Exception) {
+                            if (cont.isActive) cont.resumeWithException(e)
+                        }
+                    }
+                }
+            })
+        }
+
+    fun validateBaseUrl(baseUrl: String): Result<String> {
         val trimmedBase = baseUrl.trim().trimEnd('/')
         if (trimmedBase.isBlank()) {
             return Result.failure(AiProviderException("Base URL manquante.", isTransient = false))
         }
-        val path = endpointPath.trim().let {
-            if (it.isBlank()) "/chat/completions"
-            else if (it.startsWith("/")) it else "/$it"
-        }
-        val fullUrl = "$trimmedBase$path"
-        val uri = runCatching { URI(fullUrl) }.getOrNull()
+        val uri = runCatching { URI(trimmedBase) }.getOrNull()
             ?: return Result.failure(AiProviderException("URL invalide.", isTransient = false))
         val scheme = uri.scheme?.lowercase()
         val host = uri.host?.lowercase().orEmpty()
@@ -68,16 +151,131 @@ class OpenAiCompatibleClient {
             return Result.failure(AiProviderException("Nom d'hôte invalide dans la Base URL.", isTransient = false))
         }
         if (scheme == "http") {
-            val isLocalHost = host == "localhost" || host == "127.0.0.1" || host.startsWith("192.168.") || host.startsWith("10.")
-            if (!isLocalHost) {
+            if (!isLocalHost(host)) {
                 return Result.failure(
-                    AiProviderException("HTTPS obligatoire pour les serveurs distants (HTTP autorisé uniquement en réseau local).", isTransient = false)
+                    AiProviderException(
+                        "HTTPS obligatoire pour les serveurs distants (HTTP autorisé uniquement en réseau local).",
+                        isTransient = false
+                    )
                 )
             }
         } else if (scheme != "https") {
-            return Result.failure(AiProviderException("Schéma URL non pris en charge (utilisez https://).", isTransient = false))
+            return Result.failure(
+                AiProviderException("Schéma URL non pris en charge (utilisez https://).", isTransient = false)
+            )
+        }
+        return Result.success(trimmedBase)
+    }
+
+    fun validateEndpointUrl(baseUrl: String, endpointPath: String): Result<String> {
+        val validatedBase = validateBaseUrl(baseUrl).getOrElse { return Result.failure(it) }
+        val normalizedPath = endpointPath.trim().let {
+            if (it.isBlank()) "/chat/completions"
+            else if (it.startsWith("/")) it else "/$it"
+        }
+        // Avoid doubling endpoint path if user pasted a full chat/completions URL into Base URL
+        val baseStripped = stripKnownChatSuffix(validatedBase)
+        val fullUrl = if (validatedBase.endsWith(normalizedPath, ignoreCase = true)) {
+            validatedBase
+        } else {
+            "$baseStripped$normalizedPath"
         }
         return Result.success(fullUrl)
+    }
+
+    suspend fun discoverModels(
+        baseUrl: String,
+        apiKey: String,
+        timeoutSeconds: Int = 20,
+    ): Result<ModelDiscoveryResult> = withContext(Dispatchers.IO) {
+        val validatedBase = validateBaseUrl(baseUrl).getOrElse { return@withContext Result.failure(it) }
+        val uri = URI(validatedBase)
+        val local = isLocalHost(uri.host?.lowercase().orEmpty())
+        val trimmedKey = apiKey.trim()
+        if (trimmedKey.isBlank() && !local) {
+            return@withContext Result.failure(
+                AiProviderException("Clé API requise pour interroger ce serveur distant.", isTransient = false)
+            )
+        }
+
+        val candidates = buildModelDiscoveryUrls(validatedBase)
+        val timeoutSec = timeoutSeconds.coerceIn(5, 60).toLong()
+        val client = clientWithTimeout(
+            connectSec = timeoutSec.coerceAtMost(15),
+            readSec = timeoutSec,
+            writeSec = 15L
+        )
+
+        var lastNotFoundUrl = candidates.first()
+
+        for (candidateUrl in candidates) {
+            val reqBuilder = Request.Builder()
+                .url(candidateUrl)
+                .header("Accept", "application/json")
+                .get()
+            if (trimmedKey.isNotBlank()) {
+                reqBuilder.header("Authorization", "Bearer $trimmedKey")
+            }
+
+            try {
+                val (code, rawBody) = executeCancellable(client, reqBuilder.build())
+                if (code in 200..299) {
+                    val models = parseDiscoveredModels(rawBody)
+                    return@withContext if (models.isNotEmpty()) {
+                        Result.success(
+                            ModelDiscoveryResult(
+                                models = models,
+                                discoveryEndpointUsed = candidateUrl,
+                                discoverySupported = true,
+                                note = "${models.size} modèle(s) détecté(s) depuis $candidateUrl"
+                            )
+                        )
+                    } else {
+                        Result.success(
+                            ModelDiscoveryResult(
+                                models = emptyList(),
+                                discoveryEndpointUsed = candidateUrl,
+                                discoverySupported = false,
+                                note = "Aucun modèle renvoyé par le serveur ; saisissez l'identifiant du modèle manuellement."
+                            )
+                        )
+                    }
+                }
+
+                if (code == 404 || code == 405 || code == 501) {
+                    lastNotFoundUrl = candidateUrl
+                } else {
+                    val transient = isTransientHttpStatus(code)
+                    val detail = extractSafeErrorMessage(rawBody, code)
+                    return@withContext Result.failure(
+                        AiProviderException(detail, isTransient = transient, httpCode = code)
+                    )
+                }
+            } catch (e: AiProviderException) {
+                return@withContext Result.failure(e)
+            } catch (e: SocketTimeoutException) {
+                return@withContext Result.failure(
+                    AiProviderException("Délai dépassé (${timeoutSec}s) lors de la détection des modèles.", isTransient = true, cause = e)
+                )
+            } catch (e: UnknownHostException) {
+                return@withContext Result.failure(
+                    AiProviderException("Serveur introuvable ou hors ligne.", isTransient = true, cause = e)
+                )
+            } catch (e: IOException) {
+                return@withContext Result.failure(
+                    AiProviderException("Erreur réseau : ${e.localizedMessage ?: "inconnue"}", isTransient = true, cause = e)
+                )
+            }
+        }
+
+        Result.success(
+            ModelDiscoveryResult(
+                models = emptyList(),
+                discoveryEndpointUsed = lastNotFoundUrl,
+                discoverySupported = false,
+                note = "Cet endpoint ne supporte pas la détection automatique (/models). Saisissez l'identifiant du modèle manuellement."
+            )
+        )
     }
 
     suspend fun chat(
@@ -92,16 +290,19 @@ class OpenAiCompatibleClient {
         if (profile.modelId.isBlank()) {
             throw AiProviderException("Identifiant de modèle (Model ID) manquant.", isTransient = false)
         }
-        if (apiKey.isBlank()) {
+        val uri = URI(url)
+        val local = isLocalHost(uri.host?.lowercase().orEmpty())
+        val trimmedKey = apiKey.trim()
+        if (trimmedKey.isBlank() && !local) {
             throw AiProviderException("Clé API manquante pour « ${profile.name.ifBlank { profile.slot }} ».", isTransient = false)
         }
 
         val timeoutSec = profile.timeoutSeconds.coerceIn(5, 120).toLong()
-        val client = OkHttpClient.Builder()
-            .connectTimeout(timeoutSec.coerceAtMost(20), TimeUnit.SECONDS)
-            .readTimeout(timeoutSec, TimeUnit.SECONDS)
-            .writeTimeout(20, TimeUnit.SECONDS)
-            .build()
+        val client = clientWithTimeout(
+            connectSec = timeoutSec.coerceAtMost(20),
+            readSec = timeoutSec,
+            writeSec = 20L
+        )
 
         val messages = JSONArray().apply {
             put(JSONObject().put("role", "system").put("content", systemPrompt))
@@ -119,27 +320,25 @@ class OpenAiCompatibleClient {
             put("stream", false)
         }
 
-        val req = Request.Builder()
+        val reqBuilder = Request.Builder()
             .url(url)
-            .header("Authorization", "Bearer ${apiKey.trim()}")
             .header("Content-Type", "application/json")
             .post(bodyJson.toString().toRequestBody(JSON_MEDIA))
-            .build()
+        if (trimmedKey.isNotBlank()) {
+            reqBuilder.header("Authorization", "Bearer $trimmedKey")
+        }
 
         try {
-            client.newCall(req).execute().use { resp ->
-                val rawBody = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) {
-                    val code = resp.code
-                    val isTransient = isTransientHttpStatus(code)
-                    val safeDetail = extractSafeErrorMessage(rawBody, code)
-                    throw AiProviderException(safeDetail, isTransient = isTransient, httpCode = code)
-                }
-                val parsed = parseChatCompletionText(rawBody)
-                    ?: throw AiProviderException("Réponse vide ou format JSON non compatible OpenAI.", isTransient = false)
-                onChunk?.invoke(parsed)
-                parsed
+            val (code, rawBody) = executeCancellable(client, reqBuilder.build())
+            if (code !in 200..299) {
+                val isTransient = isTransientHttpStatus(code)
+                val safeDetail = extractSafeErrorMessage(rawBody, code)
+                throw AiProviderException(safeDetail, isTransient = isTransient, httpCode = code)
             }
+            val parsed = parseChatCompletionText(rawBody)
+                ?: throw AiProviderException("Réponse vide ou format JSON non compatible OpenAI.", isTransient = false)
+            onChunk?.invoke(parsed)
+            parsed
         } catch (e: AiProviderException) {
             throw e
         } catch (e: SocketTimeoutException) {
@@ -164,21 +363,118 @@ class OpenAiCompatibleClient {
         }
 
     companion object {
+        private const val MAX_AI_RESPONSE_BYTES = 4L * 1024L * 1024L
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
+        private val CHAT_SUFFIXES = listOf("/chat/completions", "/completions", "/responses", "/messages", "/api/chat")
+
+        fun isLocalHost(host: String): Boolean {
+            val h = host.lowercase()
+            return h == "localhost" || h == "127.0.0.1" || h == "::1" || h.startsWith("192.168.") || h.startsWith("10.")
+        }
 
         fun isTransientHttpStatus(code: Int): Boolean =
             code == 408 || code == 429 || code == 500 || code == 502 || code == 503 || code == 504
 
+        internal fun stripKnownChatSuffix(baseUrl: String): String {
+            var current = baseUrl.trim().trimEnd('/')
+            for (suffix in CHAT_SUFFIXES) {
+                if (current.endsWith(suffix, ignoreCase = true)) {
+                    current = current.dropLast(suffix.length).trimEnd('/')
+                    break
+                }
+            }
+            return current
+        }
+
+        internal fun buildModelDiscoveryUrls(baseUrl: String): List<String> {
+            val root = stripKnownChatSuffix(baseUrl)
+            val uri = URI(root)
+            val origin = buildString {
+                append(uri.scheme)
+                append("://")
+                append(uri.host)
+                if (uri.port != -1) append(":${uri.port}")
+            }
+            val list = linkedSetOf<String>()
+            if (root.endsWith("/models", ignoreCase = true) || root.endsWith("/api/tags", ignoreCase = true)) {
+                list.add(root)
+            } else {
+                list.add("$root/models")
+                if (!root.endsWith("/v1", ignoreCase = true) && !root.contains("/v1beta/openai", ignoreCase = true)) {
+                    list.add("$root/v1/models")
+                }
+                if (origin.isNotBlank()) {
+                    list.add("$origin/api/tags")
+                }
+            }
+            return list.toList()
+        }
+
+        internal fun parseDiscoveredModels(rawJson: String): List<DiscoveredModel> {
+            return runCatching {
+                val root = JSONObject(rawJson)
+                val out = linkedMapOf<String, DiscoveredModel>()
+
+                // Standard OpenAI-compatible: { "data": [ { "id": "...", "owned_by": "..." } ] }
+                root.optJSONArray("data")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val id = obj.optString("id").trim()
+                        if (id.isNotBlank()) {
+                            val ownedBy = obj.optString("owned_by", "").trim()
+                            val display = obj.optString("display_name").ifBlank { obj.optString("name", id) }.trim()
+                            out.putIfAbsent(id, DiscoveredModel(id = id, ownedBy = ownedBy, displayName = display.ifBlank { id }))
+                        }
+                    }
+                }
+
+                // Alternative list formats (e.g., Ollama /api/tags {"models":[{"name":...}]} or Gemini OpenAI / OpenRouter)
+                root.optJSONArray("models")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val id = obj.optString("id").ifBlank {
+                            obj.optString("model").ifBlank { obj.optString("name") }
+                        }.trim().removePrefix("models/")
+                        if (id.isNotBlank()) {
+                            val display = obj.optString("displayName").ifBlank { obj.optString("name", id) }.trim()
+                            val ownedBy = obj.optString("owned_by", "").trim()
+                            out.putIfAbsent(id, DiscoveredModel(id = id, ownedBy = ownedBy, displayName = display.ifBlank { id }))
+                        }
+                    }
+                }
+
+                out.values.toList()
+            }.getOrDefault(emptyList())
+        }
+
         internal fun parseChatCompletionText(rawJson: String): String? {
             return runCatching {
                 val root = JSONObject(rawJson)
-                val choices = root.optJSONArray("choices") ?: return null
-                if (choices.length() == 0) return null
-                val first = choices.getJSONObject(0)
-                val msg = first.optJSONObject("message")
-                val content = msg?.optString("content")?.takeIf { it.isNotBlank() }
-                    ?: first.optString("text").takeIf { it.isNotBlank() }
-                content?.trim()
+                val choices = root.optJSONArray("choices")
+                if (choices != null && choices.length() > 0) {
+                    val first = choices.getJSONObject(0)
+                    val msg = first.optJSONObject("message")
+                    if (msg != null) {
+                        val rawContent = msg.opt("content")
+                        when (rawContent) {
+                            is String -> if (rawContent.isNotBlank()) return@runCatching rawContent.trim()
+                            is JSONArray -> {
+                                val sb = StringBuilder()
+                                for (i in 0 until rawContent.length()) {
+                                    val part = rawContent.optJSONObject(i)
+                                    val txt = part?.optString("text").orEmpty()
+                                    if (txt.isNotBlank()) sb.append(txt)
+                                }
+                                if (sb.isNotBlank()) return@runCatching sb.toString().trim()
+                            }
+                        }
+                    }
+                    val text = first.optString("text").takeIf { it.isNotBlank() }
+                    if (text != null) return@runCatching text.trim()
+                }
+                // Ollama native / Responses fallback
+                root.optString("output_text").takeIf { it.isNotBlank() }?.trim()
+                    ?: root.optJSONObject("message")?.optString("content")?.takeIf { it.isNotBlank() }?.trim()
             }.getOrNull()
         }
 

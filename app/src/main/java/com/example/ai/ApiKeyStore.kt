@@ -45,7 +45,16 @@ class ApiKeyStore(context: Context) {
         }.getOrDefault("")
     }
 
-    fun hasApiKey(slot: String): Boolean = !prefs.getString(keyForSlot(slot), null).isNullOrBlank()
+    /** True only when an entry exists AND can actually be decrypted with the current Keystore key. */
+    fun hasApiKey(slot: String): Boolean = hasReadableApiKey(slot)
+
+    fun hasReadableApiKey(slot: String): Boolean = getApiKey(slot).isNotBlank()
+
+    /** True when ciphertext exists in prefs but Keystore cannot decrypt it (e.g. after device restore/PIN reset). */
+    fun isKeyUnreadable(slot: String): Boolean {
+        val raw = prefs.getString(keyForSlot(slot), null)
+        return !raw.isNullOrBlank() && getApiKey(slot).isBlank()
+    }
 
     fun getMaskedPreview(slot: String): String {
         val key = getApiKey(slot)

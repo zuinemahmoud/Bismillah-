@@ -51,12 +51,17 @@ import com.example.i18n.LocalStrings
 import com.example.ui.AiUiState
 import com.example.ui.RafiqViewModel
 
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.OutlinedButton
+import com.example.data.preferences.UserPreferencesRepository
+
 @Composable
 fun AssistantScreen(
     viewModel: RafiqViewModel,
     settings: UserSettings,
     messages: List<AiChatMessage>,
     aiState: AiUiState,
+    onOpenAiSettings: () -> Unit = {},
 ) {
     val s = LocalStrings.current
     var input by remember { mutableStateOf("") }
@@ -114,9 +119,43 @@ fun AssistantScreen(
                         modifier = Modifier.testTag("ai_enable_switch")
                     )
                 }
+                val configuredConnections = remember(settings) {
+                    UserPreferencesRepository.resolveAiConnections(settings).filter { it.enabled }
+                }
+                val activeConn = remember(configuredConnections, settings.activeAiConnectionId) {
+                    configuredConnections.find { it.slot == settings.activeAiConnectionId }
+                        ?: configuredConnections.firstOrNull()
+                }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Filled.VerifiedUser, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
                     Text(s.assistantDisclaimer, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = activeConn?.let {
+                            "API active : ${it.name.ifBlank { it.modelId }} (${it.modelId})"
+                        } ?: if (settings.primaryAiType == "firebase" && settings.primaryAiEnabled) {
+                            "Mode : Firebase Gemini (ou ajoutez votre API)"
+                        } else {
+                            "Aucune API configurée"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (activeConn != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedButton(
+                        onClick = onOpenAiSettings,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.testTag("assistant_open_ai_settings_btn")
+                    ) {
+                        Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Configurer l'IA", maxLines = 1)
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Sources :", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

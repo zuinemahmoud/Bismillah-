@@ -2,7 +2,7 @@
 
 Ce document fige la matrice de compatibilité vérifiée de la chaîne de compilation Android afin d'éviter toute régression CI lors des futures mises à jour.
 
-## Matrice vérifiée (2026)
+## Matrice vérifiée (2026-12-22)
 
 | Composant | Version vérifiée | Notes de compatibilité |
 | :--- | :--- | :--- |
@@ -14,17 +14,17 @@ Ce document fige la matrice de compatibilité vérifiée de la chaîne de compil
 | **minSdk** | `24` | Android 7.0+. |
 | **Bytecode cible JVM** | `11` (`JavaVersion.VERSION_11`) | Maintenu pour compatibilité Android/DESUGAR. |
 | **Robolectric** | `4.16.1` | Nécessite JDK 21 pour exécuter l'environnement Android API 36. |
-| **Room** | `2.7.0` | Migrations non destructives `1→2`, `2→3`, `3→4`. Jamais de `fallbackToDestructiveMigration`. |
+| **Room** | `2.7.0` | **Version 5** (`exportSchema = true`, schéma `app/schemas/com.example.data.local.RafiqDatabase/5.json`), migrations non destructives `1→2`, `2→3`, `3→4`, `4→5` + `androidx.room:room-testing:2.7.0`. Jamais de `fallbackToDestructiveMigration`. |
 | **Media3 (ExoPlayer/Session)** | `1.5.1` | Service unique `QuranAudioService` partagé entre Coran, Radio et Podcasts/Histoires. |
-| **WorkManager** | `2.10.0` | Téléchargements Coran/Hadith et Podcasts hors ligne (Wi-Fi optionnel). |
+| **WorkManager** | `2.10.0` | Téléchargements Coran/Hadith et Podcasts hors ligne (Wi-Fi optionnel, `StatFs`, reprise `Content-Range` HTTP 206). |
 | **applicationId** | `com.aistudio.rafiqislam.kqmwzp` | **Conservé** pour compatibilité de mise à jour avec les installations existantes. |
 | **namespace** | `com.example` | Conservé pour compatibilité des ressources `R` et du package Kotlin. |
 
 ## Cause historique de l'échec JDK 17 / Robolectric API 36
 
 - **Erreur :** `java.lang.UnsupportedOperationException at DefaultSdkProvider.java:170`
-- **Tests concernés :** tests Robolectric configurés avec `@Config(sdk = [36])` (`ExampleRobolectricTest`, `RafiqV9Test`, etc.).
-- **Cause racine :** Robolectric `4.16.1` exige un runtime **Java 21** pour charger le SDK instrumenté Android API 36. L'environnement local exécutait déjà Temurin JDK `21.0.13.1`, tandis que GitHub Actions utilisait encore Temurin JDK `17`.
+- **Tests concernés :** tests Robolectric configurés avec `@Config(sdk = [36])`.
+- **Cause racine :** Robolectric `4.16.1` exige un runtime **Java 21** pour charger le SDK instrumenté Android API 36.
 - **Correction permanente :**
   1. `.github/workflows/build-apk.yml` passe sur `actions/setup-java@v4` avec `java-version: '21'`.
   2. Une garde précoce `Early Toolchain & Compatibility Guard` échoue immédiatement avec un message explicite si le JDK n'est pas en version 21 ou si un fichier du Gradle Wrapper manque / diverge de `9.3.1`.
