@@ -166,12 +166,29 @@ class QuranAssetLoader(
     }
 
     private fun readAssetJson(assetName: String): JSONObject {
-        context.assets.open(assetName).use { raw ->
-            GZIPInputStream(raw).use { gz ->
-                BufferedReader(InputStreamReader(gz, Charsets.UTF_8)).use { reader ->
-                    return JSONObject(reader.readText())
+        val candidates = listOfNotNull(
+            assetName.removeSuffix(".gz").takeIf { it != assetName },
+            assetName,
+        )
+        var lastError: Exception? = null
+        for (candidate in candidates) {
+            try {
+                context.assets.open(candidate).use { raw ->
+                    val buffered = java.io.BufferedInputStream(raw, 8192)
+                    buffered.mark(4)
+                    val b0 = buffered.read()
+                    val b1 = buffered.read()
+                    buffered.reset()
+                    val isGzip = (b0 == 0x1F && b1 == 0x8B)
+                    val stream = if (isGzip) GZIPInputStream(buffered) else buffered
+                    BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { reader ->
+                        return JSONObject(reader.readText())
+                    }
                 }
+            } catch (e: java.io.FileNotFoundException) {
+                lastError = e
             }
         }
+        throw lastError ?: java.io.FileNotFoundException(assetName)
     }
 }

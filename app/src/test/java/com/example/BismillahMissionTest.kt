@@ -308,4 +308,26 @@ class BismillahMissionTest {
             db.close()
         }
     }
+
+    @Test
+    fun quranAssetLoaderLoadsFullOfflineCorporaIntoRoom() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(ctx, RafiqDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val loader = com.example.data.local.QuranAssetLoader(ctx, db.quranDao(), db.riwayaDao())
+            kotlinx.coroutines.runBlocking {
+                loader.ensureCompleteOfflineQuran()
+                assertEquals(6236, db.quranDao().totalCachedAyahs())
+                assertEquals(6236, db.riwayaDao().countForRiwaya("warsh"))
+                val fatiha1 = db.quranDao().getAyah(1, 1)
+                assertNotNull(fatiha1)
+                assertTrue(fatiha1!!.translationFr.isNotBlank())
+                assertTrue(fatiha1.translationEn.isNotBlank())
+            }
+        } finally {
+            db.close()
+        }
+    }
 }

@@ -35,8 +35,8 @@ Application Android islamique complète, trilingue (**العربية RTL / Fran�
 ## Compilation & Tests (vérifiés localement)
 
 - **Toolchain :** Temurin JDK `21.0.13.1` / Gradle Wrapper `9.3.1` / AGP `9.1.1` / Kotlin `2.4.21` / Robolectric `4.16.1` (API 36) / `minSdk = 24` / `compileSdk = 37` / `targetSdk = 37`
-- **Tests (`:app:testDebugUnitTest`) :** **30 / 30 réussis** (0 échec, 0 erreur)
-  - `BismillahMissionTest` : **10 / 10**
+- **Tests (`:app:testDebugUnitTest`) :** **31 / 31 réussis** (0 échec, 0 erreur)
+  - `BismillahMissionTest` : **11 / 11**
   - `ExampleRobolectricTest` : **1 / 1**
   - `ExampleUnitTest` : **1 / 1**
   - `RafiqIntegrityTest` : **7 / 7**
@@ -47,7 +47,7 @@ Application Android islamique complète, trilingue (**العربية RTL / Fran�
   - Taille : **36 275 696 octets** (~35 Mo)
   - Intégrité ZIP (`zipfile -t`) : **OK**
   - Package ID : `com.aistudio.rafiqislam.kqmwzp`
-  - SHA-256 : `d7b9b09ffc4f712e049c45c6687f07fd96dfef48b79212fc0adbe89716b5f03c`
+  - SHA-256 : `3e1250e8d45a1ac65543c319ee60079e1d5dd37c1f756e918e9b9d2e8a7bcffd`
 
 ## Transparence sur les limites externes
 
