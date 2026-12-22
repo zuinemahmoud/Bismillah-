@@ -139,16 +139,52 @@ jobs:
 
           echo "Android SDK verified successfully: ANDROID_HOME=$SDK_ROOT, $PLATFORM_PKG, $BUILD_TOOLS_PKG"
 
-      - name: Verify Gradle Wrapper and generate debug keystore
+      - name: Verify Gradle Wrapper (9.3.1) and generate debug keystore
         shell: bash
         run: |
           set -euo pipefail
-          if [ ! -f gradlew ]; then
-            echo "::error::gradlew wrapper script is missing from repository root."
+
+          REQUIRED_FILES=(
+            "gradlew"
+            "gradlew.bat"
+            "gradle/wrapper/gradle-wrapper.jar"
+            "gradle/wrapper/gradle-wrapper.properties"
+          )
+
+          MISSING=0
+          for f in "${REQUIRED_FILES[@]}"; do
+            if [ ! -f "$f" ]; then
+              echo "::error::Missing required Gradle Wrapper file: $f"
+              MISSING=1
+            elif [ ! -s "$f" ]; then
+              echo "::error::Gradle Wrapper file is empty: $f"
+              MISSING=1
+            fi
+          done
+
+          if [ "$MISSING" -ne 0 ]; then
+            echo "::error::Gradle Wrapper is incomplete. Restore all wrapper files with: gradle wrapper --gradle-version 9.3.1 --distribution-type bin"
             exit 1
           fi
+
+          # Validate gradle-wrapper.jar integrity without generating a replacement wrapper
+          unzip -t "gradle/wrapper/gradle-wrapper.jar" > /dev/null
+
+          # Verify configured distribution URL targets Gradle 9.3.1
+          if ! grep -qF "gradle-9.3.1-" "gradle/wrapper/gradle-wrapper.properties"; then
+            echo "::error::gradle/wrapper/gradle-wrapper.properties does not target Gradle 9.3.1."
+            cat "gradle/wrapper/gradle-wrapper.properties"
+            exit 1
+          fi
+
           chmod +x gradlew
-          ./gradlew --version
+          WRAPPER_VERSION_OUT="$(./gradlew --version)"
+          echo "$WRAPPER_VERSION_OUT"
+
+          if ! printf '%s\n' "$WRAPPER_VERSION_OUT" | grep -qE '^Gradle 9\.3\.1$'; then
+            echo "::error::Unexpected Gradle version executed by ./gradlew. Expected 'Gradle 9.3.1'."
+            exit 1
+          fi
 
           if [ ! -f debug.keystore ]; then
             keytool -genkeypair -keystore debug.keystore \
