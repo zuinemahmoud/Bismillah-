@@ -1,0 +1,685 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Mosque
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.VolunteerActivism
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.data.catalog.IslamicCatalog
+import com.example.data.catalog.QuranCatalog
+import com.example.data.local.DownloadItemEntity
+import com.example.data.preferences.UserSettings
+import com.example.domain.DailyPrayerTimes
+import com.example.domain.PrayerMethod
+import com.example.domain.PrayerName
+import com.example.domain.PrayerTimeCalculator
+import com.example.i18n.AppLanguage
+import com.example.i18n.LocalStrings
+import com.example.ui.components.ArabicQuranText
+import com.example.ui.components.ProvenancePill
+import com.example.ui.components.SectionTitleRow
+import com.example.ui.theme.GoldAccent
+import kotlinx.coroutines.delay
+import java.util.Calendar
+
+private data class QuickToolItem(val id: String, val label: String, val icon: ImageVector)
+
+@Composable
+fun HomeScreen(
+    settings: UserSettings,
+    prayerTimes: DailyPrayerTimes,
+    downloads: List<DownloadItemEntity>,
+    onOpenQuranReader: (surah: Int, ayah: Int) -> Unit,
+    onOpenAudioPlayer: () -> Unit,
+    onPlayLastSurah: () -> Unit,
+    onNavigateRoute: (String) -> Unit,
+) {
+    val s = LocalStrings.current
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000L)
+            nowMs = System.currentTimeMillis()
+        }
+    }
+
+    val city = IslamicCatalog.cities.find { it.id == settings.selectedCityId } ?: IslamicCatalog.cities.first()
+    val method = PrayerMethod.fromId(settings.calculationMethodId)
+    val hijri = remember(nowMs) { PrayerTimeCalculator.gregorianToHijri() }
+    val (nextPrayerName, nextPrayerMs) = prayerTimes.nextPrayer(nowMs)
+    val diffMinutes = ((nextPrayerMs - nowMs).coerceAtLeast(0L) / 60_000L)
+    val countdownText = "${diffMinutes / 60}h %02dm".format(diffMinutes % 60)
+
+    val dayOfYear = remember { Calendar.getInstance().get(Calendar.DAY_OF_YEAR) }
+    val hadithOfDay = IslamicCatalog.hadiths[dayOfYear % IslamicCatalog.hadiths.size]
+    val duaOfMoment = IslamicCatalog.adhkar.filter { it.category == "dua" || it.category == "morning" }
+        .let { list -> list[dayOfYear % list.size] }
+    val lastSurah = QuranCatalog.surahByNumber(settings.lastSurah) ?: QuranCatalog.allSurahs.first()
+    val reciter = IslamicCatalog.reciters.find { it.id == settings.activeReciterId } ?: IslamicCatalog.reciters.first()
+    val activeDl = downloads.filter { it.status == "DOWNLOADING" || it.status == "QUEUED" }
+
+    val quickTools = listOf(
+        QuickToolItem("qibla", s.qibla, Icons.Filled.Explore),
+        QuickToolItem("downloads", s.downloads, Icons.Filled.CloudDownload),
+        QuickToolItem("tafsir", s.tafsir, Icons.AutoMirrored.Filled.MenuBook),
+        QuickToolItem("tajwid", s.tajwid, Icons.Filled.Palette),
+        QuickToolItem("memorization", s.memorization, Icons.Filled.RecordVoiceOver),
+        QuickToolItem("tasbih", s.tasbih, Icons.Filled.TouchApp),
+        QuickToolItem("asma", s.asmaUlHusna, Icons.Filled.Star),
+        QuickToolItem("radio", s.radio, Icons.Filled.Radio),
+        QuickToolItem("zakat", s.zakat, Icons.Filled.Calculate),
+        QuickToolItem("mosques", s.mosques, Icons.Filled.Mosque),
+        QuickToolItem("prayer", s.prayerTimes, Icons.Filled.VolunteerActivism),
+    )
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 100.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // Top header
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = s.greeting,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = s.appName,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+                IconButton(
+                    onClick = { onNavigateRoute("downloads") },
+                    modifier = Modifier.testTag("home_downloads_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CloudDownload,
+                        contentDescription = s.downloads,
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+                IconButton(
+                    onClick = { onNavigateRoute("settings") },
+                    modifier = Modifier.testTag("home_settings_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Settings,
+                        contentDescription = s.settings,
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+            }
+        }
+
+        // Hero Banner: Next Prayer & Hijri Date
+        item {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onNavigateRoute("prayer") }
+                    .testTag("home_prayer_hero"),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.primary,
+                shadowElevation = 4.dp
+            ) {
+                Box(modifier = Modifier.fillMaxWidth().height(178.dp)) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_hero_mosque_dawn),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                        alpha = 0.85f
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(
+                                        Color(0xF0083D30),
+                                        Color(0xD90B4F3F),
+                                        Color(0x450B4F3F),
+                                    )
+                                )
+                            )
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Column {
+                                Text(
+                                    text = hijri.format(settings.language.code),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = GoldAccent
+                                )
+                                Text(
+                                    text = "${if (settings.language == AppLanguage.AR) city.nameAr else city.nameLatin} · ${
+                                        when (settings.language) {
+                                            AppLanguage.AR -> method.labelAr
+                                            AppLanguage.EN -> method.labelEn
+                                            AppLanguage.FR -> method.labelFr
+                                        }
+                                    }",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.86f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            Column {
+                                Text(
+                                    text = s.nextPrayer,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White.copy(alpha = 0.82f)
+                                )
+                                Text(
+                                    text = "${prayerDisplayName(nextPrayerName, s)} · ${prayerTimes.formatTime(nextPrayerMs)}",
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = GoldAccent.copy(alpha = 0.22f),
+                                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.55f))
+                            ) {
+                                Text(
+                                    text = "${s.remaining}: $countdownText",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = GoldAccent,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Five daily prayers compact row
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                prayerTimes.listOfFive().forEach { (pName, ms) ->
+                    val isNext = pName == nextPrayerName
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onNavigateRoute("prayer") },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isNext) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = if (isNext) BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                        else BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = prayerDisplayName(pName, s),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isNext) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = prayerTimes.formatTime(ms),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Active Downloads Alert (only shown when active)
+        if (activeDl.isNotEmpty()) {
+            item {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onNavigateRoute("downloads") },
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CloudDownload,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${s.activeDownloads} (${activeDl.size})",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            LinearProgressIndicator(
+                                progress = { (activeDl.first().progress / 100f).coerceIn(0f, 1f) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(4.dp)),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Continue Reading & Khatma Progress Banner
+        item {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenQuranReader(settings.lastSurah, settings.lastAyah) }
+                    .testTag("home_continue_reading_card"),
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_quran_mushaf_banner),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clip(RoundedCornerShape(22.dp)),
+                        alpha = 0.24f
+                    )
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Filled.Bookmark,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = s.continueReading,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                            Text(
+                                text = "${s.pageLabel} ${settings.lastPage} / 604",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${lastSurah.number}. ${lastSurah.nameLatin}",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "${lastSurah.nameArabic} · ${s.versesCount} ${settings.lastAyah}/${lastSurah.ayahCount}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Button(
+                                onClick = { onOpenQuranReader(settings.lastSurah, settings.lastAyah) },
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.testTag("open_quran_cta")
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(s.openQuran)
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        val goalPct = (settings.pagesReadToday.toFloat() / settings.dailyGoalPages.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = s.readingProgress,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "${settings.pagesReadToday} / ${settings.dailyGoalPages} ${s.pageLabel}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Spacer(Modifier.height(5.dp))
+                        LinearProgressIndicator(
+                            progress = { goalPct },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(6.dp)),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Selected Reciter Card
+        item {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenAudioPlayer)
+                    .testTag("home_reciter_card"),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.GraphicEq,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = s.selectedReciter,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = reciter.nameLatin,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${reciter.nameArabic} · ${reciter.style}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clickable(onClick = onPlayLastSurah)
+                            .testTag("home_play_reciter_btn")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = s.play,
+                                tint = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Quick Tools Carousel
+        item {
+            SectionTitleRow(title = s.quickTools)
+            Spacer(Modifier.height(8.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(quickTools, key = { it.id }) { tool ->
+                    Surface(
+                        modifier = Modifier
+                            .width(92.dp)
+                            .clickable { onNavigateRoute(tool.id) }
+                            .testTag("quick_tool_${tool.id}"),
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 14.dp, horizontal = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = tool.icon,
+                                    contentDescription = tool.label,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Text(
+                                text = tool.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Hadith of the day
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = s.hadithOfDay,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        ProvenancePill(text = hadithOfDay.grading)
+                    }
+                    ArabicQuranText(
+                        text = hadithOfDay.arabic,
+                        fontSizeOverrideSp = 21f
+                    )
+                    Text(
+                        text = when (settings.language) {
+                            AppLanguage.EN -> hadithOfDay.en
+                            else -> hadithOfDay.fr
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "${hadithOfDay.collection} · ${hadithOfDay.reference}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+
+        // Dua of the moment
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f))
+            ) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = s.duaOfMoment,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                    ArabicQuranText(
+                        text = duaOfMoment.arabic,
+                        fontSizeOverrideSp = 20f
+                    )
+                    Text(
+                        text = when (settings.language) {
+                            AppLanguage.EN -> duaOfMoment.en
+                            else -> duaOfMoment.fr
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = duaOfMoment.source,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+fun prayerDisplayName(name: PrayerName, s: com.example.i18n.AppStrings): String = when (name) {
+    PrayerName.FAJR -> s.fajr
+    PrayerName.SUNRISE -> s.sunrise
+    PrayerName.DHUHR -> s.dhuhr
+    PrayerName.ASR -> s.asr
+    PrayerName.MAGHRIB -> s.maghrib
+    PrayerName.ISHA -> s.isha
+}

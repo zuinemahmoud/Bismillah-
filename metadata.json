@@ -1,0 +1,6 @@
+{
+  "name": "Rafiq Islam",
+  "description": "Application islamique complète : Coran interactif, Tafsir, Audio, Adhan, Qibla, Hadith, Adhkar, Compagnon quotidien et Assistant IA documentaire.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

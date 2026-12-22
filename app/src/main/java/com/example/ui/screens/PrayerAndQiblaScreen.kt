@@ -1,0 +1,461 @@
+package com.example.ui.screens
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.example.R
+import com.example.data.catalog.IslamicCatalog
+import com.example.data.preferences.UserSettings
+import com.example.domain.DailyPrayerTimes
+import com.example.domain.PrayerMethod
+import com.example.domain.PrayerName
+import com.example.domain.PrayerTimeCalculator
+import com.example.i18n.AppLanguage
+import com.example.i18n.LocalStrings
+import com.example.ui.RafiqViewModel
+import com.example.ui.theme.GoldAccent
+import kotlin.math.abs
+
+@Composable
+fun PrayerAndQiblaScreen(
+    viewModel: RafiqViewModel,
+    settings: UserSettings,
+    prayerTimes: DailyPrayerTimes,
+    startOnQibla: Boolean = false,
+    onBack: () -> Unit,
+) {
+    BackHandler { onBack() }
+    val s = LocalStrings.current
+    val context = LocalContext.current
+    var tabIndex by remember { mutableIntStateOf(if (startOnQibla) 1 else 0) }
+    val city = IslamicCatalog.cities.find { it.id == settings.selectedCityId } ?: IslamicCatalog.cities.first()
+
+    val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            viewModel.setAdhanEnabled(true)
+            viewModel.scheduleAdhanNotifications()
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(4.dp)) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
+            Text(if (tabIndex == 0) s.prayerTimes else s.qiblaDirection, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        }
+
+        TabRow(selectedTabIndex = tabIndex) {
+            Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }, text = { Text(s.prayerTimes) })
+            Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }, text = { Text(s.qibla) })
+        }
+
+        if (tabIndex == 0) {
+            val hijri = remember { PrayerTimeCalculator.gregorianToHijri() }
+            val nextPair = prayerTimes.nextPrayer(System.currentTimeMillis())
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 100.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Header Summary
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.primary
+                    ) {
+                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(hijri.format(settings.language.code), style = MaterialTheme.typography.labelLarge, color = GoldAccent)
+                            Text(
+                                "${if (settings.language == AppLanguage.AR) city.nameAr else city.nameLatin} · ${city.country}",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Text(
+                                "${s.imsak}: ${prayerTimes.formatTime(prayerTimes.imsakMillis)}  ·  ${s.sunrise}: ${prayerTimes.formatTime(prayerTimes.sunriseMillis)}  ·  ${s.iftar}: ${prayerTimes.formatTime(prayerTimes.iftarMillis)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.85f)
+                            )
+                        }
+                    }
+                }
+
+                // 5 prayers detailed rows
+                items(prayerTimes.listOfFive()) { (name, ms) ->
+                    val isNext = name == nextPair.first
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (isNext) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(if (isNext) 1.4.dp else 0.6.dp, if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                prayerDisplayName(name, s),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                prayerTimes.formatTime(ms),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+
+                // City selector (Moroccan cities first!)
+                item {
+                    Spacer(Modifier.height(4.dp))
+                    Text(s.cityLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(IslamicCatalog.cities, key = { it.id }) { c ->
+                            FilterChip(
+                                selected = c.id == settings.selectedCityId,
+                                onClick = { viewModel.setCity(c.id) },
+                                label = { Text(if (settings.language == AppLanguage.AR) c.nameAr else c.nameLatin) }
+                            )
+                        }
+                    }
+                }
+
+                // Method selector (Habous Morocco default)
+                item {
+                    Text(s.methodLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(PrayerMethod.entries, key = { it.id }) { m ->
+                            FilterChip(
+                                selected = m.id == settings.calculationMethodId,
+                                onClick = { viewModel.setCalculationMethod(m.id) },
+                                label = {
+                                    Text(
+                                        when (settings.language) {
+                                            AppLanguage.AR -> m.labelAr
+                                            AppLanguage.EN -> m.labelEn
+                                            AppLanguage.FR -> m.labelFr
+                                        }
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+
+                // Adhan Settings
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(s.adhanNotifications, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                Switch(
+                                    checked = settings.adhanEnabled,
+                                    onCheckedChange = { enable ->
+                                        if (enable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                        ) {
+                                            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        } else {
+                                            viewModel.setAdhanEnabled(enable)
+                                        }
+                                    }
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(s.fajrSpecialSound, style = MaterialTheme.typography.bodyMedium)
+                                Switch(checked = settings.fajrAdhanSpecial, onCheckedChange = { viewModel.setFajrAdhanSpecial(it) })
+                            }
+                            Text("${s.preReminder}: ${settings.preReminderMinutes} min", style = MaterialTheme.typography.labelLarge)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(0, 5, 10, 15, 30).forEach { min ->
+                                    FilterChip(
+                                        selected = settings.preReminderMinutes == min,
+                                        onClick = { viewModel.setPreReminderMinutes(min) },
+                                        label = { Text(if (min == 0) "Off" else "${min}m") }
+                                    )
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        viewModel.testAdhanAlert()
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().testTag("test_adhan_btn"),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(s.testAdhan)
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            QiblaCompassView(cityLat = city.latitude, cityLng = city.longitude, cityName = city.nameLatin)
+        }
+    }
+}
+
+@Composable
+private fun QiblaCompassView(cityLat: Double, cityLng: Double, cityName: String) {
+    val s = LocalStrings.current
+    val context = LocalContext.current
+    val qiblaBearing = remember(cityLat, cityLng) { PrayerTimeCalculator.qiblaBearingDegrees(cityLat, cityLng).toFloat() }
+    val distanceKm = remember(cityLat, cityLng) { PrayerTimeCalculator.distanceToKaabaKm(cityLat, cityLng).toInt() }
+
+    var azimuth by remember { mutableFloatStateOf(0f) }
+    var lowAccuracy by remember { mutableIntStateOf(SensorManager.SENSOR_STATUS_ACCURACY_HIGH) }
+    val animatedAzimuth by animateFloatAsState(targetValue = -azimuth, animationSpec = spring(), label = "azimuth")
+
+    DisposableEffect(context) {
+        val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val rotSensor = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val mag = sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+        val gValues = FloatArray(3)
+        val mValues = FloatArray(3)
+        val rMat = FloatArray(9)
+        val orient = FloatArray(3)
+
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                when (event.sensor.type) {
+                    Sensor.TYPE_ROTATION_VECTOR -> {
+                        SensorManager.getRotationMatrixFromVector(rMat, event.values)
+                        SensorManager.getOrientation(rMat, orient)
+                        azimuth = ((Math.toDegrees(orient[0].toDouble()) + 360.0) % 360.0).toFloat()
+                    }
+                    Sensor.TYPE_ACCELEROMETER -> {
+                        System.arraycopy(event.values, 0, gValues, 0, 3)
+                        if (SensorManager.getRotationMatrix(rMat, null, gValues, mValues)) {
+                            SensorManager.getOrientation(rMat, orient)
+                            azimuth = ((Math.toDegrees(orient[0].toDouble()) + 360.0) % 360.0).toFloat()
+                        }
+                    }
+                    Sensor.TYPE_MAGNETIC_FIELD -> {
+                        System.arraycopy(event.values, 0, mValues, 0, 3)
+                    }
+                }
+            }
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+                lowAccuracy = accuracy
+            }
+        }
+        if (rotSensor != null) {
+            sm.registerListener(listener, rotSensor, SensorManager.SENSOR_DELAY_UI)
+        } else {
+            accel?.let { sm.registerListener(listener, it, SensorManager.SENSOR_DELAY_UI) }
+            mag?.let { sm.registerListener(listener, it, SensorManager.SENSOR_DELAY_UI) }
+        }
+        onDispose { sm.unregisterListener(listener) }
+    }
+
+    val diffToQibla = abs(((azimuth - qiblaBearing + 540f) % 360f) - 180f)
+    val aligned = diffToQibla < 8f
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().height(170.dp),
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.primary
+        ) {
+            Box {
+                Image(
+                    painter = painterResource(id = R.drawable.img_kaaba_night),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(listOf(Color(0x55000000), Color(0xBB071B17)))
+                    )
+                )
+                Column(
+                    modifier = Modifier.align(Alignment.BottomStart).padding(16.dp)
+                ) {
+                    Text(cityName, style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Qibla: ${qiblaBearing.toInt()}° · $distanceKm km → Kaaba",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = GoldAccent
+                    )
+                }
+            }
+        }
+
+        // Animated Compass Rose
+        Box(
+            modifier = Modifier.size(250.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            val primaryColor = MaterialTheme.colorScheme.primary
+            val outlineColor = MaterialTheme.colorScheme.outline
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val radius = size.minDimension / 2f - 12f
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                drawCircle(
+                    color = if (aligned) Color(0xFF1E8449).copy(alpha = 0.14f) else primaryColor.copy(alpha = 0.06f),
+                    radius = radius
+                )
+                drawCircle(
+                    color = if (aligned) Color(0xFF1E8449) else outlineColor.copy(alpha = 0.5f),
+                    radius = radius,
+                    style = Stroke(width = 4f)
+                )
+                rotate(degrees = animatedAzimuth, pivot = Offset(cx, cy)) {
+                    // North tick
+                    drawLine(
+                        color = Color(0xFFC0392B),
+                        start = Offset(cx, cy - radius),
+                        end = Offset(cx, cy - radius + 24f),
+                        strokeWidth = 8f
+                    )
+                    // Qibla needle
+                    rotate(degrees = qiblaBearing, pivot = Offset(cx, cy)) {
+                        drawLine(
+                            color = GoldAccent,
+                            start = Offset(cx, cy),
+                            end = Offset(cx, cy - radius + 28f),
+                            strokeWidth = 10f
+                        )
+                        drawCircle(color = GoldAccent, radius = 16f, center = Offset(cx, cy - radius + 30f))
+                    }
+                }
+                drawCircle(color = primaryColor, radius = 12f, center = Offset(cx, cy))
+            }
+            Text(
+                text = if (aligned) "✓ QIBLA" else "${qiblaBearing.toInt()}°",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = if (aligned) Color(0xFF1E8449) else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)
+            )
+        }
+
+        if (lowAccuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Filled.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                    Text(s.qiblaCalibrationTip, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        } else {
+            Text(s.qiblaCalibrationTip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}

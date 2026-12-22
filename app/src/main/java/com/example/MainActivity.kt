@@ -1,0 +1,360 @@
+package com.example
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LocalLibrary
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LocalLibrary
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ai.configureAppCheck
+import com.example.i18n.LocalStrings
+import com.example.i18n.stringsFor
+import com.example.ui.RafiqViewModel
+import com.example.ui.components.MiniAudioPlayerBar
+import com.example.ui.screens.AsmaUlHusnaScreen
+import com.example.ui.screens.AssistantScreen
+import com.example.ui.screens.AudioPlayerScreen
+import com.example.ui.screens.CompanionScreen
+import com.example.ui.screens.DownloadsScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.LibraryScreen
+import com.example.ui.screens.MemorizationScreen
+import com.example.ui.screens.PrayerAndQiblaScreen
+import com.example.ui.screens.QuranHubScreen
+import com.example.ui.screens.QuranReaderScreen
+import com.example.ui.screens.RadioScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.TajwidGuideScreen
+import com.example.ui.screens.TasbihScreen
+import com.example.ui.screens.ZakatCalculatorScreen
+import com.example.ui.theme.RafiqIslamTheme
+import com.example.ui.theme.ReadingVisuals
+
+private sealed class ActiveScreen {
+    data object Home : ActiveScreen()
+    data object QuranHub : ActiveScreen()
+    data object Library : ActiveScreen()
+    data object Companion : ActiveScreen()
+    data object Assistant : ActiveScreen()
+    data class QuranReader(val surah: Int, val ayah: Int) : ActiveScreen()
+    data object AudioPlayer : ActiveScreen()
+    data object Downloads : ActiveScreen()
+    data class Prayer(val startOnQibla: Boolean = false) : ActiveScreen()
+    data object Settings : ActiveScreen()
+    data object Tasbih : ActiveScreen()
+    data object Asma : ActiveScreen()
+    data object Zakat : ActiveScreen()
+    data object Tajwid : ActiveScreen()
+    data object Memorization : ActiveScreen()
+    data object Radio : ActiveScreen()
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        // STEP 1: Configure Firebase App Check with launch intent before UI, ViewModels, or Firebase calls
+        configureAppCheck(this, intent)
+
+        enableEdgeToEdge()
+        setContent {
+            RafiqAppRoot()
+        }
+    }
+}
+
+@Composable
+fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
+    val context = LocalContext.current
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val surahs by viewModel.surahs.collectAsStateWithLifecycle()
+    val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
+    val collections by viewModel.collections.collectAsStateWithLifecycle()
+    val memorization by viewModel.memorization.collectAsStateWithLifecycle()
+    val downloads by viewModel.downloads.collectAsStateWithLifecycle()
+    val totalDownloadBytes by viewModel.totalDownloadBytes.collectAsStateWithLifecycle()
+    val reports by viewModel.reports.collectAsStateWithLifecycle()
+    val audioState by viewModel.audioState.collectAsStateWithLifecycle()
+    val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
+    val chatMessages by viewModel.chatMessages.collectAsStateWithLifecycle()
+    val aiState by viewModel.aiState.collectAsStateWithLifecycle()
+    val toastMsg by viewModel.toastMessage.collectAsStateWithLifecycle()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(toastMsg) {
+        toastMsg?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.clearMessage()
+        }
+    }
+
+    val strings = remember(settings.language) { stringsFor(settings.language) }
+    val layoutDir = if (settings.language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val prayerTimes = remember(
+        settings.selectedCityId, settings.calculationMethodId,
+        settings.fajrOffsetMin, settings.dhuhrOffsetMin, settings.asrOffsetMin, settings.maghribOffsetMin, settings.ishaOffsetMin
+    ) {
+        viewModel.computeTodayPrayers(settings)
+    }
+
+    var activeTab by remember { mutableIntStateOf(0) }
+    var activeScreen by remember { mutableStateOf<ActiveScreen>(ActiveScreen.Home) }
+
+    fun navigateToRootTab(tabIdx: Int) {
+        activeTab = tabIdx
+        activeScreen = when (tabIdx) {
+            0 -> ActiveScreen.Home
+            1 -> ActiveScreen.QuranHub
+            2 -> ActiveScreen.Library
+            3 -> ActiveScreen.Companion
+            else -> ActiveScreen.Assistant
+        }
+    }
+
+    fun navigateRoute(route: String) {
+        when (route) {
+            "qibla" -> activeScreen = ActiveScreen.Prayer(startOnQibla = true)
+            "prayer" -> activeScreen = ActiveScreen.Prayer(startOnQibla = false)
+            "downloads" -> activeScreen = ActiveScreen.Downloads
+            "tafsir" -> navigateToRootTab(2)
+            "tajwid" -> activeScreen = ActiveScreen.Tajwid
+            "memorization" -> activeScreen = ActiveScreen.Memorization
+            "tasbih" -> activeScreen = ActiveScreen.Tasbih
+            "asma" -> activeScreen = ActiveScreen.Asma
+            "zakat" -> activeScreen = ActiveScreen.Zakat
+            "radio" -> activeScreen = ActiveScreen.Radio
+            "settings" -> activeScreen = ActiveScreen.Settings
+            "audio" -> activeScreen = ActiveScreen.AudioPlayer
+            "mosques" -> {
+                val geoIntent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=mosquee")).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                runCatching { context.startActivity(geoIntent) }
+                    .onFailure { viewModel.showMessage("No map app available on this device.") }
+            }
+        }
+    }
+
+    val isMainTabScreen = activeScreen is ActiveScreen.Home ||
+        activeScreen is ActiveScreen.QuranHub ||
+        activeScreen is ActiveScreen.Library ||
+        activeScreen is ActiveScreen.Companion ||
+        activeScreen is ActiveScreen.Assistant
+
+    CompositionLocalProvider(
+        LocalStrings provides strings,
+        LocalLayoutDirection provides layoutDir,
+    ) {
+        RafiqIslamTheme(
+            themeMode = settings.themeMode,
+            isArabicUi = settings.language.isRtl,
+            latinScale = settings.latinFontScale,
+            highContrast = settings.highContrast,
+            readingVisuals = ReadingVisuals(
+                arabicFontChoice = settings.arabicFont,
+                arabicFontSizeSp = settings.arabicFontSizeSp,
+                lineHeightMultiplier = settings.lineHeightMultiplier,
+                nightComfortWarmth = settings.nightComfortWarmth,
+            )
+        ) {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                contentWindowInsets = WindowInsets.safeDrawing,
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+                bottomBar = {
+                    Column {
+                        if (audioState.hasActiveTrack && activeScreen !is ActiveScreen.AudioPlayer) {
+                            MiniAudioPlayerBar(
+                                state = audioState,
+                                onTogglePlay = { viewModel.audio.togglePlayPause() },
+                                onNext = { viewModel.audio.skipNext() },
+                                onClose = { viewModel.audio.stopAndClear() },
+                                onOpenFullPlayer = { activeScreen = ActiveScreen.AudioPlayer },
+                            )
+                        }
+                        if (isMainTabScreen) {
+                            NavigationBar {
+                                NavigationBarItem(
+                                    selected = activeTab == 0,
+                                    onClick = { navigateToRootTab(0) },
+                                    icon = { Icon(if (activeTab == 0) Icons.Filled.Home else Icons.Outlined.Home, contentDescription = strings.navHome) },
+                                    label = { Text(strings.navHome, maxLines = 1) },
+                                    modifier = Modifier.testTag("nav_home")
+                                )
+                                NavigationBarItem(
+                                    selected = activeTab == 1,
+                                    onClick = { navigateToRootTab(1) },
+                                    icon = { Icon(if (activeTab == 1) Icons.AutoMirrored.Filled.MenuBook else Icons.AutoMirrored.Outlined.MenuBook, contentDescription = strings.navQuran) },
+                                    label = { Text(strings.navQuran, maxLines = 1) },
+                                    modifier = Modifier.testTag("nav_quran")
+                                )
+                                NavigationBarItem(
+                                    selected = activeTab == 2,
+                                    onClick = { navigateToRootTab(2) },
+                                    icon = { Icon(if (activeTab == 2) Icons.Filled.LocalLibrary else Icons.Outlined.LocalLibrary, contentDescription = strings.navLibrary) },
+                                    label = { Text(strings.navLibrary, maxLines = 1) },
+                                    modifier = Modifier.testTag("nav_library")
+                                )
+                                NavigationBarItem(
+                                    selected = activeTab == 3,
+                                    onClick = { navigateToRootTab(3) },
+                                    icon = { Icon(if (activeTab == 3) Icons.Filled.Explore else Icons.Outlined.Explore, contentDescription = strings.navCompanion) },
+                                    label = { Text(strings.navCompanion, maxLines = 1) },
+                                    modifier = Modifier.testTag("nav_companion")
+                                )
+                                NavigationBarItem(
+                                    selected = activeTab == 4,
+                                    onClick = { navigateToRootTab(4) },
+                                    icon = { Icon(if (activeTab == 4) Icons.Filled.AutoAwesome else Icons.Outlined.AutoAwesome, contentDescription = strings.navAssistant) },
+                                    label = { Text(strings.navAssistant, maxLines = 1) },
+                                    modifier = Modifier.testTag("nav_assistant")
+                                )
+                            }
+                        }
+                    }
+                }
+            ) { innerPadding ->
+                Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                    when (val screen = activeScreen) {
+                        is ActiveScreen.Home -> HomeScreen(
+                            settings = settings,
+                            prayerTimes = prayerTimes,
+                            downloads = downloads,
+                            onOpenQuranReader = { surah, ayah -> activeScreen = ActiveScreen.QuranReader(surah, ayah) },
+                            onOpenAudioPlayer = { activeScreen = ActiveScreen.AudioPlayer },
+                            onPlayLastSurah = { viewModel.audio.playSurah(settings.lastSurah, settings.activeReciterId) },
+                            onNavigateRoute = ::navigateRoute
+                        )
+
+                        is ActiveScreen.QuranHub -> QuranHubScreen(
+                            surahs = surahs,
+                            bookmarks = bookmarks,
+                            collections = collections,
+                            searchResults = searchResults,
+                            settings = settings,
+                            onSearch = { viewModel.searchQuran(it) },
+                            onOpenSurah = { s, a -> activeScreen = ActiveScreen.QuranReader(s, a) },
+                            onPlaySurah = { s -> viewModel.audio.playSurah(s, settings.activeReciterId) },
+                            onDownloadSurah = { s ->
+                                viewModel.enqueueSurahTextDownload(s)
+                                viewModel.showMessage("Queued Surah $s for offline reading.")
+                            },
+                            onCreateCollection = { t, d -> viewModel.createCollection(t, d) },
+                            onDeleteCollection = { id -> viewModel.deleteCollection(id) },
+                            onRemoveBookmark = { s, a -> viewModel.toggleBookmark(s, a, "", true) }
+                        )
+
+                        is ActiveScreen.QuranReader -> QuranReaderScreen(
+                            surahNumber = screen.surah,
+                            initialAyah = screen.ayah,
+                            viewModel = viewModel,
+                            settings = settings,
+                            audioState = audioState,
+                            bookmarks = bookmarks,
+                            collections = collections,
+                            onBack = { navigateToRootTab(activeTab) },
+                            onOpenAudioPlayer = { activeScreen = ActiveScreen.AudioPlayer }
+                        )
+
+                        is ActiveScreen.AudioPlayer -> AudioPlayerScreen(
+                            viewModel = viewModel,
+                            settings = settings,
+                            audioState = audioState,
+                            onBack = { navigateToRootTab(activeTab) }
+                        )
+
+                        is ActiveScreen.Downloads -> DownloadsScreen(
+                            viewModel = viewModel,
+                            settings = settings,
+                            downloads = downloads,
+                            totalBytesUsed = totalDownloadBytes,
+                            onBack = { navigateToRootTab(activeTab) }
+                        )
+
+                        is ActiveScreen.Prayer -> PrayerAndQiblaScreen(
+                            viewModel = viewModel,
+                            settings = settings,
+                            prayerTimes = prayerTimes,
+                            startOnQibla = screen.startOnQibla,
+                            onBack = { navigateToRootTab(activeTab) }
+                        )
+
+                        is ActiveScreen.Library -> LibraryScreen(settings = settings)
+
+                        is ActiveScreen.Companion -> CompanionScreen(
+                            settings = settings,
+                            memorization = memorization,
+                            onNavigateRoute = ::navigateRoute
+                        )
+
+                        is ActiveScreen.Assistant -> AssistantScreen(
+                            viewModel = viewModel,
+                            settings = settings,
+                            messages = chatMessages,
+                            aiState = aiState
+                        )
+
+                        is ActiveScreen.Settings -> SettingsScreen(
+                            viewModel = viewModel,
+                            settings = settings,
+                            reports = reports,
+                            onBack = { navigateToRootTab(activeTab) }
+                        )
+
+                        is ActiveScreen.Tasbih -> TasbihScreen(viewModel, settings) { navigateToRootTab(activeTab) }
+                        is ActiveScreen.Asma -> AsmaUlHusnaScreen(settings) { navigateToRootTab(activeTab) }
+                        is ActiveScreen.Zakat -> ZakatCalculatorScreen { navigateToRootTab(activeTab) }
+                        is ActiveScreen.Tajwid -> TajwidGuideScreen(settings) { navigateToRootTab(activeTab) }
+                        is ActiveScreen.Memorization -> MemorizationScreen(
+                            viewModel = viewModel,
+                            memorization = memorization,
+                            onOpenSurah = { s -> activeScreen = ActiveScreen.QuranReader(s, 1) },
+                            onBack = { navigateToRootTab(activeTab) }
+                        )
+                        is ActiveScreen.Radio -> RadioScreen(viewModel, settings) { navigateToRootTab(activeTab) }
+                    }
+                }
+            }
+        }
+    }
+}
