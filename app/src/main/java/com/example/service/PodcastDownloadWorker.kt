@@ -1,0 +1,158 @@
+package com.example.service
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import com.example.data.local.RafiqDatabase
+import com.example.data.remote.PodcastRssParser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Reliable WorkManager downloader for offline Podcast & Islamic Story audio episodes.
+ * Supports Wi-Fi-only constraint, HTTP Range resume, atomic .part file swap,
+ * duplicate protection (ExistingWorkPolicy.KEEP), and size verification.
+ */
+class PodcastDownloadWorker(
+    appContext: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(appContext, params) {
+
+    private val podcastDao = RafiqDatabase.getInstance(appContext).podcastDao()
+
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val episodeId = inputData.getString(KEY_EPISODE_ID) ?: return@withContext Result.failure()
+        val episode = podcastDao.getEpisode(episodeId) ?: return@withContext Result.failure()
+
+        if (PodcastRssParser.validateHttpsAudioOrFeedUrl(episode.audioUrl).isFailure) {
+            podcastDao.updateDownloadState(episodeId, false, null, 0L, "ERROR", 0, "URL audio non sécurisée (HTTPS requis)")
+            return@withContext Result.failure()
+        }
+
+        val dir = File(applicationContext.filesDir, "podcasts").apply { mkdirs() }
+        val finalFile = File(dir, "$episodeId.mp3")
+        val partFile = File(dir, "$episodeId.mp3.part")
+
+        // Duplicate protection: if final file is already intact, mark complete immediately
+        if (finalFile.exists() && finalFile.length() > 16_384L) {
+            podcastDao.updateDownloadState(
+                episodeId, true, finalFile.absolutePath, finalFile.length(), "COMPLETED", 100, null
+            )
+            return@withContext Result.success()
+        }
+
+        var existingBytes = if (partFile.exists()) partFile.length() else 0L
+        podcastDao.updateDownloadState(episodeId, false, null, existingBytes, "DOWNLOADING", 0, null)
+
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL(episode.audioUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 20_000
+                readTimeout = 30_000
+                setRequestProperty("User-Agent", "Bismillah-Android/1.0")
+                if (existingBytes > 0L) {
+                    setRequestProperty("Range", "bytes=$existingBytes-")
+                }
+            }
+            val code = conn.responseCode
+            val append = code == HttpURLConnection.HTTP_PARTIAL && existingBytes > 0L
+            if (code !in listOf(HttpURLConnection.HTTP_OK, HttpURLConnection.HTTP_PARTIAL)) {
+                podcastDao.updateDownloadState(episodeId, false, null, existingBytes, "ERROR", 0, "Erreur serveur HTTP $code")
+                return@withContext Result.retry()
+            }
+            if (!append) existingBytes = 0L
+
+            val contentLen = conn.contentLengthLong.coerceAtLeast(-1L)
+            val totalExpected = if (contentLen > 0L) existingBytes + contentLen else -1L
+            var downloaded = existingBytes
+            var lastReportedPct = -1
+
+            conn.inputStream.use { input ->
+                FileOutputStream(partFile, append).use { output ->
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        if (isStopped) {
+                            podcastDao.updateDownloadState(
+                                episodeId, false, null, downloaded, "PAUSED",
+                                if (totalExpected > 0L) ((downloaded * 100L) / totalExpected).toInt().coerceIn(0, 99) else 0,
+                                "Téléchargement en pause"
+                            )
+                            return@withContext Result.failure()
+                        }
+                        val read = input.read(buffer)
+                        if (read == -1) break
+                        output.write(buffer, 0, read)
+                        downloaded += read
+                        if (totalExpected > 0L) {
+                            val pct = ((downloaded * 100L) / totalExpected).toInt().coerceIn(0, 99)
+                            if (pct >= lastReportedPct + 5) {
+                                lastReportedPct = pct
+                                podcastDao.updateDownloadState(episodeId, false, null, downloaded, "DOWNLOADING", pct, null)
+                            }
+                        }
+                    }
+                    output.flush()
+                }
+            }
+
+            if (downloaded < 4_096L) {
+                partFile.delete()
+                podcastDao.updateDownloadState(episodeId, false, null, 0L, "ERROR", 0, "Fichier audio téléchargé invalide ou vide")
+                return@withContext Result.failure()
+            }
+            if (finalFile.exists()) finalFile.delete()
+            if (!partFile.renameTo(finalFile)) {
+                podcastDao.updateDownloadState(episodeId, false, null, downloaded, "ERROR", 0, "Impossible de finaliser le fichier local")
+                return@withContext Result.failure()
+            }
+
+            podcastDao.updateDownloadState(
+                episodeId, true, finalFile.absolutePath, finalFile.length(), "COMPLETED", 100, null
+            )
+            Result.success()
+        } catch (e: Exception) {
+            podcastDao.updateDownloadState(
+                episodeId, false, null, partFile.takeIf { it.exists() }?.length() ?: 0L,
+                "PAUSED", 0, e.localizedMessage ?: "Interruption réseau"
+            )
+            Result.retry()
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    companion object {
+        const val KEY_EPISODE_ID = "episode_id"
+
+        fun uniqueWorkName(episodeId: String) = "podcast_dl_$episodeId"
+
+        fun enqueue(context: Context, episodeId: String, wifiOnly: Boolean) {
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+                .build()
+            val req = OneTimeWorkRequestBuilder<PodcastDownloadWorker>()
+                .setConstraints(constraints)
+                .setInputData(workDataOf(KEY_EPISODE_ID to episodeId))
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                uniqueWorkName(episodeId),
+                ExistingWorkPolicy.KEEP,
+                req
+            )
+        }
+
+        fun cancel(context: Context, episodeId: String) {
+            WorkManager.getInstance(context).cancelUniqueWork(uniqueWorkName(episodeId))
+        }
+    }
+}

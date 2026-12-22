@@ -25,17 +25,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mosque
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -49,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,9 +70,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.catalog.AsbabAlNuzulCatalog
 import com.example.data.catalog.IslamicCatalog
 import com.example.data.catalog.QuranCatalog
+import com.example.data.catalog.RiwayaCatalog
 import com.example.data.local.DownloadItemEntity
+import com.example.data.local.PodcastEpisodeEntity
+import com.example.data.local.RecentSearchEntity
 import com.example.data.preferences.UserSettings
 import com.example.domain.DailyPrayerTimes
 import com.example.domain.PrayerMethod
@@ -89,12 +98,22 @@ fun HomeScreen(
     settings: UserSettings,
     prayerTimes: DailyPrayerTimes,
     downloads: List<DownloadItemEntity>,
+    isQuranCorpusReady: Boolean = false,
+    recentSearches: List<RecentSearchEntity> = emptyList(),
+    lastPlayedPodcast: PodcastEpisodeEntity? = null,
     onOpenQuranReader: (surah: Int, ayah: Int) -> Unit,
     onOpenAudioPlayer: () -> Unit,
     onPlayLastSurah: () -> Unit,
     onNavigateRoute: (String) -> Unit,
+    onRecordRecentSearch: (String, Int) -> Unit = { _, _ -> },
+    onDeleteRecentSearch: (String) -> Unit = {},
+    onClearRecentSearches: () -> Unit = {},
+    onToggleHomeCard: (String, Boolean) -> Unit = { _, _ -> },
+    onResetHomeLayout: () -> Unit = {},
 ) {
     val s = LocalStrings.current
+    var showSearchSheet by remember { mutableStateOf(false) }
+    var showCustomizeSheet by remember { mutableStateOf(false) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -105,26 +124,37 @@ fun HomeScreen(
 
     val city = IslamicCatalog.cities.find { it.id == settings.selectedCityId } ?: IslamicCatalog.cities.first()
     val method = PrayerMethod.fromId(settings.calculationMethodId)
-    val hijri = remember(nowMs) { PrayerTimeCalculator.gregorianToHijri() }
+    val hijri = remember(nowMs, settings.hijriOffsetDays) {
+        val c = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, settings.hijriOffsetDays) }
+        PrayerTimeCalculator.gregorianToHijri(c)
+    }
     val (nextPrayerName, nextPrayerMs) = prayerTimes.nextPrayer(nowMs)
     val diffMinutes = ((nextPrayerMs - nowMs).coerceAtLeast(0L) / 60_000L)
     val countdownText = "${diffMinutes / 60}h %02dm".format(diffMinutes % 60)
 
     val dayOfYear = remember { Calendar.getInstance().get(Calendar.DAY_OF_YEAR) }
     val hadithOfDay = IslamicCatalog.hadiths[dayOfYear % IslamicCatalog.hadiths.size]
+    val wordOfDay = AsbabAlNuzulCatalog.verifiedLexicon[dayOfYear % AsbabAlNuzulCatalog.verifiedLexicon.size]
     val duaOfMoment = IslamicCatalog.adhkar.filter { it.category == "dua" || it.category == "morning" }
         .let { list -> list[dayOfYear % list.size] }
     val lastSurah = QuranCatalog.surahByNumber(settings.lastSurah) ?: QuranCatalog.allSurahs.first()
     val reciter = IslamicCatalog.reciters.find { it.id == settings.activeReciterId } ?: IslamicCatalog.reciters.first()
     val activeDl = downloads.filter { it.status == "DOWNLOADING" || it.status == "QUEUED" }
 
+    val activeRiwaya = remember(settings.activeRiwayaId) { RiwayaCatalog.byId(settings.activeRiwayaId) }
+
     val quickTools = listOf(
-        QuickToolItem("qibla", s.qibla, Icons.Filled.Explore),
+        QuickToolItem("calendar", s.hijriCalendar, Icons.Filled.CalendarMonth),
+        QuickToolItem("learning", "Apprendre", Icons.Filled.School),
+        QuickToolItem("library", s.navLibrary, Icons.AutoMirrored.Filled.MenuBook),
         QuickToolItem("downloads", s.downloads, Icons.Filled.CloudDownload),
+        QuickToolItem("qibla", s.qibla, Icons.Filled.Explore),
+        QuickToolItem("tasbih", s.tasbih, Icons.Filled.TouchApp),
         QuickToolItem("tafsir", s.tafsir, Icons.AutoMirrored.Filled.MenuBook),
         QuickToolItem("tajwid", s.tajwid, Icons.Filled.Palette),
         QuickToolItem("memorization", s.memorization, Icons.Filled.RecordVoiceOver),
-        QuickToolItem("tasbih", s.tasbih, Icons.Filled.TouchApp),
+        QuickToolItem("podcasts", "Podcasts", Icons.Filled.Radio),
+        QuickToolItem("encyclopedia", "Encyclopédie", Icons.Filled.Star),
         QuickToolItem("asma", s.asmaUlHusna, Icons.Filled.Star),
         QuickToolItem("radio", s.radio, Icons.Filled.Radio),
         QuickToolItem("zakat", s.zakat, Icons.Filled.Calculate),
@@ -159,6 +189,16 @@ fun HomeScreen(
                     )
                 }
                 IconButton(
+                    onClick = { showCustomizeSheet = true },
+                    modifier = Modifier.testTag("home_customize_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Tune,
+                        contentDescription = "Personnaliser Ma journée",
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+                IconButton(
                     onClick = { onNavigateRoute("downloads") },
                     modifier = Modifier.testTag("home_downloads_btn")
                 ) {
@@ -176,6 +216,34 @@ fun HomeScreen(
                         imageVector = Icons.Filled.Settings,
                         contentDescription = s.settings,
                         tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+            }
+        }
+
+        // Universal Search trigger pill ("Ma journée")
+        item {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showSearchSheet = true }
+                    .testTag("home_universal_search_bar"),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text(
+                        text = if (settings.language == AppLanguage.AR) "ابحث في القرآن، الأنبياء، الصحابة، الكتب..." else "Rechercher : Coran, prophètes, compagnons, livres...",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -284,7 +352,7 @@ fun HomeScreen(
         }
 
         // Five daily prayers compact row
-        item {
+        if (settings.homeShowPrayers) item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -367,7 +435,7 @@ fun HomeScreen(
         }
 
         // Continue Reading & Khatma Progress Banner
-        item {
+        if (settings.homeShowContinue) item {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -407,10 +475,8 @@ fun HomeScreen(
                                     color = MaterialTheme.colorScheme.secondary
                                 )
                             }
-                            Text(
-                                text = "${s.pageLabel} ${settings.lastPage} / 604",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            ProvenancePill(
+                                text = "${activeRiwaya.nameFr.substringBefore(" '")} · ${if (isQuranCorpusReady) "114/114" else "${s.pageLabel} ${settings.lastPage}"}"
                             )
                         }
                         Spacer(Modifier.height(8.dp))
@@ -476,8 +542,43 @@ fun HomeScreen(
             }
         }
 
+        // Resume Last Podcast / Islamic Story (if available)
+        if (settings.homeShowPodcast && lastPlayedPodcast != null) {
+            item {
+                val mins = (lastPlayedPodcast.lastPositionMs / 60_000L)
+                val secs = (lastPlayedPodcast.lastPositionMs / 1_000L) % 60L
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onNavigateRoute("podcasts") }
+                        .testTag("home_resume_podcast_card"),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.Radio, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Reprendre l'écoute", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                            Text(lastPlayedPodcast.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Position : %d:%02d · ${if (lastPlayedPodcast.isDownloaded) "Hors ligne" else "En ligne"}".format(mins, secs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+
         // Selected Reciter Card
-        item {
+        if (settings.homeShowReciter) item {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -547,7 +648,7 @@ fun HomeScreen(
         }
 
         // Quick Tools Carousel
-        item {
+        if (settings.homeShowTools) item {
             SectionTitleRow(title = s.quickTools)
             Spacer(Modifier.height(8.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -593,8 +694,36 @@ fun HomeScreen(
             }
         }
 
+        // Discover Today: Verified Arabic Quranic Word of the Day
+        if (settings.homeShowDiscovery) item {
+            val exSurah = wordOfDay.exampleRef.substringBefore(':').toIntOrNull() ?: 1
+            val exAyah = wordOfDay.exampleRef.substringAfter(':').toIntOrNull() ?: 1
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenQuranReader(exSurah, exAyah) }
+                    .testTag("home_word_of_day_card"),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f),
+                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Découvrir aujourd'hui · كلمة اليوم", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        ProvenancePill(text = "Racine : ${wordOfDay.root}")
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(wordOfDay.arabicWord, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("${wordOfDay.transliteration} — ${if (settings.language == AppLanguage.EN) wordOfDay.meaningEn else wordOfDay.meaningFr}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    }
+                    Text(wordOfDay.contextNoteFr, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Exemple vérifié : Coran ${wordOfDay.exampleRef} (toucher pour lire)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                }
+            }
+        }
+
         // Hadith of the day
-        item {
+        if (settings.homeShowHadith) item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -638,7 +767,7 @@ fun HomeScreen(
         }
 
         // Dua of the moment
-        item {
+        if (settings.homeShowDua) item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -672,6 +801,28 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    if (showSearchSheet) {
+        HomeUniversalSearchSheet(
+            langCode = settings.language.code,
+            recentSearches = recentSearches,
+            onRecordSearch = onRecordRecentSearch,
+            onDeleteRecent = onDeleteRecentSearch,
+            onClearRecent = onClearRecentSearches,
+            onOpenQuranSurah = onOpenQuranReader,
+            onNavigateRoute = onNavigateRoute,
+            onDismiss = { showSearchSheet = false }
+        )
+    }
+
+    if (showCustomizeSheet) {
+        CustomizeHomeSheet(
+            settings = settings,
+            onToggleCard = onToggleHomeCard,
+            onResetDefaults = onResetHomeLayout,
+            onDismiss = { showCustomizeSheet = false }
+        )
     }
 }
 

@@ -17,9 +17,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Mosque
+import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -159,6 +163,10 @@ fun CompanionScreen(
         }
         item {
             val rows = listOf(
+                Triple("podcasts", "Podcasts & Histoires islamiques", Icons.Filled.Podcasts),
+                Triple("encyclopedia", "موسوعة الإسلام · Encyclopédie", Icons.Filled.AutoStories),
+                Triple("calendar", s.hijriCalendar, Icons.Filled.CalendarMonth),
+                Triple("learning", "Apprentissage (Ablutions, Prière & Quiz)", Icons.Filled.School),
                 Triple("tajwid", s.tajwid, Icons.Filled.Palette),
                 Triple("memorization", s.memorization, Icons.Filled.RecordVoiceOver),
                 Triple("tasbih", s.tasbih, Icons.Filled.TouchApp),

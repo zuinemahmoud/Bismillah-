@@ -6,15 +6,24 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.RafiqApplication
 import com.example.ai.AiChatMessage
+import com.example.ai.AiProviderProfile
+import com.example.ai.AiProviderType
 import com.example.ai.AiSourceCitation
+import com.example.ai.ApiKeyStore
+import com.example.data.backup.BackupManager
+import com.example.data.catalog.HadithCatalog
 import com.example.data.catalog.IslamicCatalog
 import com.example.data.catalog.QuranCatalog
+import com.example.data.catalog.RiwayaCatalog
 import com.example.data.local.AyahEntity
+import com.example.data.local.BackupSnapshotEntity
 import com.example.data.local.BookmarkEntity
 import com.example.data.local.ChapterHeader
 import com.example.data.local.CollectionEntity
 import com.example.data.local.CorrectionReportEntity
 import com.example.data.local.DownloadItemEntity
+import com.example.data.local.HadithCollectionMetaEntity
+import com.example.data.local.HadithEntryEntity
 import com.example.data.local.KhatmaPageEntity
 import com.example.data.local.LibraryBookEntity
 import com.example.data.local.LibraryBookmarkEntity
@@ -23,8 +32,11 @@ import com.example.data.local.LibraryProgressEntity
 import com.example.data.local.MemorizationProgressEntity
 import com.example.data.local.NoteEntity
 import com.example.data.local.ReadingHistoryEntity
+import com.example.data.local.RiwayaAyahEntity
 import com.example.data.local.SurahEntity
 import com.example.data.preferences.UserSettings
+import com.example.data.remote.ShamelaHit
+import com.example.data.remote.ShamelaPage
 import com.example.domain.DailyPrayerTimes
 import com.example.domain.PrayerMethod
 import com.example.domain.PrayerTimeCalculator
@@ -60,7 +72,20 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = app.quranRepository
     private val libraryRepo = app.libraryRepository
     private val bookImporter = app.bookImporter
+    private val quranAssetLoader = app.quranAssetLoader
+    private val riwayaDao = app.database.riwayaDao()
+    private val hadithDao = app.database.hadithDao()
+    private val backupDao = app.database.backupDao()
     private val khatmaDao = app.database.khatmaDao()
+    private val podcastDao = app.database.podcastDao()
+    private val encyclopediaDao = app.database.encyclopediaDao()
+    private val tafsirCacheDao = app.database.tafsirCacheDao()
+    private val recentSearchDao = app.database.recentSearchDao()
+    private val tafsirStudyClient = com.example.data.remote.TafsirStudyClient()
+    private val shamelaClient = app.shamelaClient
+    val apiKeyStore = app.apiKeyStore
+    private val openAiClient = app.openAiClient
+    private val backupManager = app.backupManager
     val audio = app.audioController
     private val aiAssistant = app.aiAssistant
 
@@ -94,15 +119,54 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     val totalDownloadBytes: StateFlow<Long> = repo.totalDownloadBytes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
 
+    val recentSearches: StateFlow<List<com.example.data.local.RecentSearchEntity>> = recentSearchDao.observeRecent()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val cachedTafsirCount: StateFlow<Int> = tafsirCacheDao.observeCachedCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
     val libraryBooks: StateFlow<List<LibraryBookEntity>> = libraryRepo.books
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val libraryBytesUsed: StateFlow<Long> = libraryRepo.totalLibraryBytes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
 
+    val installedRiwayat: StateFlow<List<String>> = riwayaDao.observeInstalledRiwayat()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), listOf(RiwayaCatalog.HAFS_ID, RiwayaCatalog.WARSH_ID))
+
+    val hadithMeta: StateFlow<List<HadithCollectionMetaEntity>> = hadithDao.observeAllMeta()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val backupSnapshots: StateFlow<List<BackupSnapshotEntity>> = backupDao.observeSnapshots()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val podcastFeeds: StateFlow<List<com.example.data.local.PodcastFeedEntity>> = podcastDao.observeFeeds()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val podcastEpisodes: StateFlow<List<com.example.data.local.PodcastEpisodeEntity>> = podcastDao.observeEpisodes()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val podcastBytesUsed: StateFlow<Long> = podcastDao.observeDownloadedBytes()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
+
+    val encyclopediaFavorites: StateFlow<List<com.example.data.local.EncyclopediaFavoriteEntity>> = encyclopediaDao.observeFavorites()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val encyclopediaProgress: StateFlow<List<com.example.data.local.EncyclopediaProgressEntity>> = encyclopediaDao.observeProgress()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _archiveSearchResults = MutableStateFlow<List<com.example.data.remote.ArchiveAudioItem>>(emptyList())
+    val archiveSearchResults: StateFlow<List<com.example.data.remote.ArchiveAudioItem>> = _archiveSearchResults.asStateFlow()
+
+    private val _isPodcastBusy = MutableStateFlow(false)
+    val isPodcastBusy: StateFlow<Boolean> = _isPodcastBusy.asStateFlow()
+
     val audioState: StateFlow<AudioPlaybackState> = audio.state
 
-    // Quran fetch & search states
+    // Quran readiness & fetch states
+    private val _isQuranCorpusReady = MutableStateFlow(false)
+    val isQuranCorpusReady: StateFlow<Boolean> = _isQuranCorpusReady.asStateFlow()
+
     private val _isFetchingSurah = MutableStateFlow(false)
     val isFetchingSurah: StateFlow<Boolean> = _isFetchingSurah.asStateFlow()
 
@@ -112,6 +176,19 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     private val _searchResults = MutableStateFlow<List<AyahEntity>>(emptyList())
     val searchResults: StateFlow<List<AyahEntity>> = _searchResults.asStateFlow()
 
+    // Shamela MCP live state
+    private val _shamelaHits = MutableStateFlow<List<ShamelaHit>>(emptyList())
+    val shamelaHits: StateFlow<List<ShamelaHit>> = _shamelaHits.asStateFlow()
+
+    private val _shamelaLoading = MutableStateFlow(false)
+    val shamelaLoading: StateFlow<Boolean> = _shamelaLoading.asStateFlow()
+
+    private val _shamelaError = MutableStateFlow<String?>(null)
+    val shamelaError: StateFlow<String?> = _shamelaError.asStateFlow()
+
+    private val _activeShamelaPage = MutableStateFlow<ShamelaPage?>(null)
+    val activeShamelaPage: StateFlow<ShamelaPage?> = _activeShamelaPage.asStateFlow()
+
     // AI Assistant state
     private val _chatMessages = MutableStateFlow<List<AiChatMessage>>(emptyList())
     val chatMessages: StateFlow<List<AiChatMessage>> = _chatMessages.asStateFlow()
@@ -119,13 +196,23 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     private val _aiState = MutableStateFlow<AiUiState>(AiUiState.Idle)
     val aiState: StateFlow<AiUiState> = _aiState.asStateFlow()
 
+    private val _aiTestResult = MutableStateFlow<Pair<String, String>?>(null)
+    val aiTestResult: StateFlow<Pair<String, String>?> = _aiTestResult.asStateFlow()
+
     // Transient UI feedback
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
 
     init {
+        audio.onPodcastPositionUpdate = { epId, posMs ->
+            viewModelScope.launch {
+                podcastDao.updatePlaybackPosition(epId, posMs, System.currentTimeMillis())
+            }
+        }
         viewModelScope.launch {
             repo.ensureSeeded()
+            quranAssetLoader.ensureCompleteOfflineQuran()
+            _isQuranCorpusReady.value = true
             libraryRepo.ensureSeeded()
         }
     }
@@ -140,6 +227,9 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
 
     fun observeAyahsForSurah(surahNumber: Int): Flow<List<AyahEntity>> =
         repo.observeAyahsForSurah(surahNumber)
+
+    fun observeRiwayaAyahsForSurah(riwayaId: String, surahNumber: Int): Flow<List<RiwayaAyahEntity>> =
+        riwayaDao.observeAyahsForSurah(riwayaId, surahNumber)
 
     fun observeAyahsForPage(page: Int): Flow<List<AyahEntity>> =
         repo.observeAyahsForPage(page)
@@ -338,6 +428,141 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun enqueueFullTafsirDownload(editionId: String, label: String) {
+        val id = "tafsir_$editionId"
+        viewModelScope.launch {
+            val item = DownloadItemEntity(
+                id = id,
+                title = "Tafsir complet : $label",
+                subtitle = "114 sourates · 6 236 versets ($editionId)",
+                contentType = "FULL_QURAN_TAFSIR",
+                language = "ar",
+                url = "https://api.alquran.cloud/v1/quran/$editionId",
+                estimatedBytes = 4_800_000L,
+                status = "QUEUED",
+            )
+            repo.upsertDownload(item)
+            DownloadWorker.enqueue(app, id, settings.value.wifiOnlyDownloads)
+            _toastMessage.value = "Téléchargement du Tafsir $label lancé."
+        }
+    }
+
+    fun enqueueRiwayaDownload(riwayaId: String) {
+        val info = RiwayaCatalog.byId(riwayaId)
+        val url = info.downloadUrl ?: return
+        val id = "riwaya_$riwayaId"
+        viewModelScope.launch {
+            val item = DownloadItemEntity(
+                id = id,
+                title = "Coran complet · ${info.nameFr}",
+                subtitle = "${info.nameAr} · 114 sourates / 6 236 versets",
+                contentType = "RIWAYA_PACK",
+                language = "ar",
+                url = url,
+                estimatedBytes = info.estimatedBytes,
+                status = "QUEUED",
+            )
+            repo.upsertDownload(item)
+            DownloadWorker.enqueue(app, id, settings.value.wifiOnlyDownloads)
+            _toastMessage.value = "Téléchargement ${info.nameFr} lancé."
+        }
+    }
+
+    fun enqueueFullReciterDownload(reciterId: String) {
+        val reciter = IslamicCatalog.reciters.find { it.id == reciterId } ?: IslamicCatalog.reciters.first()
+        viewModelScope.launch {
+            QuranCatalog.allSurahs.forEach { meta ->
+                val id = "audio_${reciter.id}_${meta.number}"
+                val already = downloads.value.find { it.id == id && it.status == "COMPLETED" }
+                if (already == null || already.localPath?.let { File(it).exists() } != true) {
+                    val item = DownloadItemEntity(
+                        id = id,
+                        title = "${meta.number}. ${meta.nameLatin} · ${reciter.nameLatin}",
+                        subtitle = "${meta.nameArabic} · MP3 128 kbps",
+                        contentType = "SURAH_AUDIO",
+                        language = "ar",
+                        reciterId = reciter.id,
+                        surahNumber = meta.number,
+                        url = reciter.surahUrl(meta.number),
+                        estimatedBytes = (meta.ayahCount * 180_000L).coerceAtLeast(350_000L),
+                        status = "QUEUED",
+                    )
+                    repo.upsertDownload(item)
+                    DownloadWorker.enqueue(app, id, settings.value.wifiOnlyDownloads)
+                }
+            }
+            _toastMessage.value = "Les 114 sourates audio (${reciter.nameLatin}) sont en file d'attente."
+        }
+    }
+
+    fun enqueueHadithCollectionDownload(collectionId: String, includeTranslations: Boolean) {
+        val info = HadithCatalog.byId(collectionId) ?: return
+        if (info.availability != "FULL_DOWNLOADABLE") {
+            _toastMessage.value = "Source ouverte complète indisponible pour ${info.titleLatin}."
+            return
+        }
+        val id = "hadith_$collectionId"
+        val langs = if (includeTranslations) info.availableLanguages.joinToString(",") else "ar"
+        val est = if (includeTranslations) info.estimatedWithTranslationsBytes else info.estimatedArBytes
+        viewModelScope.launch {
+            val item = DownloadItemEntity(
+                id = id,
+                title = "${info.titleLatin} · ${info.titleAr}",
+                subtitle = "${info.approxTotalHadiths} hadiths approx. ($langs)",
+                contentType = "HADITH_PACK",
+                language = langs,
+                url = info.editionUrl("ar").orEmpty(),
+                estimatedBytes = est,
+                status = "QUEUED",
+            )
+            repo.upsertDownload(item)
+            DownloadWorker.enqueue(app, id, settings.value.wifiOnlyDownloads)
+        }
+    }
+
+    fun enqueueAllHadithCollections(collectionIds: List<String>, includeTranslations: Boolean) {
+        collectionIds.forEach { enqueueHadithCollectionDownload(it, includeTranslations) }
+        if (collectionIds.isNotEmpty()) {
+            _toastMessage.value = "${collectionIds.size} collections de hadiths mises en file de téléchargement."
+        }
+    }
+
+    fun deleteHadithCollection(collectionId: String) {
+        DownloadWorker.cancel(app, "hadith_$collectionId")
+        viewModelScope.launch {
+            hadithDao.deleteCollectionEntries(collectionId)
+            hadithDao.deleteCollectionMeta(collectionId)
+            repo.deleteDownload("hadith_$collectionId")
+            _toastMessage.value = "Collection supprimée du stockage local."
+        }
+    }
+
+    fun deleteAllHadithDownloads() {
+        HadithCatalog.downloadableCollections.forEach { DownloadWorker.cancel(app, "hadith_${it.id}") }
+        viewModelScope.launch {
+            hadithDao.clearAllEntries()
+            hadithDao.clearAllMeta()
+            downloads.value.filter { it.contentType == "HADITH_PACK" }.forEach { repo.deleteDownload(it.id) }
+            _toastMessage.value = "Toutes les collections téléchargées ont été supprimées."
+        }
+    }
+
+    fun pauseDownload(id: String) {
+        DownloadWorker.cancel(app, id)
+        viewModelScope.launch {
+            val existing = downloads.value.find { it.id == id } ?: return@launch
+            repo.upsertDownload(existing.copy(status = "PAUSED", updatedAt = System.currentTimeMillis()))
+        }
+    }
+
+    fun resumeDownload(id: String) {
+        viewModelScope.launch {
+            val existing = downloads.value.find { it.id == id } ?: return@launch
+            repo.upsertDownload(existing.copy(status = "QUEUED", errorMessage = null, updatedAt = System.currentTimeMillis()))
+            DownloadWorker.enqueue(app, id, settings.value.wifiOnlyDownloads)
+        }
+    }
+
     fun cancelDownload(id: String) {
         DownloadWorker.cancel(app, id)
         viewModelScope.launch { repo.deleteDownload(id) }
@@ -346,12 +571,102 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteDownload(item: DownloadItemEntity) {
         DownloadWorker.cancel(app, item.id)
         viewModelScope.launch {
-            item.localPath?.let { path ->
-                if (!path.startsWith("room://")) {
-                    runCatching { File(path).delete() }
+            when {
+                item.contentType == "HADITH_PACK" -> {
+                    val colId = item.id.removePrefix("hadith_")
+                    hadithDao.deleteCollectionEntries(colId)
+                    hadithDao.deleteCollectionMeta(colId)
+                }
+                item.contentType == "RIWAYA_PACK" -> {
+                    val rId = item.id.removePrefix("riwaya_")
+                    if (rId != RiwayaCatalog.WARSH_ID) riwayaDao.deleteRiwaya(rId)
+                }
+                else -> item.localPath?.let { path ->
+                    if (!path.startsWith("room://")) runCatching { File(path).delete() }
                 }
             }
             repo.deleteDownload(item.id)
+        }
+    }
+
+    // ---- Paginated Hadith Queries ----
+
+    suspend fun loadHadithPage(collectionId: String, language: String, page: Int, pageSize: Int = 25): List<HadithEntryEntity> =
+        hadithDao.getPage(collectionId, language, pageSize, page * pageSize)
+
+    suspend fun searchHadithCollection(collectionId: String, language: String, query: String): List<HadithEntryEntity> =
+        hadithDao.searchInCollection(collectionId, language, query.trim())
+
+    suspend fun getHadithTranslations(collectionId: String, hadithNumber: Int): List<HadithEntryEntity> =
+        hadithDao.getTranslationsForNumber(collectionId, hadithNumber)
+
+    // ---- Al-Maktaba Al-Shamela MCP Live Integration ----
+
+    fun searchShamela(query: String, authorQuery: String = "", bookQuery: String = "") {
+        if (query.isBlank()) return
+        viewModelScope.launch {
+            _shamelaLoading.value = true
+            _shamelaError.value = null
+            shamelaClient.search(query = query, authorQuery = authorQuery, bookQuery = bookQuery)
+                .onSuccess { hits -> _shamelaHits.value = hits }
+                .onFailure { err ->
+                    _shamelaError.value = err.localizedMessage ?: "Connexion à Shamela MCP impossible."
+                }
+            _shamelaLoading.value = false
+        }
+    }
+
+    fun openShamelaPage(bookId: Int, pageId: Int) {
+        viewModelScope.launch {
+            _shamelaLoading.value = true
+            _shamelaError.value = null
+            shamelaClient.openPage(bookId, pageId)
+                .onSuccess { page -> _activeShamelaPage.value = page }
+                .onFailure { err ->
+                    _shamelaError.value = err.localizedMessage ?: "Impossible d'ouvrir la page."
+                }
+            _shamelaLoading.value = false
+        }
+    }
+
+    fun closeShamelaPage() {
+        _activeShamelaPage.value = null
+    }
+
+    fun saveShamelaPageOffline(page: ShamelaPage) {
+        viewModelScope.launch {
+            val bookId = "shamela_saved_${page.bookId}_${page.pageId}"
+            val book = LibraryBookEntity(
+                id = bookId,
+                titleAr = page.citationLabel,
+                titleLatin = page.citationLabel,
+                authorAr = "المكتبة الشاملة",
+                authorLatin = "Al-Maktaba Al-Shamela (extrait MCP)",
+                category = "sciences",
+                language = "ar",
+                sourceId = "shamela",
+                sourceName = "Al-Maktaba Al-Shamela MCP",
+                edition = "shamela.ws/book/${page.bookId}/${page.pageId}",
+                officialUrl = page.citationUrl,
+                license = "Consultation / copie personnelle de travail",
+                rightsNote = "Page enregistrée par l'utilisateur depuis le serveur MCP officiel en lecture seule.",
+                accessType = "LOCAL_IMPORT",
+                format = "TXT",
+                description = page.text.take(200),
+                fileSizeBytes = page.text.toByteArray(Charsets.UTF_8).size.toLong(),
+                totalChapters = 1,
+                isDownloaded = true,
+                verificationStatus = "shamela_mcp_live",
+            )
+            val chapter = LibraryChapterEntity(
+                bookId = bookId,
+                chapterIndex = 0,
+                title = page.citationLabel,
+                pageLabel = "p. ${page.pageId}",
+                content = page.text,
+            )
+            libraryRepo.saveImportedBook(book, listOf(chapter))
+            _toastMessage.value = "Page Shamela enregistrée hors ligne dans la Bibliothèque."
         }
     }
 
@@ -380,7 +695,7 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     fun testAdhanAlert() {
         PrayerAlarmScheduler.showNotification(
             context = app,
-            title = "Rafiq Islam · Test Adhan",
+            title = "Bismillah · Test Adhan",
             body = "Les alertes de prière sont actives et fonctionnelles.",
             isFajrSpecial = settings.value.fajrAdhanSpecial,
             notificationId = 9999
@@ -404,72 +719,203 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                 val citations = mutableListOf<AiSourceCitation>()
                 val excerptLines = mutableListOf<String>()
 
-                val matchingAyahs = repo.searchAyahs(trimmed).take(3)
-                matchingAyahs.forEach { a ->
-                    val sName = QuranCatalog.surahByNumber(a.surahNumber)?.nameLatin ?: "Surah ${a.surahNumber}"
-                    citations += AiSourceCitation("QURAN", "Coran $sName ${a.surahNumber}:${a.ayahNumber}", a.source)
-                    excerptLines += "Surah $sName (${a.surahNumber}:${a.ayahNumber}) — ${a.textUthmani} | FR: ${a.translationFr} | Al-Muyassar: ${a.tafsirMuyassar} | Ibn Kathir: ${a.tafsirIbnKathir} | As-Sa'di: ${a.tafsirSadi}"
+                val sNow = settings.value
+                if (sNow.aiSourceQuran) {
+                    val matchingAyahs = repo.searchAyahs(trimmed).take(3)
+                    matchingAyahs.forEach { a ->
+                        val sName = QuranCatalog.surahByNumber(a.surahNumber)?.nameLatin ?: "Surah ${a.surahNumber}"
+                        citations += AiSourceCitation("QURAN", "Coran $sName ${a.surahNumber}:${a.ayahNumber}", a.source)
+                        excerptLines += "Surah $sName (${a.surahNumber}:${a.ayahNumber}) — ${a.textUthmani} | FR: ${a.translationFr} | Al-Muyassar: ${a.tafsirMuyassar} | Ibn Kathir: ${a.tafsirIbnKathir} | As-Sa'di: ${a.tafsirSadi}"
+                    }
                 }
 
                 val qLower = trimmed.lowercase()
                 val keywords = qLower.split(Regex("[\\s,.;:?!'\"()]+")).filter { it.length >= 4 }.take(6)
-                val matchingHadiths = IslamicCatalog.hadiths.filter { h ->
-                    val hay = "${h.arabic} ${h.fr} ${h.en} ${h.topic} ${h.collection}".lowercase()
-                    keywords.any { it in hay }
-                }.take(2)
-                matchingHadiths.forEach { h ->
-                    citations += AiSourceCitation("HADITH", "${h.collection} (${h.reference})", h.grading)
-                    excerptLines += "Hadith [${h.collection} - ${h.reference} - ${h.grading}]: ${h.arabic} | FR: ${h.fr}"
+                if (sNow.aiSourceHadith) {
+                    val matchingHadiths = IslamicCatalog.hadiths.filter { h ->
+                        val hay = "${h.arabic} ${h.fr} ${h.en} ${h.topic} ${h.collection}".lowercase()
+                        keywords.any { it in hay }
+                    }.take(2)
+                    matchingHadiths.forEach { h ->
+                        citations += AiSourceCitation("HADITH", "${h.collection} (${h.reference})", h.grading)
+                        excerptLines += "Hadith [${h.collection} - ${h.reference} - ${h.grading}]: ${h.arabic} | FR: ${h.fr}"
+                    }
                 }
 
-                val matchingArticles = IslamicCatalog.libraryArticles.filter { art ->
-                    val hay = "${art.titleAr} ${art.titleFr} ${art.bodyFr} ${art.category}".lowercase()
-                    keywords.any { it in hay }
-                }.take(2)
-                matchingArticles.forEach { art ->
-                    citations += AiSourceCitation("ARTICLE", art.titleFr, "${art.author} · ${art.reference}")
-                    excerptLines += "Article [${art.titleFr} - ${art.author} - ${art.reference}]: ${art.bodyFr}"
+                if (sNow.aiSourceLibrary) {
+                    val matchingArticles = IslamicCatalog.libraryArticles.filter { art ->
+                        val hay = "${art.titleAr} ${art.titleFr} ${art.bodyFr} ${art.category}".lowercase()
+                        keywords.any { it in hay }
+                    }.take(2)
+                    matchingArticles.forEach { art ->
+                        citations += AiSourceCitation("ARTICLE", art.titleFr, "${art.author} · ${art.reference}")
+                        excerptLines += "Article [${art.titleFr} - ${art.author} - ${art.reference}]: ${art.bodyFr}"
+                    }
+
+                    val matchingChapters = libraryRepo.searchAllChapters(trimmed).take(2)
+                    matchingChapters.forEach { ch ->
+                        val bookMeta = libraryRepo.getBook(ch.bookId)
+                        val bookLabel = bookMeta?.titleLatin ?: ch.bookId
+                        citations += AiSourceCitation("BOOK", "$bookLabel (${ch.pageLabel.ifBlank { ch.title }})", bookMeta?.authorLatin ?: "Bibliothèque locale")
+                        excerptLines += "Book [$bookLabel - ${bookMeta?.authorLatin ?: ""} - ${ch.title}]: ${ch.content.take(500)}"
+                    }
                 }
 
-                val matchingChapters = libraryRepo.searchAllChapters(trimmed).take(2)
-                matchingChapters.forEach { ch ->
-                    val bookMeta = libraryRepo.getBook(ch.bookId)
-                    val bookLabel = bookMeta?.titleLatin ?: ch.bookId
-                    citations += AiSourceCitation("BOOK", "$bookLabel (${ch.pageLabel.ifBlank { ch.title }})", bookMeta?.authorLatin ?: "Bibliothèque locale")
-                    excerptLines += "Book [$bookLabel - ${bookMeta?.authorLatin ?: ""} - ${ch.title}]: ${ch.content.take(500)}"
+                // Also search downloaded complete Hadith collections in Room when enabled
+                if (sNow.aiSourceHadith) {
+                    val dbHadiths = hadithDao.searchAcrossAll(trimmed).take(2)
+                    dbHadiths.forEach { h ->
+                        val col = HadithCatalog.byId(h.collectionId)?.titleLatin ?: h.collectionId
+                        citations += AiSourceCitation("HADITH", "$col #${h.hadithNumber}", h.grading.ifBlank { h.source })
+                        excerptLines += "Hadith [$col #${h.hadithNumber} - ${h.bookName}]: ${h.text.take(450)}"
+                    }
                 }
 
-                val fullReply = aiAssistant.askStream(
+                val s = settings.value
+                val primaryProfile = buildAiProfile(ApiKeyStore.SLOT_PRIMARY, s)
+                val fallbackProfile = buildAiProfile(ApiKeyStore.SLOT_FALLBACK, s)
+                val primaryKey = apiKeyStore.getApiKey(ApiKeyStore.SLOT_PRIMARY)
+                val fallbackKey = apiKeyStore.getApiKey(ApiKeyStore.SLOT_FALLBACK)
+
+                val result = aiAssistant.askWithDualProviders(
                     question = trimmed,
                     history = priorHistory,
-                    lang = settings.value.language,
+                    lang = s.language,
                     contextSnippet = excerptLines.joinToString("\n"),
-                    onChunk = { partial ->
-                        _aiState.value = AiUiState.Streaming(partial)
-                    }
+                    primaryProfile = primaryProfile,
+                    primaryApiKey = primaryKey,
+                    fallbackProfile = fallbackProfile,
+                    fallbackApiKey = fallbackKey,
+                    onChunk = { partial -> _aiState.value = AiUiState.Streaming(partial) }
                 )
-                if (fullReply.isNotBlank()) {
+                if (result.text.isNotBlank()) {
                     _chatMessages.update {
                         it + AiChatMessage(
                             id = UUID.randomUUID().toString(),
                             isUser = false,
-                            text = fullReply,
-                            sources = citations.distinctBy { c -> c.label }
+                            text = result.text,
+                            sources = citations.distinctBy { c -> c.label },
+                            providerUsed = result.providerUsed,
                         )
                     }
                     _aiState.value = AiUiState.Idle
                 } else {
-                    _aiState.value = AiUiState.Error("Empty response received from model.")
+                    _aiState.value = AiUiState.Error("Réponse vide reçue du fournisseur.")
                 }
             } catch (e: TimeoutCancellationException) {
                 Log.e("RafiqViewModel", "AI timed out", e)
-                _aiState.value = AiUiState.Error("The request timed out. Please check your connection and retry.")
+                _aiState.value = AiUiState.Error("Délai dépassé. Vérifiez votre connexion ou configurez une API de secours.")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e("RafiqViewModel", "AI error", e)
-                _aiState.value = AiUiState.Error(e.localizedMessage ?: "AI Assistant error. Please retry.")
+                _aiState.value = AiUiState.Error(e.localizedMessage ?: "Erreur de l'assistant IA.")
             }
+        }
+    }
+
+    fun buildAiProfile(slot: String, s: UserSettings = settings.value): AiProviderProfile =
+        if (slot == ApiKeyStore.SLOT_FALLBACK) {
+            AiProviderProfile(
+                slot = slot,
+                enabled = s.fallbackAiEnabled,
+                type = AiProviderType.fromKey(s.fallbackAiType),
+                name = s.fallbackAiName,
+                baseUrl = s.fallbackAiBaseUrl,
+                endpointPath = s.fallbackAiEndpointPath,
+                modelId = s.fallbackAiModelId,
+                timeoutSeconds = s.fallbackAiTimeoutSec,
+                temperature = s.fallbackAiTemperature,
+                maxTokens = s.fallbackAiMaxTokens,
+            )
+        } else {
+            AiProviderProfile(
+                slot = slot,
+                enabled = s.primaryAiEnabled,
+                type = AiProviderType.fromKey(s.primaryAiType),
+                name = s.primaryAiName,
+                baseUrl = s.primaryAiBaseUrl,
+                endpointPath = s.primaryAiEndpointPath,
+                modelId = s.primaryAiModelId,
+                timeoutSeconds = s.primaryAiTimeoutSec,
+                temperature = s.primaryAiTemperature,
+                maxTokens = s.primaryAiMaxTokens,
+            )
+        }
+
+    fun saveAiProviderProfile(profile: AiProviderProfile) = viewModelScope.launch {
+        prefs.saveAiProviderProfile(profile)
+        _toastMessage.value = "Profil « ${profile.name.ifBlank { profile.slot }} » enregistré."
+    }
+
+    fun saveAiApiKey(slot: String, key: String) {
+        apiKeyStore.saveApiKey(slot, key)
+        _toastMessage.value = "Clé API chiffrée via Android Keystore."
+    }
+
+    fun deleteAiApiKey(slot: String) {
+        apiKeyStore.deleteApiKey(slot)
+        _toastMessage.value = "Clé API supprimée."
+    }
+
+    fun testAiProvider(profile: AiProviderProfile) {
+        viewModelScope.launch {
+            _aiTestResult.value = profile.slot to "Test en cours..."
+            val res = if (profile.type == AiProviderType.FIREBASE_GEMINI) {
+                runCatching {
+                    aiAssistant.askWithDualProviders(
+                        question = "Réponds uniquement OK.",
+                        history = emptyList(),
+                        lang = settings.value.language,
+                        contextSnippet = "",
+                        primaryProfile = profile.copy(enabled = true),
+                        primaryApiKey = "",
+                        fallbackProfile = AiProviderProfile(ApiKeyStore.SLOT_FALLBACK, enabled = false),
+                        fallbackApiKey = "",
+                        onChunk = {}
+                    ).text.take(40)
+                }.map { "Connexion Firebase OK : $it" }
+            } else {
+                openAiClient.testConnection(profile, apiKeyStore.getApiKey(profile.slot))
+            }
+            _aiTestResult.value = profile.slot to res.fold(
+                onSuccess = { "✓ $it" },
+                onFailure = { "✗ ${it.localizedMessage ?: "Échec"}" }
+            )
+        }
+    }
+
+    // ---- Dual Independent Backups ----
+
+    fun createInternalBackup(slot: String, includeMediaRefs: Boolean) {
+        viewModelScope.launch {
+            backupManager.createInternalBackup(slot, includeMediaRefs)
+                .onSuccess { snap -> _toastMessage.value = "${snap.label} créée (${snap.itemSummary})." }
+                .onFailure { err -> _toastMessage.value = "Échec sauvegarde : ${err.localizedMessage}" }
+        }
+    }
+
+    fun exportBackupToUri(slot: String, uri: android.net.Uri, includeMediaRefs: Boolean) {
+        viewModelScope.launch {
+            backupManager.exportToUri(slot, uri, includeMediaRefs)
+                .onSuccess { snap -> _toastMessage.value = "Export réussi : ${snap.itemSummary}" }
+                .onFailure { err -> _toastMessage.value = "Échec export : ${err.localizedMessage}" }
+        }
+    }
+
+    fun restoreInternalBackup(slot: String) {
+        viewModelScope.launch {
+            backupManager.restoreFromInternalSlot(slot)
+                .onSuccess { msg -> _toastMessage.value = msg }
+                .onFailure { err -> _toastMessage.value = "Échec restauration : ${err.localizedMessage}" }
+        }
+    }
+
+    fun restoreBackupFromUri(uri: android.net.Uri) {
+        viewModelScope.launch {
+            backupManager.restoreFromUri(uri)
+                .onSuccess { msg -> _toastMessage.value = msg }
+                .onFailure { err -> _toastMessage.value = "Échec import : ${err.localizedMessage}" }
         }
     }
 
@@ -539,5 +985,229 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     fun clearPersonalData() = viewModelScope.launch {
         repo.clearPersonalData()
         _toastMessage.value = "Local notes and bookmarks cleared."
+    }
+    fun setActiveRiwaya(riwayaId: String) = viewModelScope.launch {
+        prefs.setActiveRiwaya(riwayaId)
+        _toastMessage.value = "Lecture sélectionnée : ${RiwayaCatalog.byId(riwayaId).nameFr}"
+    }
+    fun setReaderOrientation(mode: String) = viewModelScope.launch { prefs.setReaderOrientation(mode) }
+    fun setHadithIncludeTranslations(include: Boolean) = viewModelScope.launch { prefs.setHadithIncludeTranslations(include) }
+    fun setHijriOffsetDays(days: Int) = viewModelScope.launch { prefs.setHijriOffsetDays(days) }
+    fun setAiSourceFilters(quran: Boolean, hadith: Boolean, library: Boolean) = viewModelScope.launch {
+        prefs.setAiSourceFilters(quran, hadith, library)
+    }
+    fun setTasbihVibrate(enabled: Boolean) = viewModelScope.launch { prefs.setTasbihVibrate(enabled) }
+    fun updateQuizBestScore(score: Int) = viewModelScope.launch { prefs.updateQuizBestScore(score) }
+
+    // ---- Pre-Prayer & Islamic Calendar Event Reminders ----
+
+    fun setPrayerPreReminderEnabled(prayer: com.example.domain.PrayerName, enabled: Boolean) = viewModelScope.launch {
+        prefs.setPrayerPreReminderEnabled(prayer, enabled)
+        scheduleAdhanNotifications()
+    }
+    fun setPrayerSoundMode(mode: String) = viewModelScope.launch {
+        prefs.setPrayerSoundMode(mode)
+        scheduleAdhanNotifications()
+    }
+    fun setPrayerVibrate(enabled: Boolean) = viewModelScope.launch {
+        prefs.setPrayerVibrate(enabled)
+        scheduleAdhanNotifications()
+    }
+    fun setEventReminders(
+        ramadan: Boolean? = null,
+        suhurIftar: Boolean? = null,
+        eid: Boolean? = null,
+        arafatAshura: Boolean? = null,
+        fastingDays: Boolean? = null,
+    ) = viewModelScope.launch {
+        prefs.setEventReminders(ramadan, suhurIftar, eid, arafatAshura, fastingDays)
+        scheduleAdhanNotifications()
+    }
+
+    // ---- Podcasts & Islamic Stories ----
+
+    fun syncRssFeed(
+        rssUrl: String,
+        category: String,
+        language: String,
+        isKidsSafe: Boolean,
+        contentKind: String,
+    ) = viewModelScope.launch {
+        _isPodcastBusy.value = true
+        val res = com.example.data.remote.PodcastRssParser.fetchAndParseFeed(rssUrl, category, language, isKidsSafe, contentKind)
+        res.onSuccess { parsed ->
+            podcastDao.upsertFeed(parsed.feed)
+            podcastDao.upsertEpisodes(parsed.episodes)
+            _toastMessage.value = "Flux synchronisé : ${parsed.episodes.size} épisode(s) (${parsed.feed.title})"
+        }.onFailure { e ->
+            _toastMessage.value = "Erreur RSS : ${e.localizedMessage ?: "flux inaccessible"}"
+        }
+        _isPodcastBusy.value = false
+    }
+
+    fun searchArchiveAudio(query: String) = viewModelScope.launch {
+        if (query.isBlank()) return@launch
+        _isPodcastBusy.value = true
+        val res = com.example.data.remote.PodcastRssParser.searchArchiveAudio(query)
+        res.onSuccess { items ->
+            _archiveSearchResults.value = items
+            if (items.isEmpty()) _toastMessage.value = "Aucun audio trouvé sur Archive.org."
+        }.onFailure { e ->
+            _toastMessage.value = "Erreur Archive.org : ${e.localizedMessage ?: "réseau indisponible"}"
+        }
+        _isPodcastBusy.value = false
+    }
+
+    fun importArchiveCollection(item: com.example.data.remote.ArchiveAudioItem) = viewModelScope.launch {
+        _isPodcastBusy.value = true
+        val preset = com.example.data.catalog.PodcastCatalog.archivePresets.find { item.title.contains(it.query, true) }
+        val res = com.example.data.remote.PodcastRssParser.fetchArchiveItemEpisodes(
+            item = item,
+            category = preset?.category ?: "stories_prophets",
+            contentKind = preset?.contentKind ?: "documented",
+            isKidsSafe = preset?.isKidsSafe ?: false,
+        )
+        res.onSuccess { parsed ->
+            podcastDao.upsertFeed(parsed.feed)
+            podcastDao.upsertEpisodes(parsed.episodes)
+            _toastMessage.value = "${parsed.episodes.size} épisode(s) ajoutés depuis Archive.org"
+        }.onFailure { e ->
+            _toastMessage.value = "Impossible de charger la collection : ${e.localizedMessage}"
+        }
+        _isPodcastBusy.value = false
+    }
+
+    fun playPodcastEpisode(
+        ep: com.example.data.local.PodcastEpisodeEntity,
+        queue: List<com.example.data.local.PodcastEpisodeEntity>,
+    ) {
+        val startIdx = queue.indexOfFirst { it.id == ep.id }.coerceAtLeast(0)
+        viewModelScope.launch {
+            podcastDao.updatePlaybackPosition(ep.id, ep.lastPositionMs, System.currentTimeMillis())
+        }
+        audio.playPodcastEpisodes(queue.ifEmpty { listOf(ep) }, startIdx)
+    }
+
+    fun appendPodcastToQueue(ep: com.example.data.local.PodcastEpisodeEntity) {
+        audio.appendPodcastToQueue(ep)
+        _toastMessage.value = "Ajouté à la file : ${ep.title}"
+    }
+
+    fun togglePodcastFavorite(episodeId: String, fav: Boolean) = viewModelScope.launch {
+        podcastDao.setFavorite(episodeId, fav)
+    }
+
+    fun enqueuePodcastDownload(episodeId: String) = viewModelScope.launch {
+        val wifiOnly = settings.value.wifiOnlyDownloads
+        podcastDao.updateDownloadState(episodeId, false, null, 0L, "QUEUED", 0, null)
+        com.example.service.PodcastDownloadWorker.enqueue(getApplication(), episodeId, wifiOnly)
+        _toastMessage.value = if (wifiOnly) "Téléchargement planifié (Wi-Fi uniquement)" else "Téléchargement démarré"
+    }
+
+    fun deletePodcastLocalFile(episodeId: String) = viewModelScope.launch {
+        com.example.service.PodcastDownloadWorker.cancel(getApplication(), episodeId)
+        val ep = podcastDao.getEpisode(episodeId)
+        ep?.localPath?.let { runCatching { File(it).delete() } }
+        podcastDao.updateDownloadState(episodeId, false, null, 0L, "IDLE", 0, null)
+        _toastMessage.value = "Fichier hors ligne supprimé."
+    }
+
+    fun deletePodcastFeed(feedId: String) = viewModelScope.launch {
+        podcastDao.deleteNonSavedEpisodesForFeed(feedId)
+        podcastDao.deleteFeed(feedId)
+        _toastMessage.value = "Flux RSS supprimé (téléchargements/favoris conservés)."
+    }
+
+    fun addPodcastBookmark(episodeId: String, positionMs: Long, label: String) = viewModelScope.launch {
+        podcastDao.insertBookmark(
+            com.example.data.local.PodcastBookmarkEntity(
+                episodeId = episodeId,
+                positionMs = positionMs,
+                label = label,
+            )
+        )
+        _toastMessage.value = "Marque-page audio enregistré."
+    }
+
+    // ---- Encyclopédie de l'Islam ----
+
+    fun toggleEncyclopediaFavorite(itemId: String, section: String, title: String) = viewModelScope.launch {
+        val exists = encyclopediaFavorites.value.any { it.itemId == itemId }
+        if (exists) {
+            encyclopediaDao.removeFavorite(itemId)
+        } else {
+            encyclopediaDao.upsertFavorite(
+                com.example.data.local.EncyclopediaFavoriteEntity(itemId = itemId, section = section, title = title)
+            )
+        }
+    }
+
+    fun recordEncyclopediaProgress(itemId: String, section: String, lastSectionIndex: Int) = viewModelScope.launch {
+        encyclopediaDao.upsertProgress(
+            com.example.data.local.EncyclopediaProgressEntity(
+                itemId = itemId,
+                section = section,
+                lastSectionIndex = lastSectionIndex,
+            )
+        )
+    }
+
+    // ---- On-Demand Tafsir Study Sheet (Offline-First Cache) ----
+
+    fun observeCachedTafsirsForAyah(surah: Int, ayah: Int): Flow<List<com.example.data.local.TafsirCacheEntity>> =
+        tafsirCacheDao.observeForAyah(surah, ayah)
+
+    suspend fun fetchOrLoadTafsir(
+        surah: Int,
+        ayah: Int,
+        editionId: String,
+        forceRefresh: Boolean = false,
+    ): Result<com.example.data.local.TafsirCacheEntity> {
+        if (!forceRefresh) {
+            tafsirCacheDao.getCached(surah, ayah, editionId)?.let { return Result.success(it) }
+        }
+        val edition = com.example.data.remote.TafsirStudyClient.byId(editionId)
+        val res = tafsirStudyClient.fetchTafsirForAyah(surah, ayah, edition)
+        res.onSuccess { entry -> tafsirCacheDao.upsert(entry) }
+        return res
+    }
+
+    // ---- Recent Universal Searches (Local Only, Separate from Favorites) ----
+
+    fun recordRecentSearch(query: String, resultCount: Int) = viewModelScope.launch {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) return@launch
+        val norm = com.example.data.catalog.UniversalLibrarySearch.normalizeArabic(trimmed)
+        if (norm.length < 2) return@launch
+        recentSearchDao.upsert(
+            com.example.data.local.RecentSearchEntity(
+                normalizedQuery = norm,
+                displayQuery = trimmed,
+                resultCount = resultCount,
+            )
+        )
+    }
+
+    fun deleteRecentSearch(normalizedQuery: String) = viewModelScope.launch {
+        recentSearchDao.deleteOne(normalizedQuery)
+    }
+
+    fun clearRecentSearches() = viewModelScope.launch {
+        recentSearchDao.clearAll()
+    }
+
+    // ---- Quality of Life: "Ma journée" Home Customization & Reader Spacing ----
+
+    fun setHomeCardVisibility(key: String, visible: Boolean) = viewModelScope.launch {
+        prefs.setHomeCardVisibility(key, visible)
+    }
+
+    fun resetHomeLayoutDefaults() = viewModelScope.launch {
+        prefs.resetHomeLayoutDefaults()
+        _toastMessage.value = "Présentation « Ma journée » réinitialisée."
+    }
+
+    fun setAyahSpacingDp(spacing: Float) = viewModelScope.launch {
+        prefs.setAyahSpacingDp(spacing)
     }
 }

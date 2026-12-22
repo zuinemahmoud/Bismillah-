@@ -110,16 +110,19 @@ data class ReadingVisuals(
 
 val LocalReadingVisuals = staticCompositionLocalOf { ReadingVisuals() }
 
-@Composable
-fun RafiqIslamTheme(
-    themeMode: ThemeMode = ThemeMode.SYSTEM,
-    isArabicUi: Boolean = false,
-    latinScale: Float = 1.0f,
-    highContrast: Boolean = false,
-    readingVisuals: ReadingVisuals = ReadingVisuals(),
-    content: @Composable () -> Unit,
-) {
-    val systemDark = isSystemInDarkTheme()
+data class ResolvedThemePalette(
+    val colorScheme: androidx.compose.material3.ColorScheme,
+    val isDark: Boolean,
+    val highContrast: Boolean,
+    val nightComfortWarmth: Boolean,
+)
+
+fun resolveThemePalette(
+    themeMode: ThemeMode,
+    systemDark: Boolean,
+    highContrast: Boolean,
+    nightComfortWarmth: Boolean,
+): ResolvedThemePalette {
     val useDark = when (themeMode) {
         ThemeMode.SYSTEM -> systemDark
         ThemeMode.LIGHT -> false
@@ -133,33 +136,72 @@ fun RafiqIslamTheme(
         ThemeMode.SYSTEM -> if (systemDark) DarkColors else LightColors
     }
 
-    val finalScheme = if (highContrast) {
-        if (useDark) {
-            baseScheme.copy(
-                onBackground = Color.White,
-                onSurface = Color.White,
-                outline = Color(0xFFD0DCD6)
-            )
-        } else {
-            baseScheme.copy(
-                background = Color.White,
-                surface = Color.White,
-                onBackground = Color.Black,
-                onSurface = Color.Black,
-                outline = Color(0xFF2B2B2B)
-            )
-        }
-    } else if (readingVisuals.nightComfortWarmth && useDark) {
-        baseScheme.copy(onBackground = Color(0xFFF3E7D2), onSurface = Color(0xFFF3E7D2))
-    } else {
-        baseScheme
+    val finalScheme = when {
+        highContrast && useDark -> baseScheme.copy(
+            onBackground = Color.White,
+            onSurface = Color.White,
+            outline = Color(0xFFD0DCD6)
+        )
+        highContrast && !useDark -> baseScheme.copy(
+            background = Color.White,
+            surface = Color.White,
+            onBackground = Color.Black,
+            onSurface = Color.Black,
+            outline = Color(0xFF2B2B2B)
+        )
+        nightComfortWarmth && useDark -> baseScheme.copy(
+            background = Color(0xFF14110C),
+            surface = Color(0xFF1A1610),
+            surfaceContainerLow = Color(0xFF1E1912),
+            surfaceContainer = Color(0xFF241E15),
+            onBackground = Color(0xFFF3E7D2),
+            onSurface = Color(0xFFF3E7D2),
+        )
+        nightComfortWarmth && !useDark -> baseScheme.copy(
+            background = Color(0xFFF7EFE0),
+            surface = Color(0xFFFBF4E6),
+            surfaceContainerLow = Color(0xFFF2E8D5),
+            surfaceContainer = Color(0xFFECE0CA),
+            onBackground = Color(0xFF2C2318),
+            onSurface = Color(0xFF2C2318),
+        )
+        else -> baseScheme
     }
 
+    return ResolvedThemePalette(
+        colorScheme = finalScheme,
+        isDark = useDark,
+        highContrast = highContrast,
+        nightComfortWarmth = nightComfortWarmth,
+    )
+}
+
+@Composable
+fun RafiqIslamTheme(
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    isArabicUi: Boolean = false,
+    latinScale: Float = 1.0f,
+    highContrast: Boolean = false,
+    readingVisuals: ReadingVisuals = ReadingVisuals(),
+    content: @Composable () -> Unit,
+) {
+    val systemDark = isSystemInDarkTheme()
+    val resolved = resolveThemePalette(
+        themeMode = themeMode,
+        systemDark = systemDark,
+        highContrast = highContrast,
+        nightComfortWarmth = readingVisuals.nightComfortWarmth,
+    )
+
     CompositionLocalProvider(
-        LocalReadingVisuals provides readingVisuals.copy(isDark = useDark, highContrast = highContrast)
+        LocalReadingVisuals provides readingVisuals.copy(
+            isDark = resolved.isDark,
+            highContrast = resolved.highContrast,
+            nightComfortWarmth = resolved.nightComfortWarmth,
+        )
     ) {
         MaterialTheme(
-            colorScheme = finalScheme,
+            colorScheme = resolved.colorScheme,
             typography = buildAppTypography(isArabicUi = isArabicUi, latinScale = latinScale),
             shapes = RafiqShapes,
             content = content,

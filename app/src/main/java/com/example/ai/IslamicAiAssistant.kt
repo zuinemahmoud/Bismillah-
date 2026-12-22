@@ -20,25 +20,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 
 private const val TAG = "IslamicAiAssistant"
-private const val PRIMARY_TIMEOUT_MS = 25_000L
-private const val FALLBACK_TIMEOUT_MS = 35_000L
-
-private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
-private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
-private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
-    "unavailable",
-    "overloaded",
-    "high demand",
-    "resource exhausted",
-    "resource_exhausted",
-    "quota",
-    "rate limit",
-    "too many requests",
-    "deadline exceeded",
-)
+private const val FIREBASE_TIMEOUT_MS = 30_000L
 
 data class AiSourceCitation(
-    val type: String, // "QURAN", "HADITH", "BOOK", "ARTICLE"
+    val type: String, // "QURAN", "HADITH", "BOOK", "ARTICLE", "SHAMELA"
     val label: String,
     val detail: String,
 )
@@ -48,106 +33,194 @@ data class AiChatMessage(
     val isUser: Boolean,
     val text: String,
     val sources: List<AiSourceCitation> = emptyList(),
+    val providerUsed: String? = null,
     val timestamp: Long = System.currentTimeMillis(),
 )
 
+data class AiReplyResult(
+    val text: String,
+    val providerUsed: String,
+    val didFailover: Boolean,
+)
+
 /**
- * Multilingual documentary Islamic research assistant using Firebase AI Logic.
+ * Multi-provider documentary Islamic research assistant.
+ * Supports:
+ *  - Custom OpenAI-compatible API (ANY user Base URL, model ID, key stored in Android Keystore)
+ *  - Dual independent profiles (PRIMARY & FALLBACK) with automatic failover ONLY on transient errors
+ *  - Optional Firebase AI Logic (Gemini) — NO LONGER MANDATORY!
  * Strictly prohibits inventing citations, fabricating fatwas, or altering Quranic text.
  */
-class IslamicAiAssistant {
+class IslamicAiAssistant(
+    private val openAiClient: OpenAiCompatibleClient = OpenAiCompatibleClient(),
+) {
+    private val systemPromptText: String = """
+        You are the documentary research assistant of Bismillah (بسم الله).
+        Your role is strictly documentary and educational—NEVER act as a mufti or replace qualified scholars (ulama).
+        ABSOLUTE RULES:
+        1. Answer in the user's language (Arabic, French, or English), preserving original Arabic Quranic/Hadith quotations verbatim.
+        2. Distinguish clearly between: (a) verbatim quotations, (b) summaries, (c) interpretations, and (d) legal opinions.
+        3. Cite ONLY verifiable sources present in the local excerpts or standard canonical references you are certain of. NEVER invent a Hadith, verse, page number, or fatwa.
+        4. When scholars differ, present each view separately and neutrally.
+        5. If sources are insufficient or a personal fatwa is requested, explicitly decline issuing a fatwa and advise consulting a qualified scholar or official council (e.g., Conseil Supérieur des Oulémas in Morocco).
+        6. Keep responses clear, structured, respectful, and concise.
+    """.trimIndent()
 
-    private val systemInstruction: Content = content {
-        text(
-            """
-            You are the documentary research assistant of Rafiq Islam (رفيق المسلم).
-            Your role is strictly documentary and educational—NEVER replace qualified Islamic scholars (ulama / muftis).
-            ABSOLUTE RULES:
-            1. Always answer in the same language as the user's message (Arabic, French, or English), keeping original Arabic Quranic/Hadith quotations intact whenever citing them.
-            2. Every religious claim MUST cite its exact verifiable source (e.g., Surah name & number:ayah, Tafsir author, Hadith collection & number + grading when well-known).
-            3. NEVER invent a Quran verse, Hadith, narration, page number, or fatwa.
-            4. When scholars differ (e.g., Maliki, Hanafi, Shafi'i, Hanbali, or Tafsir authors like Ibn Kathir, At-Tabari, Al-Qurtubi, As-Sa'di), present each view separately and neutrally without merging them.
-            5. If sources are insufficient or a personal fatwa is requested, explicitly state that you cannot issue fatwas and advise consulting a qualified scholar or official council (e.g., Conseil Supérieur des Oulémas in Morocco).
-            6. Keep responses clear, structured, respectful, and concise.
-            """.trimIndent()
-        )
-    }
+    private val firebaseSystemInstruction: Content = content { text(systemPromptText) }
 
-    private fun createModel(modelName: String, level: ThinkingLevel): GenerativeModel =
+    private fun createFirebaseModel(modelName: String, level: ThinkingLevel): GenerativeModel =
         Firebase.ai.generativeModel(
             modelName = modelName,
-            systemInstruction = systemInstruction,
+            systemInstruction = firebaseSystemInstruction,
             generationConfig = generationConfig {
-                thinkingConfig = thinkingConfig {
-                    thinkingLevel = level
-                }
+                thinkingConfig = thinkingConfig { thinkingLevel = level }
             }
         )
 
-    private val primaryModel by lazy {
-        // gemini-4-hydrogen rejects MINIMAL with HTTP 400; LOW minimizes latency safely.
-        createModel(modelName = "gemini-4-hydrogen", level = ThinkingLevel.LOW)
+    private val firebasePrimary by lazy {
+        createFirebaseModel(modelName = "gemini-4-hydrogen", level = ThinkingLevel.LOW)
     }
 
-    private val fallbackModel by lazy {
-        createModel(modelName = "gemini-3.5-flash-lite", level = ThinkingLevel.MINIMAL)
+    private val firebaseFallback by lazy {
+        createFirebaseModel(modelName = "gemini-3.5-flash-lite", level = ThinkingLevel.MINIMAL)
     }
 
-    private fun isTransientAiFailure(e: Exception): Boolean {
-        if (e is RequestTimeoutException || e is QuotaExceededException) return true
-        if (e is ServerException) {
-            val message = e.message.orEmpty().lowercase()
-            if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
-                return false
-            }
-            return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
-                TRANSIENT_SERVER_ERROR_PHRASES.any { it in message }
-        }
-        return false
-    }
-
-    private suspend fun <T> runWithFallback(block: suspend (GenerativeModel) -> T): T {
-        try {
-            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primaryModel) }
-        } catch (e: TimeoutCancellationException) {
-            currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (!isTransientAiFailure(e)) throw e
-            Log.w(TAG, "Primary model hit transient error; falling back", e)
-        }
-        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
-    }
-
-    suspend fun askStream(
+    suspend fun askWithDualProviders(
         question: String,
         history: List<AiChatMessage>,
         lang: AppLanguage,
         contextSnippet: String,
+        primaryProfile: AiProviderProfile,
+        primaryApiKey: String,
+        fallbackProfile: AiProviderProfile,
+        fallbackApiKey: String,
         onChunk: (String) -> Unit,
-    ): String {
-        val chatHistory = history.takeLast(8).map { msg ->
-            content(if (msg.isUser) "user" else "model") { text(msg.text) }
-        }
+    ): AiReplyResult {
         val prompt = if (contextSnippet.isNotBlank()) {
             "UI language: ${lang.nativeName}\nRelevant verified local database excerpts:\n$contextSnippet\n\nUser question:\n$question"
         } else {
             "UI language: ${lang.nativeName}\n\nUser question:\n$question"
         }
 
-        return runWithFallback { model ->
-            val chat = model.startChat(history = chatHistory)
-            val buffer = StringBuilder()
-            chat.sendMessageStream(prompt).collect { chunk ->
-                val delta = chunk.text
-                if (!delta.isNullOrEmpty()) {
-                    buffer.append(delta)
-                    onChunk(buffer.toString())
-                }
+        if (!primaryProfile.enabled && !fallbackProfile.enabled) {
+            throw AiProviderException("Aucun fournisseur IA activé. Configurez l'API principale ou de secours dans Paramètres.", isTransient = false)
+        }
+
+        // If primary is disabled but fallback is enabled, use fallback directly
+        if (!primaryProfile.enabled) {
+            val text = executeProfile(fallbackProfile, fallbackApiKey, history, prompt, onChunk)
+            return AiReplyResult(text, labelFor(fallbackProfile), didFailover = false)
+        }
+
+        try {
+            val text = executeProfile(primaryProfile, primaryApiKey, history, prompt, onChunk)
+            return AiReplyResult(text, labelFor(primaryProfile), didFailover = false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val transient = isTransientError(e)
+            if (!transient || !fallbackProfile.enabled) {
+                throw e
             }
-            buffer.toString()
+            Log.w(TAG, "Primary AI provider failed transiently (${e.message}); failing over to fallback")
+            val text = executeProfile(fallbackProfile, fallbackApiKey, history, prompt, onChunk)
+            return AiReplyResult(text, "${labelFor(fallbackProfile)} (secours)", didFailover = true)
+        }
+    }
+
+    private suspend fun executeProfile(
+        profile: AiProviderProfile,
+        apiKey: String,
+        history: List<AiChatMessage>,
+        userPrompt: String,
+        onChunk: (String) -> Unit,
+    ): String {
+        return when (profile.type) {
+            AiProviderType.OPENAI_COMPATIBLE -> openAiClient.chat(
+                profile = profile,
+                apiKey = apiKey,
+                systemPrompt = systemPromptText,
+                history = history,
+                userPrompt = userPrompt,
+                onChunk = onChunk,
+            )
+            AiProviderType.FIREBASE_GEMINI -> askFirebaseStream(
+                history = history,
+                userPrompt = userPrompt,
+                onChunk = onChunk,
+            )
+        }
+    }
+
+    private suspend fun askFirebaseStream(
+        history: List<AiChatMessage>,
+        userPrompt: String,
+        onChunk: (String) -> Unit,
+    ): String {
+        val chatHistory = history.takeLast(8).map { msg ->
+            content(if (msg.isUser) "user" else "model") { text(msg.text) }
+        }
+        return try {
+            withTimeout(FIREBASE_TIMEOUT_MS) { streamWith(firebasePrimary, chatHistory, userPrompt, onChunk) }
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            withTimeout(FIREBASE_TIMEOUT_MS) { streamWith(firebaseFallback, chatHistory, userPrompt, onChunk) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isTransientError(e)) throw e
+            withTimeout(FIREBASE_TIMEOUT_MS) { streamWith(firebaseFallback, chatHistory, userPrompt, onChunk) }
+        }
+    }
+
+    private suspend fun streamWith(
+        model: GenerativeModel,
+        chatHistory: List<Content>,
+        prompt: String,
+        onChunk: (String) -> Unit,
+    ): String {
+        val chat = model.startChat(history = chatHistory)
+        val buffer = StringBuilder()
+        chat.sendMessageStream(prompt).collect { chunk ->
+            val delta = chunk.text
+            if (!delta.isNullOrEmpty()) {
+                buffer.append(delta)
+                onChunk(buffer.toString())
+            }
+        }
+        return buffer.toString()
+    }
+
+    private fun labelFor(profile: AiProviderProfile): String =
+        profile.name.ifBlank {
+            if (profile.type == AiProviderType.FIREBASE_GEMINI) "Gemini (Firebase)"
+            else profile.modelId.ifBlank { profile.slot }
+        }
+
+    companion object {
+        private val TRANSIENT_STATUS_REGEX = Regex("\\b(?:408|429|500|502|503|504)\\b")
+        private val NON_TRANSIENT_STATUS_REGEX = Regex("\\b(?:400|401|403|404)\\b")
+        private val TRANSIENT_PHRASES = listOf(
+            "unavailable", "overloaded", "high demand", "resource exhausted",
+            "resource_exhausted", "quota", "rate limit", "too many requests",
+            "deadline exceeded", "timeout", "timed out"
+        )
+
+        /**
+         * Determines whether an error warrants automatic failover to the backup API.
+         * Configuration errors (400/401/403/404, missing URL/key/model) NEVER trigger failover.
+         */
+        fun isTransientError(e: Exception): Boolean {
+            if (e is AiProviderException) return e.isTransient
+            if (e is TimeoutCancellationException || e is RequestTimeoutException || e is QuotaExceededException) return true
+            if (e is ServerException) {
+                val msg = e.message.orEmpty().lowercase()
+                if ("app check" in msg || NON_TRANSIENT_STATUS_REGEX.containsMatchIn(msg)) return false
+                return TRANSIENT_STATUS_REGEX.containsMatchIn(msg) || TRANSIENT_PHRASES.any { it in msg }
+            }
+            val msg = e.message.orEmpty().lowercase()
+            if (NON_TRANSIENT_STATUS_REGEX.containsMatchIn(msg)) return false
+            return TRANSIENT_PHRASES.any { it in msg }
         }
     }
 }

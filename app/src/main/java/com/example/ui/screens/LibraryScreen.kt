@@ -38,7 +38,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -61,18 +61,21 @@ import com.example.data.local.LibraryBookEntity
 import com.example.data.preferences.UserSettings
 import com.example.i18n.AppLanguage
 import com.example.i18n.LocalStrings
+import com.example.ui.RafiqViewModel
 import com.example.ui.components.ArabicQuranText
 import com.example.ui.components.ProvenancePill
 import com.example.ui.components.formatBytes
 
 @Composable
 fun LibraryScreen(
+    viewModel: RafiqViewModel,
     settings: UserSettings,
     books: List<LibraryBookEntity> = emptyList(),
     libraryBytesUsed: Long = 0L,
     onOpenBook: (String) -> Unit = {},
     onToggleBookFavorite: (String, Boolean) -> Unit = { _, _ -> },
     onImportLocalBook: (Uri) -> Unit = {},
+    onOpenDownloads: () -> Unit = {},
 ) {
     val s = LocalStrings.current
     val context = LocalContext.current
@@ -95,13 +98,18 @@ fun LibraryScreen(
             AppLanguage.FR -> "Livres"
         },
         when (settings.language) {
-            AppLanguage.AR -> "المصادر والحقوق"
-            AppLanguage.EN -> "Sources"
-            AppLanguage.FR -> "Sources"
+            AppLanguage.AR -> "الشاملة MCP"
+            AppLanguage.EN -> "Shamela MCP"
+            AppLanguage.FR -> "Shamela MCP"
         },
         s.hadith,
         s.adhkar,
         s.tafsir,
+        when (settings.language) {
+            AppLanguage.AR -> "المصادر والحقوق"
+            AppLanguage.EN -> "Sources"
+            AppLanguage.FR -> "Sources"
+        },
         "Sciences"
     )
 
@@ -165,7 +173,7 @@ fun LibraryScreen(
             )
         }
 
-        ScrollableTabRow(selectedTabIndex = tabIndex, edgePadding = 12.dp) {
+        PrimaryScrollableTabRow(selectedTabIndex = tabIndex, edgePadding = 12.dp) {
             tabs.forEachIndexed { idx, label ->
                 Tab(
                     selected = tabIndex == idx,
@@ -274,118 +282,24 @@ fun LibraryScreen(
                     }
                 }
 
-                // ===== TAB 1: Sources & Licensing Audit Registry =====
+                // ===== TAB 1: Live Al-Maktaba Al-Shamela MCP Integration =====
                 1 -> {
                     item {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
-                        ) {
-                            Text(
-                                "Registre juridique et technique des bibliothèques étudiées. La gratuité en ligne ne signifie pas libre redistribution.",
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(12.dp)
-                            )
-                        }
-                    }
-                    items(LibraryCatalog.sources, key = { it.id }) { src ->
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(src.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
-                                    IconButton(onClick = {
-                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(src.officialUrl))) }
-                                    }) {
-                                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Ouvrir le site officiel")
-                                    }
-                                }
-                                Text("Contenu : ${src.contentType}", style = MaterialTheme.typography.bodySmall)
-                                Text("Langues : ${src.languages} · Formats : ${src.formats}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("Accès : ${src.accessMethod}", style = MaterialTheme.typography.labelSmall)
-                                Text("Licence : ${src.license}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.secondary)
-                                Text("Redistribution : ${src.allowRedistribution}", style = MaterialTheme.typography.labelSmall)
-                                Text("Intégration Rafiq : ${src.integrationMethod}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                            }
-                        }
+                        ShamelaTabContent(
+                            viewModel = viewModel,
+                            settings = settings,
+                        )
                     }
                 }
 
-                // ===== TAB 2: Hadith =====
+                // ===== TAB 2: Paginated Full Hadith Browser =====
                 2 -> {
                     item {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            item {
-                                FilterChip(
-                                    selected = selectedCategory == "all",
-                                    onClick = { selectedCategory = "all" },
-                                    label = { Text("Tous (${IslamicCatalog.hadithCollections.size})") }
-                                )
-                            }
-                            items(IslamicCatalog.hadithCollections) { (col, _) ->
-                                FilterChip(
-                                    selected = selectedCategory == col,
-                                    onClick = { selectedCategory = col },
-                                    label = { Text(col) }
-                                )
-                            }
-                        }
-                    }
-                    val list = IslamicCatalog.hadiths.filter { h ->
-                        val catOk = selectedCategory == "all" || h.collection == selectedCategory
-                        val q = search.trim().lowercase()
-                        val qOk = q.isBlank() || h.arabic.contains(search.trim()) || h.fr.lowercase().contains(q) || h.en.lowercase().contains(q) || h.topic.lowercase().contains(q)
-                        catOk && qOk
-                    }
-                    items(list, key = { it.id }) { h ->
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("${h.collection} · ${h.collectionAr}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                                    ProvenancePill(text = h.grading)
-                                }
-                                ArabicQuranText(text = h.arabic, fontSizeOverrideSp = 22f)
-                                Text(
-                                    text = if (settings.language == AppLanguage.EN) h.en else h.fr,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("${h.reference} · ${h.topic}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-                                    IconButton(onClick = {
-                                        val share = "${h.arabic}\n\n${h.fr}\n— ${h.collection} (${h.reference}, ${h.grading})"
-                                        val i = Intent(Intent.ACTION_SEND).apply {
-                                            type = "text/plain"
-                                            putExtra(Intent.EXTRA_TEXT, share)
-                                        }
-                                        context.startActivity(Intent.createChooser(i, s.share))
-                                    }) {
-                                        Icon(Icons.Filled.Share, contentDescription = s.share)
-                                    }
-                                }
-                            }
-                        }
+                        HadithBrowserContent(
+                            viewModel = viewModel,
+                            settings = settings,
+                            onOpenDownloads = onOpenDownloads,
+                        )
                     }
                 }
 
@@ -452,8 +366,53 @@ fun LibraryScreen(
                     }
                 }
 
-                // ===== TAB 5: Sciences =====
+                // ===== TAB 5: Sources & Licensing Audit Registry =====
                 5 -> {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                        ) {
+                            Text(
+                                "Registre juridique et technique des bibliothèques étudiées. La gratuité en ligne ne signifie pas libre redistribution.",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+                    items(LibraryCatalog.sources, key = { it.id }) { src ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(src.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                                    IconButton(onClick = {
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(src.officialUrl))) }
+                                    }) {
+                                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Ouvrir le site officiel")
+                                    }
+                                }
+                                Text("Contenu : ${src.contentType}", style = MaterialTheme.typography.bodySmall)
+                                Text("Langues : ${src.languages} · Formats : ${src.formats}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Accès : ${src.accessMethod}", style = MaterialTheme.typography.labelSmall)
+                                Text("Licence : ${src.license}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.secondary)
+                                Text("Redistribution : ${src.allowRedistribution}", style = MaterialTheme.typography.labelSmall)
+                                Text("Intégration Bismillah : ${src.integrationMethod}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+
+                // ===== TAB 6: Sciences =====
+                6 -> {
                     items(IslamicCatalog.libraryArticles, key = { it.id }) { art ->
                         Surface(
                             modifier = Modifier.fillMaxWidth(),

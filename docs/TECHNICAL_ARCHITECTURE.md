@@ -1,25 +1,21 @@
-# Architecture Technique — Rafiq Islam V7
+# Architecture Technique — Rafiq Islam V10
 
-## Couches et séparation des données
-- **UI (Jetpack Compose Material 3)** : `MainActivity.kt` (`ActiveScreen`), écrans modulaires dans `ui/screens/` (incluant `LibraryScreen.kt` et `BookReaderScreen.kt`).
-- **État (`RafiqViewModel`)** : `StateFlow` avec `collectAsStateWithLifecycle`, injection constructeur depuis `RafiqApplication`.
-- **Persistance Room (`rafiq_islam.db`, v2)** :
-  - **v1 préservé** : `surahs`, `ayahs`, `bookmarks`, `notes`, `collections`, `collection_items`, `reading_history`, `memorization_progress`, `downloads`, `correction_reports`.
-  - **v2 ajouté via `MIGRATION_1_2` non destructive** (aucun `fallbackToDestructiveMigration`) :
-    - `library_books` (métadonnées, source, licence, format, SHA-256, indexé sur `category`, `sourceId`, `language`).
-    - `library_chapters` (texte segmenté par chapitre/page, indexé sur `bookId`, chargé à la demande).
-    - `library_bookmarks` (signets indépendants des métadonnées).
-    - `library_progress` (dernier chapitre/page, offset, durée de lecture).
-    - `khatma_pages` (pages Mushaf distinctes par cycle de Khatma).
-- **Préférences (`UserPreferencesRepository` / DataStore)** : thème, langue, police/taille arabe, offsets de prière, switches Adhan par prière (`adhanFajr`..`adhanIsha`), `read_date` et `read_pages_today_set` (reset automatique à minuit).
-- **Services Android** :
-  - `QuranAudioService` + `AudioPlayerController` (Media3 `ExoPlayer` + `MediaSessionService`).
-  - `DownloadWorker` (WorkManager, reprise HTTP `Range`, préservation `.part`, anti-doublon `ExistingWorkPolicy.KEEP`, SHA-256 sur fichier assemblé).
-  - `PrayerAlarmScheduler` (`setAndAllowWhileIdle`, canaux Adhan + Fajr, garde `POST_NOTIFICATIONS` API 33+, `BootReceiver`).
-- **IA documentaire** : `IslamicAiAssistant` (Firebase AI Logic + App Check) alimenté par recherche locale multi-sources (`Coran/Tafsir`, `Hadith`, `Articles`, `library_chapters`).
+## Couches et persistance Room (`rafiq_islam.db`, **v3**)
+- **v1 préservé** : `surahs`, `ayahs`, `bookmarks`, `notes`, `collections`, `collection_items`, `reading_history`, `memorization_progress`, `downloads`, `correction_reports`.
+- **v2 (`MIGRATION_1_2`)** : `library_books`, `library_chapters`, `library_bookmarks`, `library_progress`, `khatma_pages`.
+- **v3 (`MIGRATION_2_3`, non destructive)** :
+  - `riwaya_ayahs` (stockage strictement séparé des transmissions coraniques : Hafs, Warsh, Qaloon, etc.).
+  - `hadith_entries` + `hadith_collection_meta` (collections complètes téléchargées, requêtes SQL paginées `LIMIT 25 OFFSET ...`).
+  - `backup_snapshots` (historique et empreintes SHA-256 des emplacements `PRIMARY` et `SECONDARY`).
 
-## Sécurité et optimisation 4 Go RAM (ex. Samsung Galaxy A05s)
-- **Zéro permission de stockage large** : import de livres via `ActivityResultContracts.OpenDocument()` (SAF).
-- **Sécurité des parsers (`BookImporter`)** : protection **Zip Slip** sur EPUB (plafond 25 Mo décompressés), protection **XXE** sur XML (`process-docdecl = false`), assainissement HTML sans WebView, plafond 80 Mo par fichier importé.
-- **Rendu PDF basse mémoire** : `android.graphics.pdf.PdfRenderer` page par page, largeur bornée à `1080px` et `bitmap.recycle()` systématique.
-- **Pas de chargement intégral en mémoire** : TOC construite via la projection légère `ChapterHeader`, recherche plein texte via SQL `LIKE ... LIMIT 40`.
+## Sécurité et gestion des secrets
+- **Android Keystore (`ApiKeyStore`)** : chiffrement matériel `AES/GCM/NoPadding` des clés API utilisateur dans `rafiq_ai_keystore_vault`. Aperçu masqué uniquement dans l'UI. Jamais de clé dans DataStore, les logs ou les sauvegardes.
+- **Validation URL (`OpenAiCompatibleClient`)** : HTTPS obligatoire pour tout serveur distant ; HTTP accepté uniquement pour hôtes locaux (`localhost`, `127.0.0.1`, `192.168.*`, `10.*`).
+- **Failover IA strict** : basculement automatique vers l'API de secours uniquement sur erreurs temporaires (`408`, `429`, `500`, `502`, `503`, `504`, réseau, délai), jamais sur erreurs de configuration (`400`, `401`, `403`, `404`).
+- **Intégrité des sauvegardes (`BackupManager`)** : empreinte **SHA-256** intégrée dans l'enveloppe JSON et vérifiée avant toute restauration.
+- **Zero-permission storage** : `OpenDocument` / `CreateDocument` (SAF) pour les livres locaux et les sauvegardes.
+
+## Optimisation appareils modestes (4 Go RAM / Galaxy A05s)
+- Assets Coran compressés en `.json.gz` (**1,2 Mo total** pour Hafs + Warsh + FR + EN).
+- Insertions Room par lots de **500 lignes** (`QuranAssetLoader` et `DownloadWorker`).
+- Pagination SQL des Hadiths (**25 entrées par page**) et rendu PDF page par page (`PdfRenderer` + `bitmap.recycle()`).

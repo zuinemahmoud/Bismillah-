@@ -1,4 +1,4 @@
-name: Build Rafiq Islam APK
+name: Build Bismillah APK
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: build-apk-${{ github.ref }}
@@ -15,22 +15,67 @@ concurrency:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up Temurin JDK 21 (required for Robolectric 4.16.1 + API 36)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
-      - name: Verify Java environment
+      - name: Early Toolchain & Compatibility Guard
+        shell: bash
         run: |
-          java -version
+          set -euo pipefail
+
+          echo "=== Verifying JDK ==="
+          JAVA_VER_OUT="$(java -version 2>&1)"
+          echo "$JAVA_VER_OUT"
+          if ! printf '%s\n' "$JAVA_VER_OUT" | grep -qE 'version "21(\.|")'; then
+            echo "::error::JDK 21 is required (Robolectric 4.16.1 with Android API 36 throws UnsupportedOperationException on JDK 17)."
+            exit 1
+          fi
           echo "JAVA_HOME=${JAVA_HOME}"
+
+          echo "=== Verifying Gradle Wrapper files ==="
+          REQUIRED_FILES=(
+            "gradlew"
+            "gradlew.bat"
+            "gradle/wrapper/gradle-wrapper.jar"
+            "gradle/wrapper/gradle-wrapper.properties"
+          )
+          for f in "${REQUIRED_FILES[@]}"; do
+            if [ ! -f "$f" ] || [ ! -s "$f" ]; then
+              echo "::error::Missing or empty Gradle Wrapper file: $f. Restore with: gradle wrapper --gradle-version 9.3.1 --distribution-type bin"
+              exit 1
+            fi
+          done
+          unzip -t "gradle/wrapper/gradle-wrapper.jar" > /dev/null
+          if ! grep -qF "gradle-9.3.1-" "gradle/wrapper/gradle-wrapper.properties"; then
+            echo "::error::gradle-wrapper.properties must target Gradle 9.3.1 (see docs/TOOLCHAIN_COMPATIBILITY.md)."
+            cat "gradle/wrapper/gradle-wrapper.properties"
+            exit 1
+          fi
+
+          echo "=== Verifying Version Catalog Compatibility Snapshot ==="
+          TOML="gradle/libs.versions.toml"
+          [ -f "$TOML" ] || { echo "::error::Missing $TOML"; exit 1; }
+          grep -E '^(agp|kotlin|robolectric|media3|roomRuntime|workRuntime)\s*=' "$TOML"
+
+          echo "=== Checking optional Firebase config ==="
+          if [ -f "app/google-services.json" ]; then
+            if grep -q '"project_id": "remixed-project-id"' "app/google-services.json"; then
+              echo "::warning::app/google-services.json contains a placeholder project_id; optional Gemini cloud AI requires real Firebase setup."
+            else
+              echo "app/google-services.json detected."
+            fi
+          else
+            echo "::warning::app/google-services.json absent (offline mode and custom OpenAI-compatible AI remain functional)."
+          fi
 
       - name: Set up Gradle (with safe dependency cache)
         uses: gradle/actions/setup-gradle@v4
@@ -47,7 +92,6 @@ jobs:
           mkdir -p "$SDK_ROOT"
           echo "Using SDK_ROOT=$SDK_ROOT"
 
-          # Locate existing sdkmanager (preinstalled on ubuntu-latest)
           SDKMANAGER=""
           if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
             SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
@@ -60,7 +104,6 @@ jobs:
             fi
           fi
 
-          # Fallback: download official Google cmdline-tools only if absent
           if [ -z "$SDKMANAGER" ]; then
             echo "sdkmanager not found; downloading official Android commandlinetools..."
             TMP_ZIP="/tmp/commandlinetools-linux.zip"
@@ -76,24 +119,17 @@ jobs:
             SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           fi
 
-          if [ ! -x "$SDKMANAGER" ]; then
-            echo "::error::Android sdkmanager could not be located or installed."
-            exit 1
-          fi
+          [ -x "$SDKMANAGER" ] || { echo "::error::Android sdkmanager could not be located or installed."; exit 1; }
 
-          echo "Using sdkmanager: $SDKMANAGER"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
 
-          # Accept SDK licenses non-interactively (avoid SIGPIPE exit 141 from yes)
           set +o pipefail
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null
           set -o pipefail
 
-          # Resolve API 37 platform package ID (android-37.0 or android-37)
-          # Store list in a temp file to avoid SIGPIPE under set -euo pipefail
           SDK_LIST_FILE="$(mktemp)"
           trap 'rm -f "$SDK_LIST_FILE"' EXIT
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --list > "$SDK_LIST_FILE" 2>/dev/null || true
@@ -105,93 +141,42 @@ jobs:
               break
             fi
           done
-
           if [ -z "$PLATFORM_PKG" ]; then
-            echo "::error::Android API 37 platform package is not available in the SDK repository."
-            echo "Available android-3x platforms:"
-            grep -E "platforms;android-3[0-9]" "$SDK_LIST_FILE" | head -n 30 || true
+            echo "::error::Android API 37 platform package is not available."
             exit 1
           fi
 
           BUILD_TOOLS_PKG="build-tools;37.0.0"
           if [ ! -d "$SDK_ROOT/build-tools/37.0.0" ] && ! grep -qF "$BUILD_TOOLS_PKG" "$SDK_LIST_FILE"; then
             ALT_BT="$(grep -oE 'build-tools;37\.[0-9]+\.[0-9]+' "$SDK_LIST_FILE" | sort -V | tail -n 1 || true)"
-            if [ -n "$ALT_BT" ]; then
-              BUILD_TOOLS_PKG="$ALT_BT"
-            else
-              echo "::error::Android build-tools 37.x is not available in the SDK repository."
-              exit 1
-            fi
+            [ -n "$ALT_BT" ] || { echo "::error::Android build-tools 37.x is not available."; exit 1; }
+            BUILD_TOOLS_PKG="$ALT_BT"
           fi
 
-          echo "Installing SDK packages: platform-tools, $PLATFORM_PKG, $BUILD_TOOLS_PKG"
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platform-tools" "$PLATFORM_PKG" "$BUILD_TOOLS_PKG"
 
-          echo "=== Installed Android SDK Components ==="
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --list_installed
+          [ -d "$SDK_ROOT/platform-tools" ] || { echo "::error::Missing platform-tools"; exit 1; }
+          [ -d "$SDK_ROOT/platforms/${PLATFORM_PKG#platforms;}" ] || { echo "::error::Missing $PLATFORM_PKG"; exit 1; }
+          [ -d "$SDK_ROOT/build-tools/${BUILD_TOOLS_PKG#build-tools;}" ] || { echo "::error::Missing $BUILD_TOOLS_PKG"; exit 1; }
+          echo "Android SDK API 37 verified: $PLATFORM_PKG / $BUILD_TOOLS_PKG"
 
-          # Explicit post-install assertions
-          [ -d "$SDK_ROOT/platform-tools" ] || { echo "::error::Missing platform-tools directory"; exit 1; }
-          PLATFORM_DIR="$SDK_ROOT/platforms/${PLATFORM_PKG#platforms;}"
-          [ -d "$PLATFORM_DIR" ] || { echo "::error::Missing platform directory: $PLATFORM_DIR"; exit 1; }
-          BT_DIR="$SDK_ROOT/build-tools/${BUILD_TOOLS_PKG#build-tools;}"
-          [ -d "$BT_DIR" ] || { echo "::error::Missing build-tools directory: $BT_DIR"; exit 1; }
-
-          echo "Android SDK verified successfully: ANDROID_HOME=$SDK_ROOT, $PLATFORM_PKG, $BUILD_TOOLS_PKG"
-
-      - name: Verify Gradle Wrapper (9.3.1) and generate debug keystore
+      - name: Verify Gradle 9.3.1 & ensure debug keystore
         shell: bash
         run: |
           set -euo pipefail
-
-          REQUIRED_FILES=(
-            "gradlew"
-            "gradlew.bat"
-            "gradle/wrapper/gradle-wrapper.jar"
-            "gradle/wrapper/gradle-wrapper.properties"
-          )
-
-          MISSING=0
-          for f in "${REQUIRED_FILES[@]}"; do
-            if [ ! -f "$f" ]; then
-              echo "::error::Missing required Gradle Wrapper file: $f"
-              MISSING=1
-            elif [ ! -s "$f" ]; then
-              echo "::error::Gradle Wrapper file is empty: $f"
-              MISSING=1
-            fi
-          done
-
-          if [ "$MISSING" -ne 0 ]; then
-            echo "::error::Gradle Wrapper is incomplete. Restore all wrapper files with: gradle wrapper --gradle-version 9.3.1 --distribution-type bin"
-            exit 1
-          fi
-
-          # Validate gradle-wrapper.jar integrity without generating a replacement wrapper
-          unzip -t "gradle/wrapper/gradle-wrapper.jar" > /dev/null
-
-          # Verify configured distribution URL targets Gradle 9.3.1
-          if ! grep -qF "gradle-9.3.1-" "gradle/wrapper/gradle-wrapper.properties"; then
-            echo "::error::gradle/wrapper/gradle-wrapper.properties does not target Gradle 9.3.1."
-            cat "gradle/wrapper/gradle-wrapper.properties"
-            exit 1
-          fi
-
           chmod +x gradlew
           WRAPPER_VERSION_OUT="$(./gradlew --version)"
           echo "$WRAPPER_VERSION_OUT"
-
           if ! printf '%s\n' "$WRAPPER_VERSION_OUT" | grep -qE '^Gradle 9\.3\.1$'; then
-            echo "::error::Unexpected Gradle version executed by ./gradlew. Expected 'Gradle 9.3.1'."
+            echo "::error::Expected Gradle 9.3.1."
             exit 1
           fi
-
           if [ ! -f debug.keystore ]; then
             keytool -genkeypair -keystore debug.keystore \
               -storepass android -alias androiddebugkey -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
-            echo "Generated debug.keystore for debugConfig signing (no key material logged)."
+            echo "Generated ephemeral debug.keystore for debugConfig signing (no key material logged)."
           else
             echo "Using existing debug.keystore."
           fi
@@ -202,11 +187,13 @@ jobs:
           set -euo pipefail
           ./gradlew :app:compileDebugKotlin --no-daemon --stacktrace
 
-      - name: Run unit tests
+      - name: Run unit & Robolectric tests (API 36 on JDK 21)
         shell: bash
         run: |
           set -euo pipefail
           ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+          echo "=== JUnit Summary ==="
+          grep -H "<testsuite " app/build/test-results/testDebugUnitTest/TEST-*.xml || true
 
       - name: Run Android Lint
         shell: bash
@@ -218,77 +205,114 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "ANDROID_HOME=${ANDROID_HOME}"
-          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT}"
           ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
-      - name: Validate APK integrity, package ID, and SHA-256
+      - name: Validate APK integrity, package ID, label, and SHA-256
         id: validate_apk
         shell: bash
         run: |
           set -euo pipefail
           APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          SHA_FILE="app/build/outputs/apk/debug/app-debug.apk.sha256"
           EXPECTED_PKG="com.aistudio.rafiqislam.kqmwzp"
 
-          if [ ! -f "$APK_PATH" ]; then
-            echo "::error::Expected APK not found at $APK_PATH"
-            exit 1
-          fi
-
-          if [ ! -s "$APK_PATH" ]; then
-            echo "::error::APK file is empty: $APK_PATH"
-            exit 1
-          fi
-
-          # Validate ZIP/APK structure
+          [ -f "$APK_PATH" ] && [ -s "$APK_PATH" ] || { echo "::error::APK missing or empty: $APK_PATH"; exit 1; }
           unzip -t "$APK_PATH" > /dev/null
-          echo "ZIP/APK archive structure validated."
 
-          # Inspect package ID with aapt2
           AAPT2="$(find "${ANDROID_SDK_ROOT}/build-tools" -name aapt2 2>/dev/null | sort -V | tail -n 1 || true)"
-          if [ -z "$AAPT2" ] || [ ! -x "$AAPT2" ]; then
-            echo "::error::aapt2 binary not found in Android SDK build-tools."
-            exit 1
-          fi
+          [ -x "$AAPT2" ] || { echo "::error::aapt2 not found"; exit 1; }
 
           BADGING_FULL="$("$AAPT2" dump badging "$APK_PATH")"
-          BADGING="$(printf '%s\n' "$BADGING_FULL" | sed -n '1,5p')"
-          echo "$BADGING"
-          ACTUAL_PKG="$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | sed -n '1p')"
+          printf '%s\n' "$BADGING_FULL" | sed -n '1,10p'
+          ACTUAL_PKG="$(printf '%s\n' "$BADGING_FULL" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | sed -n '1p')"
           if [ "$ACTUAL_PKG" != "$EXPECTED_PKG" ]; then
             echo "::error::Package ID mismatch! Expected '$EXPECTED_PKG', got '$ACTUAL_PKG'."
             exit 1
           fi
 
+          APP_LABEL="$(printf '%s\n' "$BADGING_FULL" | sed -n "s/^application-label:'\([^']*\)'.*/\1/p" | sed -n '1p')"
           APK_SIZE_BYTES="$(stat -c%s "$APK_PATH")"
           APK_SIZE_HUMAN="$(du -h "$APK_PATH" | cut -f1)"
           APK_SHA256="$(sha256sum "$APK_PATH" | awk '{print $1}')"
+          printf '%s  app-debug.apk\n' "$APK_SHA256" > "$SHA_FILE"
+          SHORT_SHA="${GITHUB_SHA::7}"
 
           echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
+          echo "sha_file=$SHA_FILE" >> "$GITHUB_OUTPUT"
+          echo "apk_label=$APP_LABEL" >> "$GITHUB_OUTPUT"
           echo "apk_size=$APK_SIZE_HUMAN ($APK_SIZE_BYTES bytes)" >> "$GITHUB_OUTPUT"
           echo "apk_sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
           echo "apk_package=$ACTUAL_PKG" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
 
           {
-            echo "## Rafiq Islam — Debug APK Build Summary"
+            echo "## Bismillah — بسم الله · Debug APK Build Summary"
             echo ""
             echo "| Field | Value |"
             echo "| :--- | :--- |"
             echo "| Status | **Success (validated)** |"
-            echo "| File | \`app-debug.apk\` |"
-            echo "| Path | \`$APK_PATH\` |"
+            echo "| App Label | \`$APP_LABEL\` |"
             echo "| Package ID | \`$ACTUAL_PKG\` |"
+            echo "| Commit | \`$GITHUB_SHA\` |"
             echo "| Size | \`$APK_SIZE_HUMAN\` ($APK_SIZE_BYTES bytes) |"
             echo "| SHA-256 | \`$APK_SHA256\` |"
-            echo "| Artifact | \`rafiq-islam-debug-apk\` (30 days retention) |"
+            echo "| Artifact | \`bismillah-debug-apk\` (30 days retention) |"
+            echo "| Release Download | \`https://github.com/${GITHUB_REPOSITORY}/releases/download/latest/app-debug.apk\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
-          echo "APK validated: $ACTUAL_PKG | $APK_SIZE_HUMAN | SHA-256: $APK_SHA256"
+          echo "APK validated: $APP_LABEL ($ACTUAL_PKG) | $APK_SIZE_HUMAN | SHA-256: $APK_SHA256"
 
-      - name: Upload APK artifact
+      - name: Upload APK & SHA-256 Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: rafiq-islam-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: bismillah-debug-apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/app-debug.apk.sha256
           retention-days: 30
           if-no-files-found: error
+
+      - name: Publish Durable GitHub Release (latest + commit archive)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_PATH: ${{ steps.validate_apk.outputs.apk_path }}
+          SHA_FILE: ${{ steps.validate_apk.outputs.sha_file }}
+          APK_SHA256: ${{ steps.validate_apk.outputs.apk_sha256 }}
+          APK_SIZE: ${{ steps.validate_apk.outputs.apk_size }}
+          APK_PKG: ${{ steps.validate_apk.outputs.apk_package }}
+          SHORT_SHA: ${{ steps.validate_apk.outputs.short_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          NOTES_FILE="$(mktemp)"
+          trap 'rm -f "$NOTES_FILE"' EXIT
+          cat > "$NOTES_FILE" <<EOF
+          # BISMILLAH — بسم الله (Build ${SHORT_SHA})
+
+          - **Commit :** \`${GITHUB_SHA}\`
+          - **Package ID :** \`${APK_PKG}\` (compatibilité préservée)
+          - **Taille :** ${APK_SIZE}
+          - **SHA-256 :** \`${APK_SHA256}\`
+          - **JDK CI :** Temurin 21 / Gradle 9.3.1 / AGP 9.1.1 / Robolectric 4.16.1
+          - **Lien direct APK :** https://github.com/${GITHUB_REPOSITORY}/releases/download/latest/app-debug.apk
+          - **Vérification :** \`sha256sum -c app-debug.apk.sha256\`
+          EOF
+
+          # Rolling "latest" release for permanent direct download URL
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest "$APK_PATH" "$SHA_FILE" \
+            --target "$GITHUB_SHA" \
+            --title "BISMILLAH — Latest Debug APK (${SHORT_SHA})" \
+            --notes-file "$NOTES_FILE" \
+            --latest
+
+          # Immutable commit-tagged release
+          TAG="build-${SHORT_SHA}"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" "$APK_PATH" "$SHA_FILE" \
+              --target "$GITHUB_SHA" \
+              --title "BISMILLAH — Build ${SHORT_SHA}" \
+              --notes-file "$NOTES_FILE" \
+              --prerelease
+          fi

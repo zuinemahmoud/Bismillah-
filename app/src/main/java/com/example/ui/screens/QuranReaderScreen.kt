@@ -1,13 +1,20 @@
 package com.example.ui.screens
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,10 +47,15 @@ import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
@@ -64,11 +76,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,6 +96,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.catalog.QuranCatalog
+import com.example.data.catalog.RiwayaCatalog
 import com.example.data.local.AyahEntity
 import com.example.data.local.BookmarkEntity
 import com.example.data.local.CollectionEntity
@@ -99,7 +114,7 @@ import com.example.ui.theme.MushafBorderGold
 import com.example.ui.theme.MushafPaperNight
 import com.example.ui.theme.MushafPaperWarm
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun QuranReaderScreen(
     surahNumber: Int,
@@ -111,24 +126,82 @@ fun QuranReaderScreen(
     collections: List<CollectionEntity>,
     onBack: () -> Unit,
     onOpenAudioPlayer: () -> Unit,
+    onFullscreenChanged: (Boolean) -> Unit = {},
+    onExplainAyahWithAi: (String) -> Unit = {},
 ) {
-    BackHandler { onBack() }
     val s = LocalStrings.current
     val context = LocalContext.current
+    val view = LocalView.current
+    val activity = context as? Activity
     val visuals = LocalReadingVisuals.current
     val surah = QuranCatalog.surahByNumber(surahNumber) ?: QuranCatalog.allSurahs.first()
 
     val ayahs by viewModel.observeAyahsForSurah(surahNumber).collectAsStateWithLifecycle(initialValue = emptyList())
+    val activeRiwaya = remember(settings.activeRiwayaId) { RiwayaCatalog.byId(settings.activeRiwayaId) }
+    val installedRiwayat by viewModel.installedRiwayat.collectAsStateWithLifecycle()
+    val riwayaRows by viewModel.observeRiwayaAyahsForSurah(settings.activeRiwayaId, surahNumber)
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val riwayaTextByAyah = remember(riwayaRows, settings.activeRiwayaId) {
+        if (settings.activeRiwayaId == RiwayaCatalog.HAFS_ID) emptyMap()
+        else riwayaRows.associate { it.ayahNumber to it.textArabic }
+    }
+    val displayAyahs = remember(ayahs, riwayaTextByAyah, settings.activeRiwayaId) {
+        if (settings.activeRiwayaId == RiwayaCatalog.HAFS_ID || riwayaTextByAyah.isEmpty()) ayahs
+        else ayahs.map { a ->
+            riwayaTextByAyah[a.ayahNumber]?.let { alt -> a.copy(textUthmani = alt) } ?: a
+        }
+    }
+
     val isFetching by viewModel.isFetchingSurah.collectAsStateWithLifecycle()
     val fetchError by viewModel.surahFetchError.collectAsStateWithLifecycle()
 
     var mushafMode by remember { mutableStateOf(false) }
+    var isFullscreen by remember { mutableStateOf(false) }
+    var showRiwayaSheet by remember { mutableStateOf(false) }
     var selectedAyah by remember { mutableStateOf<AyahEntity?>(null) }
+    var studyAyah by remember { mutableStateOf<AyahEntity?>(null) }
     var showTafsirFor by remember { mutableStateOf<AyahEntity?>(null) }
     var showNoteFor by remember { mutableStateOf<AyahEntity?>(null) }
     var showReportFor by remember { mutableStateOf<AyahEntity?>(null) }
     var showCollectionPickerFor by remember { mutableStateOf<AyahEntity?>(null) }
     var hideTextForMemorization by remember { mutableStateOf(false) }
+
+    // Exit fullscreen cleanly on back press before leaving reader
+    BackHandler {
+        if (isFullscreen) isFullscreen = false else onBack()
+    }
+
+    // Real Android 15 / API 35+ immersive fullscreen via WindowInsetsControllerCompat
+    LaunchedEffect(isFullscreen) {
+        onFullscreenChanged(isFullscreen)
+        val window = activity?.window ?: return@LaunchedEffect
+        val controller = WindowCompat.getInsetsController(window, view)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (isFullscreen) {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    // Orientation preference lock
+    LaunchedEffect(settings.readerOrientation) {
+        activity?.requestedOrientation = when (settings.readerOrientation) {
+            "portrait" -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            onFullscreenChanged(false)
+            activity?.window?.let { win ->
+                WindowCompat.getInsetsController(win, view).show(WindowInsetsCompat.Type.systemBars())
+            }
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
 
     val listState = rememberLazyListState()
 
@@ -140,19 +213,21 @@ fun QuranReaderScreen(
     // Auto-scroll when ayah-by-ayah audio sync advances
     LaunchedEffect(audioState.currentAyahNumber, audioState.surahNumber, settings.autoScrollAudio) {
         if (settings.autoScrollAudio && audioState.surahNumber == surahNumber && audioState.currentAyahNumber > 0) {
-            val idx = ayahs.indexOfFirst { it.ayahNumber == audioState.currentAyahNumber }
+            val idx = displayAyahs.indexOfFirst { it.ayahNumber == audioState.currentAyahNumber }
             if (idx >= 0) {
                 listState.animateScrollToItem((idx + 1).coerceAtLeast(0))
             }
         }
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Top reader bar
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Top reader bar (hidden in immersive fullscreen)
+        if (!isFullscreen) {
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             tonalElevation = 2.dp
@@ -191,6 +266,12 @@ fun QuranReaderScreen(
                         )
                     }
                     IconButton(
+                        onClick = { isFullscreen = true },
+                        modifier = Modifier.testTag("reader_fullscreen_btn")
+                    ) {
+                        Icon(Icons.Filled.Fullscreen, contentDescription = "Plein écran")
+                    }
+                    IconButton(
                         onClick = {
                             viewModel.audio.playSurah(surahNumber, settings.activeReciterId)
                             onOpenAudioPlayer()
@@ -201,18 +282,18 @@ fun QuranReaderScreen(
                     }
                 }
 
-                // Controls row: Mushaf vs Interactive, FR/EN translation toggles, Font Zoom
+                // Controls row: Mushaf vs Interactive, Riwaya selector, Orientation, Font Zoom
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     FilterChip(
                         selected = !mushafMode,
                         onClick = { mushafMode = false },
-                        label = { Text(s.modeInteractive) },
+                        label = { Text("Lecture") },
                         modifier = Modifier.testTag("mode_interactive_chip")
                     )
                     FilterChip(
@@ -221,23 +302,34 @@ fun QuranReaderScreen(
                         label = { Text(s.modeMushaf) },
                         modifier = Modifier.testTag("mode_mushaf_chip")
                     )
+                    FilterChip(
+                        selected = true,
+                        onClick = { showRiwayaSheet = true },
+                        label = { Text(activeRiwaya.nameFr.substringBefore(" '")) },
+                        modifier = Modifier.testTag("riwaya_selector_chip")
+                    )
                     Spacer(Modifier.weight(1f))
-                    IconButton(onClick = { viewModel.setArabicFontSize(settings.arabicFontSizeSp - 2f) }) {
-                        Icon(Icons.Filled.ZoomOut, contentDescription = "Smaller Arabic")
-                    }
-                    IconButton(onClick = { viewModel.setArabicFontSize(settings.arabicFontSizeSp + 2f) }) {
-                        Icon(Icons.Filled.ZoomIn, contentDescription = "Larger Arabic")
+                    IconButton(onClick = {
+                        val next = when (settings.readerOrientation) {
+                            "auto" -> "portrait"
+                            "portrait" -> "landscape"
+                            else -> "auto"
+                        }
+                        viewModel.setReaderOrientation(next)
+                        viewModel.showMessage("Orientation : $next")
+                    }) {
+                        Icon(Icons.Filled.ScreenRotation, contentDescription = "Orientation")
                     }
                 }
             }
         }
 
-        // Translation / Memorization bar
+        // Translation / Memorization / Zoom bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 14.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (!mushafMode) {
@@ -258,7 +350,37 @@ fun QuranReaderScreen(
                 label = { Text(s.memorization) }
             )
             Spacer(Modifier.weight(1f))
-            ProvenancePill(text = if (ayahs.size >= surah.ayahCount) s.offlineReady else "${ayahs.size}/${surah.ayahCount}")
+            IconButton(onClick = { viewModel.setArabicFontSize(settings.arabicFontSizeSp - 2f) }) {
+                Icon(Icons.Filled.ZoomOut, contentDescription = "Smaller Arabic")
+            }
+            IconButton(onClick = { viewModel.setArabicFontSize(settings.arabicFontSizeSp + 2f) }) {
+                Icon(Icons.Filled.ZoomIn, contentDescription = "Larger Arabic")
+            }
+        }
+        } // end if (!isFullscreen)
+
+        // Show honest notice if selected non-Hafs riwaya isn't downloaded yet
+        if (settings.activeRiwayaId != RiwayaCatalog.HAFS_ID && riwayaTextByAyah.isEmpty()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        "${activeRiwaya.nameFr} non encore téléchargée (affichage temporaire Hafs).",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { viewModel.enqueueRiwayaDownload(activeRiwaya.id) }) {
+                        Text("Télécharger")
+                    }
+                }
+            }
         }
 
         // Download prompt if Surah not yet fully cached
@@ -352,7 +474,7 @@ fun QuranReaderScreen(
                         }
 
                         Spacer(Modifier.height(16.dp))
-                        val combined = ayahs.joinToString("  ") { a ->
+                        val combined = displayAyahs.joinToString("  ") { a ->
                             if (hideTextForMemorization) "﴿${a.ayahNumber.toArabicIndicDigits()}﴾  ••••••"
                             else "${a.textUthmani} ﴿${a.ayahNumber.toArabicIndicDigits()}﴾"
                         }
@@ -363,6 +485,43 @@ fun QuranReaderScreen(
                                     tajwidEnabled = settings.tajwidColorsEnabled,
                                     textAlign = TextAlign.Justify
                                 )
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = "Appui long ou toucher sur un numéro pour ouvrir le Tafsir & أسباب النزول :",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                displayAyahs.forEach { a ->
+                                    val isStudySelected = studyAyah?.globalNumber == a.globalNumber
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isStudySelected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                        modifier = Modifier
+                                            .combinedClickable(
+                                                onClick = { studyAyah = a },
+                                                onLongClick = { studyAyah = a }
+                                            )
+                                            .testTag("mushaf_ayah_chip_${a.ayahNumber}")
+                                    ) {
+                                        Text(
+                                            text = "﴿${a.ayahNumber.toArabicIndicDigits()}﴾",
+                                            fontFamily = AmiriFontFamily,
+                                            fontSize = 15.sp,
+                                            color = if (isStudySelected) MaterialTheme.colorScheme.onPrimary
+                                            else MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                         Spacer(Modifier.height(18.dp))
@@ -382,7 +541,7 @@ fun QuranReaderScreen(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 100.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(settings.ayahSpacingDp.dp)
             ) {
                 // Basmala header (except Al-Fatihah where it is ayah 1, and At-Tawbah)
                 if (surahNumber != 1 && surahNumber != 9) {
@@ -396,26 +555,40 @@ fun QuranReaderScreen(
                     }
                 }
 
-                items(ayahs, key = { it.globalNumber }) { ayah ->
+                items(displayAyahs, key = { it.globalNumber }) { ayah ->
                     val isCurrentlyPlaying = audioState.surahNumber == surahNumber &&
                         audioState.currentAyahNumber == ayah.ayahNumber &&
                         audioState.isPlaying
                     val isSaved = bookmarks.any { it.surahNumber == ayah.surahNumber && it.ayahNumber == ayah.ayahNumber }
 
+                    val isStudyHighlighted = studyAyah?.globalNumber == ayah.globalNumber
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                selectedAyah = ayah
-                                viewModel.markReadingProgress(ayah.surahNumber, ayah.ayahNumber, ayah.page)
-                            }
+                            .combinedClickable(
+                                onClick = {
+                                    selectedAyah = ayah
+                                    viewModel.markReadingProgress(ayah.surahNumber, ayah.ayahNumber, ayah.page)
+                                },
+                                onLongClick = {
+                                    studyAyah = ayah
+                                    viewModel.markReadingProgress(ayah.surahNumber, ayah.ayahNumber, ayah.page)
+                                }
+                            )
                             .testTag("ayah_card_${ayah.ayahNumber}"),
                         shape = RoundedCornerShape(18.dp),
-                        color = if (isCurrentlyPlaying) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                        else MaterialTheme.colorScheme.surfaceContainerLow,
+                        color = when {
+                            isStudyHighlighted -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
+                            isCurrentlyPlaying -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                            else -> MaterialTheme.colorScheme.surfaceContainerLow
+                        },
                         border = BorderStroke(
-                            width = if (isCurrentlyPlaying) 1.5.dp else 0.6.dp,
-                            color = if (isCurrentlyPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                            width = if (isCurrentlyPlaying || isStudyHighlighted) 1.6.dp else 0.6.dp,
+                            color = when {
+                                isStudyHighlighted -> MaterialTheme.colorScheme.secondary
+                                isCurrentlyPlaying -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.outlineVariant
+                            }
                         )
                     ) {
                         Column(
@@ -447,6 +620,16 @@ fun QuranReaderScreen(
                                         modifier = Modifier.testTag("play_ayah_${ayah.ayahNumber}")
                                     ) {
                                         Icon(Icons.Filled.PlayArrow, contentDescription = s.listenAyah, tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                    IconButton(
+                                        onClick = { studyAyah = ayah },
+                                        modifier = Modifier.testTag("info_ayah_${ayah.ayahNumber}")
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.Info,
+                                            contentDescription = "Tafsir et circonstances de révélation (${ayah.surahNumber}:${ayah.ayahNumber})",
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
                                     }
                                     IconButton(
                                         onClick = { showTafsirFor = ayah },
@@ -512,6 +695,164 @@ fun QuranReaderScreen(
                 }
             }
         }
+    } // end Column
+
+        // Discrete floating controls ONLY while in true immersive fullscreen
+        if (isFullscreen) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (audioState.hasActiveTrack) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        IconButton(
+                            onClick = { viewModel.audio.togglePlayPause() },
+                            modifier = Modifier.testTag("fullscreen_audio_toggle")
+                        ) {
+                            Icon(
+                                imageVector = if (audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (audioState.isPlaying) s.pause else s.play,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f),
+                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .clickable { isFullscreen = false }
+                        .testTag("exit_fullscreen_pill")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.FullscreenExit,
+                            contentDescription = "Quitter le plein écran",
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Quitter",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        }
+    } // end Box
+
+    // Riwaya Selection Bottom Sheet (strictly separate editions; never mixed)
+    if (showRiwayaSheet) {
+        ModalBottomSheet(onDismissRequest = { showRiwayaSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Choisir la lecture (Riwāya)",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Chaque transmission est conservée séparément sans jamais mélanger les textes. Hafs et Warsh sont intégrés 100 % hors ligne.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                RiwayaCatalog.allRiwayat.forEach { info ->
+                    val isSelected = settings.activeRiwayaId == info.id
+                    val isInstalled = info.bundledAsset != null || installedRiwayat.contains(info.id)
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                viewModel.setActiveRiwaya(info.id)
+                                showRiwayaSheet = false
+                            }
+                            .testTag("riwaya_option_${info.id}"),
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                        else MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(
+                            width = if (isSelected) 1.4.dp else 0.6.dp,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${info.nameFr} · ${info.nameAr}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                ProvenancePill(
+                                    text = when {
+                                        info.bundledAsset != null -> "Hors ligne"
+                                        isInstalled -> "Installée"
+                                        else -> "À télécharger"
+                                    }
+                                )
+                            }
+                            Text(
+                                text = info.numberingSystem,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                            Text(
+                                text = info.notes,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (!isInstalled && info.downloadUrl != null) {
+                                Spacer(Modifier.height(4.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        viewModel.enqueueRiwayaDownload(info.id)
+                                        showRiwayaSheet = false
+                                    },
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Télécharger (${info.nameFr})")
+                                }
+                            }
+                        }
+                    }
+                }
+                Text(
+                    text = RiwayaCatalog.unavailableStudyNote,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                Spacer(Modifier.height(24.dp))
+            }
+        }
     }
 
     // Contextual Ayah Actions Bottom Sheet
@@ -544,8 +885,8 @@ fun QuranReaderScreen(
                         viewModel.audio.playAyahQueue(ayah.surahNumber, ayah.ayahNumber, ayah.ayahNumber, settings.activeReciterId)
                         selectedAyah = null
                     }
-                    ActionPill(Icons.AutoMirrored.Filled.MenuBook, s.viewTafsir) {
-                        showTafsirFor = ayah
+                    ActionPill(Icons.AutoMirrored.Filled.MenuBook, "Étude & Tafsir (6 onglets)") {
+                        studyAyah = ayah
                         selectedAyah = null
                     }
                     ActionPill(Icons.Filled.ContentCopy, s.copy) {
@@ -725,6 +1066,28 @@ fun QuranReaderScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showCollectionPickerFor = null }) { Text(s.close) } }
+        )
+    }
+
+    // 6-Tab Ayah Study Sheet (Long-press or accessible Info button)
+    studyAyah?.let { targetAyah ->
+        val isSaved = bookmarks.any { it.surahNumber == targetAyah.surahNumber && it.ayahNumber == targetAyah.ayahNumber }
+        AyahStudySheet(
+            ayah = targetAyah,
+            surah = surah,
+            allSurahAyahs = displayAyahs,
+            isBookmarked = isSaved,
+            settings = settings,
+            viewModel = viewModel,
+            onAddNote = {
+                showNoteFor = targetAyah
+                studyAyah = null
+            },
+            onExplainWithAi = { prompt ->
+                studyAyah = null
+                onExplainAyahWithAi(prompt)
+            },
+            onDismiss = { studyAyah = null },
         )
     }
 }

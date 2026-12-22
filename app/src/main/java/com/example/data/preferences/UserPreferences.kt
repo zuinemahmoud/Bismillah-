@@ -62,6 +62,60 @@ data class UserSettings(
     val tasbihTarget: Int = 33,
     val tasbihPhraseIndex: Int = 0,
     val khatmaCycle: Int = 1,
+    // V9/V10: Riwaya & Immersive reader orientation
+    val activeRiwayaId: String = "hafs",
+    val readerOrientation: String = "auto", // "auto", "portrait", "landscape"
+    // V9/V10: Dual independent AI providers (API keys stored EXCLUSIVELY in Android Keystore ApiKeyStore)
+    val primaryAiEnabled: Boolean = true,
+    val primaryAiType: String = "firebase", // "openai" or "firebase"
+    val primaryAiName: String = "Gemini (Firebase optionnel)",
+    val primaryAiBaseUrl: String = "",
+    val primaryAiEndpointPath: String = "/chat/completions",
+    val primaryAiModelId: String = "",
+    val primaryAiTimeoutSec: Int = 30,
+    val primaryAiTemperature: Float = 0.2f,
+    val primaryAiMaxTokens: Int = 1024,
+    val fallbackAiEnabled: Boolean = false,
+    val fallbackAiType: String = "openai",
+    val fallbackAiName: String = "API de secours",
+    val fallbackAiBaseUrl: String = "",
+    val fallbackAiEndpointPath: String = "/chat/completions",
+    val fallbackAiModelId: String = "",
+    val fallbackAiTimeoutSec: Int = 30,
+    val fallbackAiTemperature: Float = 0.2f,
+    val fallbackAiMaxTokens: Int = 1024,
+    // V9/V10: Hadith download preference
+    val hadithIncludeTranslations: Boolean = true,
+    // Bismillah Mission 1: Calendar lunar offset, AI source toggles, Tasbih vibration, Learning progress
+    val hijriOffsetDays: Int = 0, // -2..+2 manual lunar observation adjustment
+    val aiSourceQuran: Boolean = true,
+    val aiSourceHadith: Boolean = true,
+    val aiSourceLibrary: Boolean = true,
+    val tasbihVibrate: Boolean = true,
+    val quizBestScore: Int = 0,
+    // Independent pre-prayer reminders, sound/vibration, and Islamic calendar event reminders
+    val preRemindFajr: Boolean = true,
+    val preRemindDhuhr: Boolean = true,
+    val preRemindAsr: Boolean = true,
+    val preRemindMaghrib: Boolean = true,
+    val preRemindIsha: Boolean = true,
+    val prayerSoundMode: String = "default", // "default", "alarm", "silent"
+    val prayerVibrate: Boolean = true,
+    val eventRemindRamadan: Boolean = true,
+    val eventRemindSuhurIftar: Boolean = false,
+    val eventRemindEid: Boolean = true,
+    val eventRemindArafatAshura: Boolean = true,
+    val eventRemindFastingDays: Boolean = false,
+    // Quality of Life: customizable "Ma journée" dashboard & reader comfort
+    val homeShowPrayers: Boolean = true,
+    val homeShowContinue: Boolean = true,
+    val homeShowPodcast: Boolean = true,
+    val homeShowReciter: Boolean = true,
+    val homeShowTools: Boolean = true,
+    val homeShowDiscovery: Boolean = true,
+    val homeShowHadith: Boolean = true,
+    val homeShowDua: Boolean = true,
+    val ayahSpacingDp: Float = 12f,
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -113,6 +167,54 @@ class UserPreferencesRepository(private val context: Context) {
         val READ_DATE = stringPreferencesKey("read_date")
         val READ_PAGES_TODAY_SET = stringPreferencesKey("read_pages_today_set")
         val KHATMA_CYCLE = intPreferencesKey("khatma_cycle")
+        val ACTIVE_RIWAYA = stringPreferencesKey("active_riwaya")
+        val READER_ORIENTATION = stringPreferencesKey("reader_orientation")
+        val PRIMARY_AI_ENABLED = booleanPreferencesKey("p_ai_enabled")
+        val PRIMARY_AI_TYPE = stringPreferencesKey("p_ai_type")
+        val PRIMARY_AI_NAME = stringPreferencesKey("p_ai_name")
+        val PRIMARY_AI_BASE_URL = stringPreferencesKey("p_ai_base_url")
+        val PRIMARY_AI_ENDPOINT = stringPreferencesKey("p_ai_endpoint")
+        val PRIMARY_AI_MODEL = stringPreferencesKey("p_ai_model")
+        val PRIMARY_AI_TIMEOUT = intPreferencesKey("p_ai_timeout")
+        val PRIMARY_AI_TEMP = floatPreferencesKey("p_ai_temp")
+        val PRIMARY_AI_MAX_TOKENS = intPreferencesKey("p_ai_max_tokens")
+        val FALLBACK_AI_ENABLED = booleanPreferencesKey("f_ai_enabled")
+        val FALLBACK_AI_TYPE = stringPreferencesKey("f_ai_type")
+        val FALLBACK_AI_NAME = stringPreferencesKey("f_ai_name")
+        val FALLBACK_AI_BASE_URL = stringPreferencesKey("f_ai_base_url")
+        val FALLBACK_AI_ENDPOINT = stringPreferencesKey("f_ai_endpoint")
+        val FALLBACK_AI_MODEL = stringPreferencesKey("f_ai_model")
+        val FALLBACK_AI_TIMEOUT = intPreferencesKey("f_ai_timeout")
+        val FALLBACK_AI_TEMP = floatPreferencesKey("f_ai_temp")
+        val FALLBACK_AI_MAX_TOKENS = intPreferencesKey("f_ai_max_tokens")
+        val HADITH_INCLUDE_TR = booleanPreferencesKey("hadith_include_tr")
+        val HIJRI_OFFSET_DAYS = intPreferencesKey("hijri_offset_days")
+        val AI_SRC_QURAN = booleanPreferencesKey("ai_src_quran")
+        val AI_SRC_HADITH = booleanPreferencesKey("ai_src_hadith")
+        val AI_SRC_LIBRARY = booleanPreferencesKey("ai_src_library")
+        val TASBIH_VIBRATE = booleanPreferencesKey("tasbih_vibrate")
+        val QUIZ_BEST_SCORE = intPreferencesKey("quiz_best_score")
+        val PRE_REMIND_FAJR = booleanPreferencesKey("pre_remind_fajr")
+        val PRE_REMIND_DHUHR = booleanPreferencesKey("pre_remind_dhuhr")
+        val PRE_REMIND_ASR = booleanPreferencesKey("pre_remind_asr")
+        val PRE_REMIND_MAGHRIB = booleanPreferencesKey("pre_remind_maghrib")
+        val PRE_REMIND_ISHA = booleanPreferencesKey("pre_remind_isha")
+        val PRAYER_SOUND_MODE = stringPreferencesKey("prayer_sound_mode")
+        val PRAYER_VIBRATE = booleanPreferencesKey("prayer_vibrate")
+        val EVT_RAMADAN = booleanPreferencesKey("evt_ramadan")
+        val EVT_SUHUR_IFTAR = booleanPreferencesKey("evt_suhur_iftar")
+        val EVT_EID = booleanPreferencesKey("evt_eid")
+        val EVT_ARAFAT_ASHURA = booleanPreferencesKey("evt_arafat_ashura")
+        val EVT_FASTING = booleanPreferencesKey("evt_fasting")
+        val HOME_SHOW_PRAYERS = booleanPreferencesKey("home_show_prayers")
+        val HOME_SHOW_CONTINUE = booleanPreferencesKey("home_show_continue")
+        val HOME_SHOW_PODCAST = booleanPreferencesKey("home_show_podcast")
+        val HOME_SHOW_RECITER = booleanPreferencesKey("home_show_reciter")
+        val HOME_SHOW_TOOLS = booleanPreferencesKey("home_show_tools")
+        val HOME_SHOW_DISCOVERY = booleanPreferencesKey("home_show_discovery")
+        val HOME_SHOW_HADITH = booleanPreferencesKey("home_show_hadith")
+        val HOME_SHOW_DUA = booleanPreferencesKey("home_show_dua")
+        val AYAH_SPACING_DP = floatPreferencesKey("ayah_spacing_dp")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { p ->
@@ -161,6 +263,54 @@ class UserPreferencesRepository(private val context: Context) {
             tasbihTarget = p[Keys.TASBIH_TARGET] ?: 33,
             tasbihPhraseIndex = p[Keys.TASBIH_PHRASE] ?: 0,
             khatmaCycle = p[Keys.KHATMA_CYCLE] ?: 1,
+            activeRiwayaId = p[Keys.ACTIVE_RIWAYA] ?: "hafs",
+            readerOrientation = p[Keys.READER_ORIENTATION] ?: "auto",
+            primaryAiEnabled = p[Keys.PRIMARY_AI_ENABLED] ?: true,
+            primaryAiType = p[Keys.PRIMARY_AI_TYPE] ?: "firebase",
+            primaryAiName = p[Keys.PRIMARY_AI_NAME] ?: "Gemini (Firebase optionnel)",
+            primaryAiBaseUrl = p[Keys.PRIMARY_AI_BASE_URL] ?: "",
+            primaryAiEndpointPath = p[Keys.PRIMARY_AI_ENDPOINT] ?: "/chat/completions",
+            primaryAiModelId = p[Keys.PRIMARY_AI_MODEL] ?: "",
+            primaryAiTimeoutSec = p[Keys.PRIMARY_AI_TIMEOUT] ?: 30,
+            primaryAiTemperature = p[Keys.PRIMARY_AI_TEMP] ?: 0.2f,
+            primaryAiMaxTokens = p[Keys.PRIMARY_AI_MAX_TOKENS] ?: 1024,
+            fallbackAiEnabled = p[Keys.FALLBACK_AI_ENABLED] ?: false,
+            fallbackAiType = p[Keys.FALLBACK_AI_TYPE] ?: "openai",
+            fallbackAiName = p[Keys.FALLBACK_AI_NAME] ?: "API de secours",
+            fallbackAiBaseUrl = p[Keys.FALLBACK_AI_BASE_URL] ?: "",
+            fallbackAiEndpointPath = p[Keys.FALLBACK_AI_ENDPOINT] ?: "/chat/completions",
+            fallbackAiModelId = p[Keys.FALLBACK_AI_MODEL] ?: "",
+            fallbackAiTimeoutSec = p[Keys.FALLBACK_AI_TIMEOUT] ?: 30,
+            fallbackAiTemperature = p[Keys.FALLBACK_AI_TEMP] ?: 0.2f,
+            fallbackAiMaxTokens = p[Keys.FALLBACK_AI_MAX_TOKENS] ?: 1024,
+            hadithIncludeTranslations = p[Keys.HADITH_INCLUDE_TR] ?: true,
+            hijriOffsetDays = (p[Keys.HIJRI_OFFSET_DAYS] ?: 0).coerceIn(-2, 2),
+            aiSourceQuran = p[Keys.AI_SRC_QURAN] ?: true,
+            aiSourceHadith = p[Keys.AI_SRC_HADITH] ?: true,
+            aiSourceLibrary = p[Keys.AI_SRC_LIBRARY] ?: true,
+            tasbihVibrate = p[Keys.TASBIH_VIBRATE] ?: true,
+            quizBestScore = p[Keys.QUIZ_BEST_SCORE] ?: 0,
+            preRemindFajr = p[Keys.PRE_REMIND_FAJR] ?: true,
+            preRemindDhuhr = p[Keys.PRE_REMIND_DHUHR] ?: true,
+            preRemindAsr = p[Keys.PRE_REMIND_ASR] ?: true,
+            preRemindMaghrib = p[Keys.PRE_REMIND_MAGHRIB] ?: true,
+            preRemindIsha = p[Keys.PRE_REMIND_ISHA] ?: true,
+            prayerSoundMode = p[Keys.PRAYER_SOUND_MODE] ?: "default",
+            prayerVibrate = p[Keys.PRAYER_VIBRATE] ?: true,
+            eventRemindRamadan = p[Keys.EVT_RAMADAN] ?: true,
+            eventRemindSuhurIftar = p[Keys.EVT_SUHUR_IFTAR] ?: false,
+            eventRemindEid = p[Keys.EVT_EID] ?: true,
+            eventRemindArafatAshura = p[Keys.EVT_ARAFAT_ASHURA] ?: true,
+            eventRemindFastingDays = p[Keys.EVT_FASTING] ?: false,
+            homeShowPrayers = p[Keys.HOME_SHOW_PRAYERS] ?: true,
+            homeShowContinue = p[Keys.HOME_SHOW_CONTINUE] ?: true,
+            homeShowPodcast = p[Keys.HOME_SHOW_PODCAST] ?: true,
+            homeShowReciter = p[Keys.HOME_SHOW_RECITER] ?: true,
+            homeShowTools = p[Keys.HOME_SHOW_TOOLS] ?: true,
+            homeShowDiscovery = p[Keys.HOME_SHOW_DISCOVERY] ?: true,
+            homeShowHadith = p[Keys.HOME_SHOW_HADITH] ?: true,
+            homeShowDua = p[Keys.HOME_SHOW_DUA] ?: true,
+            ayahSpacingDp = p[Keys.AYAH_SPACING_DP] ?: 12f,
         )
     }
 
@@ -225,7 +375,32 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
     suspend fun setFajrAdhanSpecial(enabled: Boolean) = context.dataStore.edit { it[Keys.FAJR_SPECIAL] = enabled }
-    suspend fun setPreReminderMinutes(min: Int) = context.dataStore.edit { it[Keys.PRE_REMINDER] = min }
+    suspend fun setPreReminderMinutes(min: Int) = context.dataStore.edit { it[Keys.PRE_REMINDER] = min.coerceIn(0, 120) }
+    suspend fun setPrayerPreReminderEnabled(prayer: com.example.domain.PrayerName, enabled: Boolean) = context.dataStore.edit { p ->
+        when (prayer) {
+            com.example.domain.PrayerName.FAJR -> p[Keys.PRE_REMIND_FAJR] = enabled
+            com.example.domain.PrayerName.DHUHR -> p[Keys.PRE_REMIND_DHUHR] = enabled
+            com.example.domain.PrayerName.ASR -> p[Keys.PRE_REMIND_ASR] = enabled
+            com.example.domain.PrayerName.MAGHRIB -> p[Keys.PRE_REMIND_MAGHRIB] = enabled
+            com.example.domain.PrayerName.ISHA -> p[Keys.PRE_REMIND_ISHA] = enabled
+            else -> Unit
+        }
+    }
+    suspend fun setPrayerSoundMode(mode: String) = context.dataStore.edit { it[Keys.PRAYER_SOUND_MODE] = mode }
+    suspend fun setPrayerVibrate(enabled: Boolean) = context.dataStore.edit { it[Keys.PRAYER_VIBRATE] = enabled }
+    suspend fun setEventReminders(
+        ramadan: Boolean? = null,
+        suhurIftar: Boolean? = null,
+        eid: Boolean? = null,
+        arafatAshura: Boolean? = null,
+        fastingDays: Boolean? = null,
+    ) = context.dataStore.edit { p ->
+        ramadan?.let { p[Keys.EVT_RAMADAN] = it }
+        suhurIftar?.let { p[Keys.EVT_SUHUR_IFTAR] = it }
+        eid?.let { p[Keys.EVT_EID] = it }
+        arafatAshura?.let { p[Keys.EVT_ARAFAT_ASHURA] = it }
+        fastingDays?.let { p[Keys.EVT_FASTING] = it }
+    }
     suspend fun setSilentMode(enabled: Boolean) = context.dataStore.edit { it[Keys.SILENT_MODE] = enabled }
     suspend fun setMuezzin(id: String) = context.dataStore.edit { it[Keys.MUEZZIN_ID] = id }
     suspend fun setWifiOnlyDownloads(enabled: Boolean) = context.dataStore.edit { it[Keys.WIFI_ONLY] = enabled }
@@ -241,6 +416,72 @@ class UserPreferencesRepository(private val context: Context) {
         it[Keys.TASBIH_COUNT] = count
         it[Keys.TASBIH_TARGET] = target
         it[Keys.TASBIH_PHRASE] = phraseIndex
+    }
+    suspend fun setActiveRiwaya(riwayaId: String) = context.dataStore.edit { it[Keys.ACTIVE_RIWAYA] = riwayaId }
+    suspend fun setReaderOrientation(mode: String) = context.dataStore.edit { it[Keys.READER_ORIENTATION] = mode }
+    suspend fun setHadithIncludeTranslations(include: Boolean) = context.dataStore.edit { it[Keys.HADITH_INCLUDE_TR] = include }
+    suspend fun setHijriOffsetDays(days: Int) = context.dataStore.edit { it[Keys.HIJRI_OFFSET_DAYS] = days.coerceIn(-2, 2) }
+    suspend fun setAiSourceFilters(quran: Boolean, hadith: Boolean, library: Boolean) = context.dataStore.edit {
+        it[Keys.AI_SRC_QURAN] = quran
+        it[Keys.AI_SRC_HADITH] = hadith
+        it[Keys.AI_SRC_LIBRARY] = library
+    }
+    suspend fun setTasbihVibrate(enabled: Boolean) = context.dataStore.edit { it[Keys.TASBIH_VIBRATE] = enabled }
+    suspend fun updateQuizBestScore(score: Int) = context.dataStore.edit {
+        val current = it[Keys.QUIZ_BEST_SCORE] ?: 0
+        if (score > current) it[Keys.QUIZ_BEST_SCORE] = score
+    }
+
+    suspend fun saveAiProviderProfile(profile: com.example.ai.AiProviderProfile) = context.dataStore.edit { p ->
+        if (profile.slot == com.example.ai.ApiKeyStore.SLOT_FALLBACK) {
+            p[Keys.FALLBACK_AI_ENABLED] = profile.enabled
+            p[Keys.FALLBACK_AI_TYPE] = profile.type.key
+            p[Keys.FALLBACK_AI_NAME] = profile.name
+            p[Keys.FALLBACK_AI_BASE_URL] = profile.baseUrl
+            p[Keys.FALLBACK_AI_ENDPOINT] = profile.endpointPath
+            p[Keys.FALLBACK_AI_MODEL] = profile.modelId
+            p[Keys.FALLBACK_AI_TIMEOUT] = profile.timeoutSeconds.coerceIn(5, 120)
+            p[Keys.FALLBACK_AI_TEMP] = profile.temperature.coerceIn(0f, 2f)
+            p[Keys.FALLBACK_AI_MAX_TOKENS] = profile.maxTokens.coerceIn(64, 8192)
+        } else {
+            p[Keys.PRIMARY_AI_ENABLED] = profile.enabled
+            p[Keys.PRIMARY_AI_TYPE] = profile.type.key
+            p[Keys.PRIMARY_AI_NAME] = profile.name
+            p[Keys.PRIMARY_AI_BASE_URL] = profile.baseUrl
+            p[Keys.PRIMARY_AI_ENDPOINT] = profile.endpointPath
+            p[Keys.PRIMARY_AI_MODEL] = profile.modelId
+            p[Keys.PRIMARY_AI_TIMEOUT] = profile.timeoutSeconds.coerceIn(5, 120)
+            p[Keys.PRIMARY_AI_TEMP] = profile.temperature.coerceIn(0f, 2f)
+            p[Keys.PRIMARY_AI_MAX_TOKENS] = profile.maxTokens.coerceIn(64, 8192)
+        }
+    }
+
+    suspend fun setHomeCardVisibility(key: String, visible: Boolean) = context.dataStore.edit { p ->
+        when (key) {
+            "prayers" -> p[Keys.HOME_SHOW_PRAYERS] = visible
+            "continue" -> p[Keys.HOME_SHOW_CONTINUE] = visible
+            "podcast" -> p[Keys.HOME_SHOW_PODCAST] = visible
+            "reciter" -> p[Keys.HOME_SHOW_RECITER] = visible
+            "tools" -> p[Keys.HOME_SHOW_TOOLS] = visible
+            "discovery" -> p[Keys.HOME_SHOW_DISCOVERY] = visible
+            "hadith" -> p[Keys.HOME_SHOW_HADITH] = visible
+            "dua" -> p[Keys.HOME_SHOW_DUA] = visible
+        }
+    }
+
+    suspend fun resetHomeLayoutDefaults() = context.dataStore.edit { p ->
+        p[Keys.HOME_SHOW_PRAYERS] = true
+        p[Keys.HOME_SHOW_CONTINUE] = true
+        p[Keys.HOME_SHOW_PODCAST] = true
+        p[Keys.HOME_SHOW_RECITER] = true
+        p[Keys.HOME_SHOW_TOOLS] = true
+        p[Keys.HOME_SHOW_DISCOVERY] = true
+        p[Keys.HOME_SHOW_HADITH] = true
+        p[Keys.HOME_SHOW_DUA] = true
+    }
+
+    suspend fun setAyahSpacingDp(spacing: Float) = context.dataStore.edit {
+        it[Keys.AYAH_SPACING_DP] = spacing.coerceIn(6f, 28f)
     }
 
     private fun currentIsoDate(): String {

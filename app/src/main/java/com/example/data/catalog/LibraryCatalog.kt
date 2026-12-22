@@ -130,7 +130,7 @@ object LibraryCatalog {
         ),
         LibrarySourceInfo(
             id = "rafiq_core",
-            name = "Rafiq Islam — Synthèses & Classiques Libres",
+            name = "Bismillah — Synthèses & Classiques Libres",
             officialUrl = "https://tanzil.net/",
             contentType = "Extraits vérifiés et synthèses éducatives du domaine public",
             languages = "Arabe, Français, Anglais",
@@ -156,7 +156,7 @@ object LibraryCatalog {
             category = "hadith",
             language = "ar/fr",
             sourceId = "rafiq_core",
-            sourceName = "Patrimoine classique libre (Rafiq Islam)",
+            sourceName = "Patrimoine classique libre (Bismillah)",
             edition = "Sélection fondamentale hors ligne",
             officialUrl = "https://shamela.ws/",
             license = "Domaine public (texte classique)",
@@ -197,7 +197,7 @@ object LibraryCatalog {
             category = "aqida",
             language = "ar/fr",
             sourceId = "rafiq_core",
-            sourceName = "Rafiq Islam — Patrimoine classique",
+            sourceName = "Bismillah — Patrimoine classique",
             edition = "Édition éducative hors ligne",
             officialUrl = "https://tanzil.net/",
             license = "Domaine public / éducatif",
@@ -312,7 +312,7 @@ object LibraryCatalog {
             edition = "Format OpenITI mARkdown (URI CTS)",
             officialUrl = "https://openiti.org/",
             license = "Open Access (voir licence du fichier OpenITI)",
-            rightsNote = "Supporte l'import direct des fichiers .mARkdown ou .txt OpenITI dans Rafiq Islam.",
+            rightsNote = "Supporte l'import direct des fichiers .mARkdown ou .txt OpenITI dans Bismillah.",
             accessType = "ONLINE_ONLY",
             format = "OPENITI_MD",
             description = "Source historique classique de la vie du Prophète ﷺ, disponible dans le corpus académique OpenITI."
@@ -348,7 +348,7 @@ object LibraryCatalog {
             edition = "Référence catalogue",
             officialUrl = "https://archive.org/",
             license = "Variable par édition — importer uniquement une version libre/autorisée",
-            rightsNote = "Rafiq Islam ne redistribue aucune édition moderne protégée.",
+            rightsNote = "Bismillah ne redistribue aucune édition moderne protégée.",
             accessType = "ONLINE_ONLY",
             format = "PDF",
             description = "Anthologie de versets et hadiths sur la spiritualité, l'éthique et la réforme du cœur."
@@ -429,15 +429,15 @@ object LibraryCatalog {
             id = "ref_methodology",
             titleAr = "دليل المصادر والحقوق والتثبت",
             titleLatin = "Guide des sources, licences et vérification",
-            authorAr = "فريق رفيق المسلم",
-            authorLatin = "Rafiq Islam",
+            authorAr = "فريق بسم الله",
+            authorLatin = "Bismillah",
             category = "reference",
             language = "ar/fr/en",
             sourceId = "rafiq_core",
-            sourceName = "Rafiq Islam",
-            edition = "v7.0",
+            sourceName = "Bismillah",
+            edition = "v1.0",
             officialUrl = "https://shamela.ws/",
-            license = "Documentation projet Rafiq Islam",
+            license = "Documentation projet Bismillah",
             rightsNote = "Explique comment distinguer domaine public, éditions protégées et imports personnels.",
             accessType = "OFFLINE_BUNDLED",
             format = "JSON",
@@ -578,7 +578,7 @@ object LibraryCatalog {
             title = "منهجية التثبت وتعدد المذاهب · Divergence et rigueur",
             pageLabel = "Part. 2",
             content = """
-                في المسائل الفقهية الفرعية التي تتعدد فيها أقوال العلماء (المالكي، الحنفي، الشافعي، الحنبلي)، يحترم رفيق المسلم التنوع العلمي ويعرض الأقوال منسوبة إلى مصادرها دون خلط أو ترجيح آلي.
+                في المسائل الفقهية الفرعية التي تتعدد فيها أقوال العلماء (المالكي، الحنفي، الشافعي، الحنبلي)، يحترم تطبيق بسم الله التنوع العلمي ويعرض الأقوال منسوبة إلى مصادرها دون خلط أو ترجيح آلي.
                 التطبيق مرجع تعليمي ووثائقي لا يحل محل العلماء والمفتين المؤهلين.
             """.trimIndent()
         ),
@@ -594,8 +594,8 @@ object LibraryCatalog {
                   1. Il n'existe pas d'API REST publique ouverte pour redistribuer tout le corpus dans une application tierce.
                   2. Un point MCP officiel en lecture seule existe (https://mcp.shamela.ws) pour la recherche documentaire.
                   3. Les textes anciens sont généralement du domaine public, mais les éditions modernes annotées (Tahqiq) restent protégées par les droits d'éditeur.
-                - Approche retenue dans Rafiq Islam :
-                  Catalogue documenté avec liens officiels vers shamela.ws + import local sécurisé par l'utilisateur (TXT, OpenITI mARkdown, EPUB, PDF, HTML, JSON, XML).
+                - Approche retenue dans Bismillah :
+                  Recherche en direct lecture seule via le serveur MCP officiel (https://mcp.shamela.ws) + catalogue documenté + import local sécurisé par l'utilisateur (TXT, OpenITI mARkdown, EPUB, PDF, HTML, JSON, XML).
             """.trimIndent()
         ),
         LibraryChapterEntity(

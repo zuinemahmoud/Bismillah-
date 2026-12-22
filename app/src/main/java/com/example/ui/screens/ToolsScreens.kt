@@ -101,13 +101,22 @@ fun TasbihScreen(viewModel: RafiqViewModel, settings: UserSettings, onBack: () -
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(phrases[phraseIdx].first, fontFamily = AmiriFontFamily, fontSize = 36.sp, color = MaterialTheme.colorScheme.primary)
             Text(phrases[phraseIdx].second, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 listOf(33, 99, 100).forEach { t ->
                     FilterChip(selected = target == t, onClick = {
                         target = t
                         viewModel.saveTasbih(count, target, phraseIdx)
                     }, label = { Text("$t") })
                 }
+                FilterChip(
+                    selected = settings.tasbihVibrate,
+                    onClick = { viewModel.setTasbihVibrate(!settings.tasbihVibrate) },
+                    label = { Text(if (settings.tasbihVibrate) "Vib." else "Sil.") },
+                    modifier = Modifier.testTag("tasbih_vibrate_toggle")
+                )
             }
         }
 
@@ -117,7 +126,9 @@ fun TasbihScreen(viewModel: RafiqViewModel, settings: UserSettings, onBack: () -
                 .clip(CircleShape)
                 .clickable {
                     count++
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (settings.tasbihVibrate) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
                     viewModel.saveTasbih(count, target, phraseIdx)
                 }
                 .testTag("tasbih_tap_circle"),

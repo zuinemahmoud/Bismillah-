@@ -180,7 +180,7 @@ data class AppStrings(
 fun stringsFor(lang: AppLanguage): AppStrings = when (lang) {
     AppLanguage.AR -> AppStrings(
         lang = lang,
-        appName = "رفيق المسلم",
+        appName = "بسم الله",
         navHome = "الرئيسية",
         navQuran = "القرآن",
         navLibrary = "المكتبة",
@@ -336,7 +336,7 @@ fun stringsFor(lang: AppLanguage): AppStrings = when (lang) {
 
     AppLanguage.EN -> AppStrings(
         lang = lang,
-        appName = "Rafiq Islam",
+        appName = "Bismillah",
         navHome = "Home",
         navQuran = "Quran",
         navLibrary = "Library",
@@ -492,7 +492,7 @@ fun stringsFor(lang: AppLanguage): AppStrings = when (lang) {
 
     AppLanguage.FR -> AppStrings(
         lang = lang,
-        appName = "Rafiq Islam",
+        appName = "Bismillah",
         navHome = "Accueil",
         navQuran = "Coran",
         navLibrary = "Bibliothèque",

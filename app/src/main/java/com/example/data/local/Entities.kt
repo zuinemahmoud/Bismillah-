@@ -219,3 +219,73 @@ data class KhatmaPageEntity(
     val lastReadAt: Long = System.currentTimeMillis(),
 )
 
+// ==================== V3: Riwayat Corpus, Full Hadith Collections, Dual Backups ====================
+
+@Entity(
+    tableName = "riwaya_ayahs",
+    primaryKeys = ["riwayaId", "surahNumber", "ayahNumber"],
+    indices = [
+        androidx.room.Index(value = ["riwayaId", "surahNumber"]),
+        androidx.room.Index(value = ["riwayaId", "globalNumber"]),
+    ]
+)
+data class RiwayaAyahEntity(
+    val riwayaId: String,
+    val surahNumber: Int,
+    val ayahNumber: Int,
+    val globalNumber: Int,
+    val textArabic: String,
+    val source: String,
+    val edition: String,
+)
+
+@Entity(
+    tableName = "hadith_entries",
+    primaryKeys = ["collectionId", "language", "hadithNumber"],
+    indices = [
+        androidx.room.Index(value = ["collectionId", "language"]),
+        androidx.room.Index(value = ["collectionId", "bookName"]),
+    ]
+)
+data class HadithEntryEntity(
+    val collectionId: String,
+    val language: String, // "ar", "fr", "en"
+    val hadithNumber: Int,
+    val arabicNumber: Int = hadithNumber,
+    val bookName: String = "",
+    val text: String,
+    val grading: String = "",
+    val source: String = "fawazahmed0/hadith-api",
+)
+
+@Entity(tableName = "hadith_collections_meta")
+data class HadithCollectionMetaEntity(
+    @PrimaryKey val collectionId: String,
+    val titleAr: String,
+    val titleLatin: String,
+    val downloadedLanguages: String = "", // comma-separated e.g. "ar,fr,en"
+    val totalArabicCount: Int = 0,
+    val totalFrCount: Int = 0,
+    val totalEnCount: Int = 0,
+    val sizeBytes: Long = 0L,
+    val sha256: String? = null,
+    val isComplete: Boolean = false,
+    val source: String = "",
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "backup_snapshots")
+data class BackupSnapshotEntity(
+    @PrimaryKey val slot: String, // "PRIMARY" or "SECONDARY"
+    val label: String,
+    val destinationPath: String,
+    val sizeBytes: Long,
+    val sha256: String,
+    val itemSummary: String,
+    val includeMediaRefs: Boolean,
+    val status: String, // "OK", "FAILED"
+    val errorMessage: String? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+

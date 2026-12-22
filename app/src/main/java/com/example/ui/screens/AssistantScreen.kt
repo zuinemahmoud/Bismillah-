@@ -118,6 +118,24 @@ fun AssistantScreen(
                     Icon(Icons.Filled.VerifiedUser, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
                     Text(s.assistantDisclaimer, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Sources :", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FilterChip(
+                        selected = settings.aiSourceQuran,
+                        onClick = { viewModel.setAiSourceFilters(!settings.aiSourceQuran, settings.aiSourceHadith, settings.aiSourceLibrary) },
+                        label = { Text("Coran") }
+                    )
+                    FilterChip(
+                        selected = settings.aiSourceHadith,
+                        onClick = { viewModel.setAiSourceFilters(settings.aiSourceQuran, !settings.aiSourceHadith, settings.aiSourceLibrary) },
+                        label = { Text("Hadiths") }
+                    )
+                    FilterChip(
+                        selected = settings.aiSourceLibrary,
+                        onClick = { viewModel.setAiSourceFilters(settings.aiSourceQuran, settings.aiSourceHadith, !settings.aiSourceLibrary) },
+                        label = { Text("Livres") }
+                    )
+                }
             }
         }
 
@@ -180,6 +198,19 @@ fun AssistantScreen(
                                 color = if (msg.isUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(14.dp)
                             )
+                        }
+                        if (!msg.isUser && !msg.providerUsed.isNullOrBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                            ) {
+                                Text(
+                                    text = "Fournisseur : ${msg.providerUsed}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
                         }
                         if (!msg.isUser && msg.sources.isNotEmpty()) {
                             LazyRow(

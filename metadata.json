@@ -1,6 +1,6 @@
 {
-  "name": "Rafiq Islam",
-  "description": "Application islamique complète : Coran interactif, Tafsir, Audio, Adhan, Qibla, Hadith, Adhkar, Compagnon quotidien et Assistant IA documentaire.",
+  "name": "Bismillah",
+  "description": "Application islamique complète : Coran intégral hors ligne (Hafs & Warsh), Tafsir, Audio, Adhan, Qibla, Calendrier hégirien, Apprentissage, Adhkar, Tasbih, Bibliothèque universelle et Assistant IA documentaire.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

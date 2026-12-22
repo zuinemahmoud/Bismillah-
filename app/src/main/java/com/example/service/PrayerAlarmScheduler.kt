@@ -14,41 +14,189 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.catalog.IslamicCatalog
 import com.example.data.preferences.UserPreferencesRepository
+import com.example.data.preferences.UserSettings
 import com.example.domain.PrayerMethod
 import com.example.domain.PrayerName
 import com.example.domain.PrayerTimeCalculator
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import java.util.Calendar
+
+data class ScheduledIslamicEvent(
+    val id: String,
+    val title: String,
+    val body: String,
+    val lunarDependent: Boolean,
+    val triggerAtMs: Long,
+)
 
 object PrayerAlarmScheduler {
-    const val CHANNEL_ADHAN = "rafiq_adhan_channel"
+    const val CHANNEL_ADHAN = "rafiq_adhan_channel" // preserved ID for upgrade continuity
     const val CHANNEL_FAJR = "rafiq_fajr_adhan_channel"
+    const val CHANNEL_PRE_REMINDER = "bismillah_pre_reminder_channel"
+    const val CHANNEL_ISLAMIC_EVENTS = "bismillah_islamic_events_channel"
+
     const val EXTRA_PRAYER_NAME = "extra_prayer_name"
     const val EXTRA_IS_FAJR = "extra_is_fajr"
     const val EXTRA_IS_REMINDER = "extra_is_reminder"
+    const val EXTRA_CUSTOM_TITLE = "extra_custom_title"
+    const val EXTRA_CUSTOM_BODY = "extra_custom_body"
+    const val EXTRA_ALERT_KIND = "extra_alert_kind" // "adhan", "pre_reminder", "event"
+    const val EXTRA_SOUND_MODE = "extra_sound_mode"
+    const val EXTRA_VIBRATE = "extra_vibrate"
+    const val EXTRA_REMINDER_MIN = "extra_reminder_min"
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val adhanChannel = NotificationChannel(
                 CHANNEL_ADHAN,
-                "Adhan & Prayer Reminders",
+                "Bismillah · Adhan & Heure de prière",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Prayer time alerts for Dhuhr, Asr, Maghrib, and Isha"
+                description = "Alerte à l'heure exacte de Dhuhr, Asr, Maghrib et Isha"
                 enableVibration(true)
             }
             val fajrChannel = NotificationChannel(
                 CHANNEL_FAJR,
-                "Fajr Adhan",
+                "Bismillah · Adhan Fajr",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Dedicated alert for Fajr dawn prayer"
+                description = "Alerte dédiée pour la prière de l'aube (Fajr)"
                 enableVibration(true)
             }
-            nm.createNotificationChannel(adhanChannel)
-            nm.createNotificationChannel(fajrChannel)
+            val reminderChannel = NotificationChannel(
+                CHANNEL_PRE_REMINDER,
+                "Bismillah · Rappels avant prière",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Rappel configurable quelques minutes avant chaque prière"
+                enableVibration(true)
+            }
+            val eventChannel = NotificationChannel(
+                CHANNEL_ISLAMIC_EVENTS,
+                "Bismillah · Calendrier & jeûnes",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Rappels Ramadan, Suhur/Iftar, Aïd, Arafat, Achoura et jeûnes recommandés"
+                enableVibration(true)
+            }
+            nm.createNotificationChannels(listOf(adhanChannel, fajrChannel, reminderChannel, eventChannel))
         }
+    }
+
+    /**
+     * Pure helper returning upcoming Islamic calendar & fasting reminders for the next day.
+     * Clearly labels dates dependent on local lunar sighting vs calculated tabular dates.
+     */
+    fun computeEventReminders(
+        settings: UserSettings,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<ScheduledIslamicEvent> {
+        val result = mutableListOf<ScheduledIslamicEvent>()
+        val todayAdjusted = Calendar.getInstance().apply {
+            timeInMillis = nowMs
+            add(Calendar.DAY_OF_MONTH, settings.hijriOffsetDays)
+        }
+        val tomorrowAdjusted = (todayAdjusted.clone() as Calendar).apply {
+            add(Calendar.DAY_OF_MONTH, 1)
+        }
+        val hijriTomorrow = PrayerTimeCalculator.gregorianToHijri(tomorrowAdjusted)
+        val reminderMorning = Calendar.getInstance().apply {
+            timeInMillis = nowMs
+            add(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 7)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        if (settings.eventRemindRamadan && hijriTomorrow.month == 9 && hijriTomorrow.day == 1) {
+            result.add(
+                ScheduledIslamicEvent(
+                    id = "ramadan_start",
+                    title = "Bismillah · 1er Ramadan (date estimée)",
+                    body = "Début estimé du mois de Ramadan. Vérifiez l'annonce officielle de l'observation lunaire locale.",
+                    lunarDependent = true,
+                    triggerAtMs = reminderMorning,
+                )
+            )
+        }
+        if (settings.eventRemindEid && hijriTomorrow.month == 10 && hijriTomorrow.day == 1) {
+            result.add(
+                ScheduledIslamicEvent(
+                    id = "eid_fitr",
+                    title = "Bismillah · Aïd al-Fitr (date estimée)",
+                    body = "1er Chawwal estimé. À confirmer selon l'observation lunaire locale.",
+                    lunarDependent = true,
+                    triggerAtMs = reminderMorning,
+                )
+            )
+        }
+        if (settings.eventRemindEid && hijriTomorrow.month == 12 && hijriTomorrow.day == 10) {
+            result.add(
+                ScheduledIslamicEvent(
+                    id = "eid_adha",
+                    title = "Bismillah · Aïd al-Adha (date estimée)",
+                    body = "10 Dhou al-Hijja estimé. À confirmer selon l'observation lunaire locale.",
+                    lunarDependent = true,
+                    triggerAtMs = reminderMorning,
+                )
+            )
+        }
+        if (settings.eventRemindArafatAshura && hijriTomorrow.month == 12 && hijriTomorrow.day == 9) {
+            result.add(
+                ScheduledIslamicEvent(
+                    id = "arafat",
+                    title = "Bismillah · Jour d'Arafat (date estimée)",
+                    body = "9 Dhou al-Hijja : jeûne recommandé pour les non-pèlerins (Sahih Muslim 1162).",
+                    lunarDependent = true,
+                    triggerAtMs = reminderMorning,
+                )
+            )
+        }
+        if (settings.eventRemindArafatAshura && hijriTomorrow.month == 1 && (hijriTomorrow.day == 9 || hijriTomorrow.day == 10)) {
+            result.add(
+                ScheduledIslamicEvent(
+                    id = "ashura_${hijriTomorrow.day}",
+                    title = "Bismillah · ${hijriTomorrow.day} Mouharram (Achoura)",
+                    body = "Jeûne recommandé (Sahih Muslim 1134 / 1162).",
+                    lunarDependent = false,
+                    triggerAtMs = reminderMorning,
+                )
+            )
+        }
+        if (settings.eventRemindFastingDays) {
+            val dow = tomorrowAdjusted.get(Calendar.DAY_OF_WEEK)
+            val isWhiteDay = hijriTomorrow.day in 13..15
+            val isMonThu = dow == Calendar.MONDAY || dow == Calendar.THURSDAY
+            if (isWhiteDay || isMonThu) {
+                val reason = when {
+                    isWhiteDay && isMonThu -> "Jour blanc (${hijriTomorrow.day}e) et Lundi/Jeudi"
+                    isWhiteDay -> "Jour blanc (${hijriTomorrow.day}e jour lunaire estimé)"
+                    else -> "Jeûne surérogatoire du Lundi/Jeudi (Tirmidhi 747)"
+                }
+                result.add(
+                    ScheduledIslamicEvent(
+                        id = "fasting_day",
+                        title = "Bismillah · Jeûne recommandé demain",
+                        body = reason,
+                        lunarDependent = isWhiteDay,
+                        triggerAtMs = reminderMorning,
+                    )
+                )
+            }
+        }
+        return result.filter { it.triggerAtMs > nowMs }
+    }
+
+    fun isPreReminderEnabledFor(settings: UserSettings, prayer: PrayerName): Boolean = when (prayer) {
+        PrayerName.FAJR -> settings.preRemindFajr
+        PrayerName.DHUHR -> settings.preRemindDhuhr
+        PrayerName.ASR -> settings.preRemindAsr
+        PrayerName.MAGHRIB -> settings.preRemindMaghrib
+        PrayerName.ISHA -> settings.preRemindIsha
+        else -> false
     }
 
     fun scheduleDailyPrayers(context: Context) {
@@ -57,12 +205,16 @@ object PrayerAlarmScheduler {
         val settings = runBlocking { prefs.settingsFlow.first() }
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-        // Cancel existing alarms to avoid duplicates
+        // Cancel existing alarms (prayer time, pre-reminder, events, suhur/iftar) to prevent duplicates
         PrayerName.entries.forEachIndexed { idx, _ ->
             cancelPending(context, am, 1000 + idx)
             cancelPending(context, am, 2000 + idx)
         }
-        if (!settings.adhanEnabled || settings.silentMode) return
+        for (i in 0..7) cancelPending(context, am, 3000 + i)
+        cancelPending(context, am, 3100)
+        cancelPending(context, am, 3101)
+
+        if (settings.silentMode) return
 
         val city = IslamicCatalog.cities.find { it.id == settings.selectedCityId } ?: IslamicCatalog.cities.first()
         val method = PrayerMethod.fromId(settings.calculationMethodId)
@@ -79,7 +231,7 @@ object PrayerAlarmScheduler {
         )
         val now = System.currentTimeMillis()
         times.listOfFive().forEachIndexed { idx, (name, timeMs) ->
-            val enabledForPrayer = when (name) {
+            val adhanForPrayer = settings.adhanEnabled && when (name) {
                 PrayerName.FAJR -> settings.adhanFajr
                 PrayerName.DHUHR -> settings.adhanDhuhr
                 PrayerName.ASR -> settings.adhanAsr
@@ -87,15 +239,64 @@ object PrayerAlarmScheduler {
                 PrayerName.ISHA -> settings.adhanIsha
                 else -> false
             }
-            if (!enabledForPrayer) return@forEachIndexed
             val targetMs = if (timeMs > now) timeMs else if (name == PrayerName.FAJR) times.tomorrowFajrMillis else timeMs + 86_400_000L
-            scheduleSingle(context, am, 1000 + idx, targetMs, name, name == PrayerName.FAJR && settings.fajrAdhanSpecial, false)
-            if (settings.preReminderMinutes > 0) {
+
+            if (adhanForPrayer) {
+                scheduleSingle(
+                    context, am, 1000 + idx, targetMs,
+                    name, name == PrayerName.FAJR && settings.fajrAdhanSpecial,
+                    alertKind = "adhan",
+                    soundMode = settings.prayerSoundMode,
+                    vibrate = settings.prayerVibrate,
+                )
+            }
+
+            // Independent pre-prayer reminder (distinct from Adhan & prayer-time alert)
+            if (settings.preReminderMinutes > 0 && isPreReminderEnabledFor(settings, name)) {
                 val reminderMs = targetMs - settings.preReminderMinutes * 60_000L
                 if (reminderMs > now) {
-                    scheduleSingle(context, am, 2000 + idx, reminderMs, name, false, true)
+                    scheduleSingle(
+                        context, am, 2000 + idx, reminderMs,
+                        name, false,
+                        alertKind = "pre_reminder",
+                        soundMode = settings.prayerSoundMode,
+                        vibrate = settings.prayerVibrate,
+                        reminderMin = settings.preReminderMinutes,
+                    )
                 }
             }
+        }
+
+        // Optional Suhur & Iftar reminders during Ramadan
+        val todayAdj = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, settings.hijriOffsetDays) }
+        val hijriToday = PrayerTimeCalculator.gregorianToHijri(todayAdj)
+        if (settings.eventRemindSuhurIftar && hijriToday.month == 9) {
+            val suhurMs = times.imsakMillis - 20 * 60_000L
+            if (suhurMs > now) {
+                scheduleEventAlarm(
+                    context, am, 3100, suhurMs,
+                    "Bismillah · Rappel Suhur",
+                    "Imsak approche dans 20 min (date Ramadan selon votre réglage lunaire).",
+                    settings.prayerSoundMode, settings.prayerVibrate
+                )
+            }
+            val iftarMs = times.iftarMillis - 10 * 60_000L
+            if (iftarMs > now) {
+                scheduleEventAlarm(
+                    context, am, 3101, iftarMs,
+                    "Bismillah · Rappel Iftar",
+                    "Maghrib / rupture du jeûne dans environ 10 minutes.",
+                    settings.prayerSoundMode, settings.prayerVibrate
+                )
+            }
+        }
+
+        // Islamic calendar & recommended fasting reminders
+        computeEventReminders(settings, now).take(8).forEachIndexed { i, ev ->
+            scheduleEventAlarm(
+                context, am, 3000 + i, ev.triggerAtMs,
+                ev.title, ev.body, settings.prayerSoundMode, settings.prayerVibrate
+            )
         }
     }
 
@@ -106,17 +307,47 @@ object PrayerAlarmScheduler {
         triggerAtMs: Long,
         prayerName: PrayerName,
         isFajrSpecial: Boolean,
-        isReminder: Boolean,
+        alertKind: String,
+        soundMode: String,
+        vibrate: Boolean,
+        reminderMin: Int = 0,
     ) {
         val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
             putExtra(EXTRA_PRAYER_NAME, prayerName.name)
             putExtra(EXTRA_IS_FAJR, isFajrSpecial)
-            putExtra(EXTRA_IS_REMINDER, isReminder)
+            putExtra(EXTRA_IS_REMINDER, alertKind == "pre_reminder")
+            putExtra(EXTRA_ALERT_KIND, alertKind)
+            putExtra(EXTRA_SOUND_MODE, soundMode)
+            putExtra(EXTRA_VIBRATE, vibrate)
+            putExtra(EXTRA_REMINDER_MIN, reminderMin)
         }
         val pi = PendingIntent.getBroadcast(
             context, reqCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         // Play-compliant alarm scheduling without restricted exact-alarm permissions
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
+    }
+
+    private fun scheduleEventAlarm(
+        context: Context,
+        am: AlarmManager,
+        reqCode: Int,
+        triggerAtMs: Long,
+        title: String,
+        body: String,
+        soundMode: String,
+        vibrate: Boolean,
+    ) {
+        val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+            putExtra(EXTRA_ALERT_KIND, "event")
+            putExtra(EXTRA_CUSTOM_TITLE, title)
+            putExtra(EXTRA_CUSTOM_BODY, body)
+            putExtra(EXTRA_SOUND_MODE, soundMode)
+            putExtra(EXTRA_VIBRATE, vibrate)
+        }
+        val pi = PendingIntent.getBroadcast(
+            context, reqCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
     }
 
@@ -134,6 +365,9 @@ object PrayerAlarmScheduler {
         body: String,
         isFajrSpecial: Boolean = false,
         notificationId: Int = 7001,
+        alertKind: String = "adhan",
+        soundMode: String = "default",
+        vibrate: Boolean = true,
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = androidx.core.content.ContextCompat.checkSelfPermission(
@@ -148,39 +382,84 @@ object PrayerAlarmScheduler {
         val contentPi = PendingIntent.getActivity(
             context, 0, openIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val channel = if (isFajrSpecial) CHANNEL_FAJR else CHANNEL_ADHAN
-        val sound = RingtoneManager.getDefaultUri(
-            if (isFajrSpecial) RingtoneManager.TYPE_ALARM else RingtoneManager.TYPE_NOTIFICATION
-        )
-        val notif = NotificationCompat.Builder(context, channel)
+        val channel = when {
+            alertKind == "pre_reminder" -> CHANNEL_PRE_REMINDER
+            alertKind == "event" -> CHANNEL_ISLAMIC_EVENTS
+            isFajrSpecial -> CHANNEL_FAJR
+            else -> CHANNEL_ADHAN
+        }
+        val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
             .setContentText(body)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(if (alertKind == "adhan") NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
-            .setSound(sound)
             .setContentIntent(contentPi)
-            .build()
+
+        when (soundMode) {
+            "silent" -> builder.setSilent(true)
+            "alarm" -> builder.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
+            else -> builder.setSound(
+                RingtoneManager.getDefaultUri(
+                    if (isFajrSpecial) RingtoneManager.TYPE_ALARM else RingtoneManager.TYPE_NOTIFICATION
+                )
+            )
+        }
+        if (!vibrate) {
+            builder.setVibrate(longArrayOf(0L))
+        }
 
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(notificationId, notif)
+        nm.notify(notificationId, builder.build())
     }
 }
 
 class PrayerAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val prayer = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_PRAYER_NAME) ?: "Prayer"
-        val isFajr = intent.getBooleanExtra(PrayerAlarmScheduler.EXTRA_IS_FAJR, false)
-        val isReminder = intent.getBooleanExtra(PrayerAlarmScheduler.EXTRA_IS_REMINDER, false)
-        val title = if (isReminder) "Rafiq Islam · Rappel $prayer" else "Hayya 'ala as-Salah · $prayer"
-        val body = if (isReminder) "La prière de $prayer approche." else "C'est l'heure de la prière de $prayer."
-        PrayerAlarmScheduler.showNotification(
-            context = context,
-            title = title,
-            body = body,
-            isFajrSpecial = isFajr,
-            notificationId = prayer.hashCode() + if (isReminder) 10 else 0
-        )
+        val alertKind = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_ALERT_KIND)
+            ?: if (intent.getBooleanExtra(PrayerAlarmScheduler.EXTRA_IS_REMINDER, false)) "pre_reminder" else "adhan"
+        val soundMode = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_SOUND_MODE) ?: "default"
+        val vibrate = intent.getBooleanExtra(PrayerAlarmScheduler.EXTRA_VIBRATE, true)
+
+        if (alertKind == "event") {
+            val title = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_CUSTOM_TITLE) ?: "Bismillah · Rappel"
+            val body = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_CUSTOM_BODY) ?: ""
+            PrayerAlarmScheduler.showNotification(
+                context = context,
+                title = title,
+                body = body,
+                isFajrSpecial = false,
+                notificationId = title.hashCode() + 3000,
+                alertKind = "event",
+                soundMode = soundMode,
+                vibrate = vibrate,
+            )
+        } else {
+            val prayer = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_PRAYER_NAME) ?: "Prayer"
+            val isFajr = intent.getBooleanExtra(PrayerAlarmScheduler.EXTRA_IS_FAJR, false)
+            val reminderMin = intent.getIntExtra(PrayerAlarmScheduler.EXTRA_REMINDER_MIN, 0)
+            val title = if (alertKind == "pre_reminder") {
+                "Bismillah · Rappel $prayer${if (reminderMin > 0) " (-${reminderMin} min)" else ""}"
+            } else {
+                "Bismillah · Adhan $prayer"
+            }
+            val body = if (alertKind == "pre_reminder") {
+                "La prière de $prayer approche."
+            } else {
+                "Hayya 'ala as-Salah · C'est l'heure de la prière de $prayer."
+            }
+            PrayerAlarmScheduler.showNotification(
+                context = context,
+                title = title,
+                body = body,
+                isFajrSpecial = isFajr,
+                notificationId = prayer.hashCode() + if (alertKind == "pre_reminder") 100 else 0,
+                alertKind = alertKind,
+                soundMode = soundMode,
+                vibrate = vibrate,
+            )
+        }
         PrayerAlarmScheduler.scheduleDailyPrayers(context)
     }
 }
@@ -190,7 +469,8 @@ class BootReceiver : BroadcastReceiver() {
         val action = intent.action ?: return
         if (action == Intent.ACTION_BOOT_COMPLETED ||
             action == Intent.ACTION_TIME_CHANGED ||
-            action == Intent.ACTION_TIMEZONE_CHANGED
+            action == Intent.ACTION_TIMEZONE_CHANGED ||
+            action == Intent.ACTION_DATE_CHANGED
         ) {
             PrayerAlarmScheduler.scheduleDailyPrayers(context)
         }

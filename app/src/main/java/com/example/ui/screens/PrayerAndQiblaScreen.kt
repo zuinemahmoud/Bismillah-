@@ -44,10 +44,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -116,7 +116,7 @@ fun PrayerAndQiblaScreen(
             Text(if (tabIndex == 0) s.prayerTimes else s.qiblaDirection, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
 
-        TabRow(selectedTabIndex = tabIndex) {
+        PrimaryTabRow(selectedTabIndex = tabIndex) {
             Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }, text = { Text(s.prayerTimes) })
             Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }, text = { Text(s.qibla) })
         }
@@ -277,15 +277,62 @@ fun PrayerAndQiblaScreen(
                                     }
                                 }
                             }
-                            Text("${s.preReminder}: ${settings.preReminderMinutes} min", style = MaterialTheme.typography.labelLarge)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(0, 5, 10, 15, 30).forEach { min ->
+                            Text(
+                                "${s.preReminder} (distinct de l'Adhan) : ${if (settings.preReminderMinutes == 0) "Désactivé" else "${settings.preReminderMinutes} min avant"}",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(listOf(0, 5, 10, 15, 30, 45)) { min ->
                                     FilterChip(
                                         selected = settings.preReminderMinutes == min,
                                         onClick = { viewModel.setPreReminderMinutes(min) },
                                         label = { Text(if (min == 0) "Off" else "${min}m") }
                                     )
                                 }
+                            }
+                            if (settings.preReminderMinutes > 0) {
+                                androidx.compose.material3.Slider(
+                                    value = settings.preReminderMinutes.toFloat(),
+                                    onValueChange = { viewModel.setPreReminderMinutes(it.toInt()) },
+                                    valueRange = 1f..120f,
+                                    modifier = Modifier.testTag("pre_reminder_slider")
+                                )
+                                Text("Rappel préalable par prière :", style = MaterialTheme.typography.labelMedium)
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    val prePerPrayer = listOf(
+                                        PrayerName.FAJR to settings.preRemindFajr,
+                                        PrayerName.DHUHR to settings.preRemindDhuhr,
+                                        PrayerName.ASR to settings.preRemindAsr,
+                                        PrayerName.MAGHRIB to settings.preRemindMaghrib,
+                                        PrayerName.ISHA to settings.preRemindIsha,
+                                    )
+                                    items(prePerPrayer, key = { "pre_${it.first.name}" }) { (pName, enabled) ->
+                                        FilterChip(
+                                            selected = enabled,
+                                            onClick = { viewModel.setPrayerPreReminderEnabled(pName, !enabled) },
+                                            label = { Text(prayerDisplayName(pName, s)) },
+                                            modifier = Modifier.testTag("pre_remind_${pName.name.lowercase()}")
+                                        )
+                                    }
+                                }
+                            }
+                            Text("Son des alertes :", style = MaterialTheme.typography.labelMedium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("default" to "Défaut", "alarm" to "Alarme", "silent" to "Silencieux").forEach { (mode, lbl) ->
+                                    FilterChip(
+                                        selected = settings.prayerSoundMode == mode,
+                                        onClick = { viewModel.setPrayerSoundMode(mode) },
+                                        label = { Text(lbl) }
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Vibration des rappels & Adhan", style = MaterialTheme.typography.bodyMedium)
+                                Switch(checked = settings.prayerVibrate, onCheckedChange = { viewModel.setPrayerVibrate(it) })
                             }
                             OutlinedButton(
                                 onClick = {

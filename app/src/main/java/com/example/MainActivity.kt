@@ -57,9 +57,13 @@ import com.example.ui.screens.AudioPlayerScreen
 import com.example.ui.screens.BookReaderScreen
 import com.example.ui.screens.CompanionScreen
 import com.example.ui.screens.DownloadsScreen
+import com.example.ui.screens.EncyclopediaScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.IslamicCalendarScreen
+import com.example.ui.screens.LearningScreen
 import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.MemorizationScreen
+import com.example.ui.screens.PodcastsScreen
 import com.example.ui.screens.PrayerAndQiblaScreen
 import com.example.ui.screens.QuranHubScreen
 import com.example.ui.screens.QuranReaderScreen
@@ -89,6 +93,10 @@ private sealed class ActiveScreen {
     data object Tajwid : ActiveScreen()
     data object Memorization : ActiveScreen()
     data object Radio : ActiveScreen()
+    data object IslamicCalendar : ActiveScreen()
+    data object Learning : ActiveScreen()
+    data class Podcasts(val openPlayer: Boolean = false) : ActiveScreen()
+    data object Encyclopedia : ActiveScreen()
 }
 
 class MainActivity : ComponentActivity() {
@@ -122,6 +130,7 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
     val chatMessages by viewModel.chatMessages.collectAsStateWithLifecycle()
     val aiState by viewModel.aiState.collectAsStateWithLifecycle()
+    val isQuranCorpusReady by viewModel.isQuranCorpusReady.collectAsStateWithLifecycle()
     val toastMsg by viewModel.toastMessage.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -143,6 +152,7 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
 
     var activeTab by remember { mutableIntStateOf(0) }
     var activeScreen by remember { mutableStateOf<ActiveScreen>(ActiveScreen.Home) }
+    var isReaderFullscreen by remember { mutableStateOf(false) }
 
     fun navigateToRootTab(tabIdx: Int) {
         activeTab = tabIdx
@@ -160,6 +170,7 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
             "qibla" -> activeScreen = ActiveScreen.Prayer(startOnQibla = true)
             "prayer" -> activeScreen = ActiveScreen.Prayer(startOnQibla = false)
             "downloads" -> activeScreen = ActiveScreen.Downloads
+            "library" -> navigateToRootTab(2)
             "tafsir" -> navigateToRootTab(2)
             "tajwid" -> activeScreen = ActiveScreen.Tajwid
             "memorization" -> activeScreen = ActiveScreen.Memorization
@@ -167,8 +178,12 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
             "asma" -> activeScreen = ActiveScreen.Asma
             "zakat" -> activeScreen = ActiveScreen.Zakat
             "radio" -> activeScreen = ActiveScreen.Radio
+            "calendar" -> activeScreen = ActiveScreen.IslamicCalendar
+            "learning" -> activeScreen = ActiveScreen.Learning
+            "podcasts" -> activeScreen = ActiveScreen.Podcasts(openPlayer = false)
+            "encyclopedia" -> activeScreen = ActiveScreen.Encyclopedia
             "settings" -> activeScreen = ActiveScreen.Settings
-            "audio" -> activeScreen = ActiveScreen.AudioPlayer
+            "audio" -> activeScreen = if (audioState.isPodcast) ActiveScreen.Podcasts(openPlayer = true) else ActiveScreen.AudioPlayer
             "mosques" -> {
                 val geoIntent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=mosquee")).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -201,19 +216,26 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
                 nightComfortWarmth = settings.nightComfortWarmth,
             )
         ) {
+            val suppressChrome = activeScreen is ActiveScreen.QuranReader && isReaderFullscreen
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
-                contentWindowInsets = WindowInsets.safeDrawing,
+                contentWindowInsets = if (suppressChrome) WindowInsets(0, 0, 0, 0) else WindowInsets.safeDrawing,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 bottomBar = {
-                    Column {
-                        if (audioState.hasActiveTrack && activeScreen !is ActiveScreen.AudioPlayer) {
+                    if (!suppressChrome) Column {
+                        if (audioState.hasActiveTrack && activeScreen !is ActiveScreen.AudioPlayer && activeScreen !is ActiveScreen.Podcasts) {
                             MiniAudioPlayerBar(
                                 state = audioState,
                                 onTogglePlay = { viewModel.audio.togglePlayPause() },
                                 onNext = { viewModel.audio.skipNext() },
                                 onClose = { viewModel.audio.stopAndClear() },
-                                onOpenFullPlayer = { activeScreen = ActiveScreen.AudioPlayer },
+                                onOpenFullPlayer = {
+                                    activeScreen = if (audioState.isPodcast) {
+                                        ActiveScreen.Podcasts(openPlayer = true)
+                                    } else {
+                                        ActiveScreen.AudioPlayer
+                                    }
+                                },
                             )
                         }
                         if (isMainTabScreen) {
@@ -260,15 +282,30 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
             ) { innerPadding ->
                 Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                     when (val screen = activeScreen) {
-                        is ActiveScreen.Home -> HomeScreen(
-                            settings = settings,
-                            prayerTimes = prayerTimes,
-                            downloads = downloads,
-                            onOpenQuranReader = { surah, ayah -> activeScreen = ActiveScreen.QuranReader(surah, ayah) },
-                            onOpenAudioPlayer = { activeScreen = ActiveScreen.AudioPlayer },
-                            onPlayLastSurah = { viewModel.audio.playSurah(settings.lastSurah, settings.activeReciterId) },
-                            onNavigateRoute = ::navigateRoute
-                        )
+                        is ActiveScreen.Home -> {
+                            val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
+                            val podcastEpisodes by viewModel.podcastEpisodes.collectAsStateWithLifecycle()
+                            val lastPlayedPodcast = remember(podcastEpisodes) {
+                                podcastEpisodes.firstOrNull { it.lastPlayedAt > 0L }
+                            }
+                            HomeScreen(
+                                settings = settings,
+                                prayerTimes = prayerTimes,
+                                downloads = downloads,
+                                isQuranCorpusReady = isQuranCorpusReady,
+                                recentSearches = recentSearches,
+                                lastPlayedPodcast = lastPlayedPodcast,
+                                onOpenQuranReader = { surah, ayah -> activeScreen = ActiveScreen.QuranReader(surah, ayah) },
+                                onOpenAudioPlayer = { activeScreen = ActiveScreen.AudioPlayer },
+                                onPlayLastSurah = { viewModel.audio.playSurah(settings.lastSurah, settings.activeReciterId) },
+                                onNavigateRoute = ::navigateRoute,
+                                onRecordRecentSearch = { q, c -> viewModel.recordRecentSearch(q, c) },
+                                onDeleteRecentSearch = { n -> viewModel.deleteRecentSearch(n) },
+                                onClearRecentSearches = { viewModel.clearRecentSearches() },
+                                onToggleHomeCard = { k, v -> viewModel.setHomeCardVisibility(k, v) },
+                                onResetHomeLayout = { viewModel.resetHomeLayoutDefaults() },
+                            )
+                        }
 
                         is ActiveScreen.QuranHub -> QuranHubScreen(
                             surahs = surahs,
@@ -296,8 +333,20 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
                             audioState = audioState,
                             bookmarks = bookmarks,
                             collections = collections,
-                            onBack = { navigateToRootTab(activeTab) },
-                            onOpenAudioPlayer = { activeScreen = ActiveScreen.AudioPlayer }
+                            onBack = {
+                                isReaderFullscreen = false
+                                navigateToRootTab(activeTab)
+                            },
+                            onOpenAudioPlayer = {
+                                isReaderFullscreen = false
+                                activeScreen = ActiveScreen.AudioPlayer
+                            },
+                            onFullscreenChanged = { isReaderFullscreen = it },
+                            onExplainAyahWithAi = { prompt ->
+                                isReaderFullscreen = false
+                                viewModel.askAi(prompt)
+                                navigateRoute("assistant")
+                            }
                         )
 
                         is ActiveScreen.AudioPlayer -> AudioPlayerScreen(
@@ -324,12 +373,14 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
                         )
 
                         is ActiveScreen.Library -> LibraryScreen(
+                            viewModel = viewModel,
                             settings = settings,
                             books = libraryBooks,
                             libraryBytesUsed = libraryBytesUsed,
                             onOpenBook = { id -> activeScreen = ActiveScreen.BookReader(id) },
                             onToggleBookFavorite = { id, fav -> viewModel.toggleLibraryFavorite(id, fav) },
-                            onImportLocalBook = { uri -> viewModel.importLocalBook(uri) }
+                            onImportLocalBook = { uri -> viewModel.importLocalBook(uri) },
+                            onOpenDownloads = { activeScreen = ActiveScreen.Downloads }
                         )
 
                         is ActiveScreen.BookReader -> BookReaderScreen(
@@ -370,6 +421,27 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
                             onBack = { navigateToRootTab(activeTab) }
                         )
                         is ActiveScreen.Radio -> RadioScreen(viewModel, settings) { navigateToRootTab(activeTab) }
+                        is ActiveScreen.IslamicCalendar -> IslamicCalendarScreen(viewModel, settings) { navigateToRootTab(activeTab) }
+                        is ActiveScreen.Learning -> LearningScreen(
+                            viewModel = viewModel,
+                            settings = settings,
+                            memorization = memorization,
+                            onOpenMemorization = { activeScreen = ActiveScreen.Memorization },
+                            onBack = { navigateToRootTab(activeTab) }
+                        )
+                        is ActiveScreen.Podcasts -> PodcastsScreen(
+                            viewModel = viewModel,
+                            settings = settings,
+                            audioState = audioState,
+                            openPlayerInitially = screen.openPlayer,
+                            onBack = { navigateToRootTab(activeTab) }
+                        )
+                        is ActiveScreen.Encyclopedia -> EncyclopediaScreen(
+                            viewModel = viewModel,
+                            settings = settings,
+                            onOpenQuranRef = { s, a -> activeScreen = ActiveScreen.QuranReader(s, a) },
+                            onBack = { navigateToRootTab(activeTab) }
+                        )
                     }
                 }
             }

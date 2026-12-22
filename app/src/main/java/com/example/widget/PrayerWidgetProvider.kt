@@ -29,7 +29,8 @@ class PrayerWidgetProvider : AppWidgetProvider() {
         val (nextName, nextMs) = times.nextPrayer(now)
         val diffMin = ((nextMs - now).coerceAtLeast(0L) / 60_000L)
         val countdown = "${diffMin / 60}h ${diffMin % 60}m"
-        val hijri = PrayerTimeCalculator.gregorianToHijri().format(settings.language.code)
+        val cal = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_MONTH, settings.hijriOffsetDays) }
+        val hijri = PrayerTimeCalculator.gregorianToHijri(cal).format(settings.language.code)
         val summary = "Fajr ${times.formatTime(times.fajrMillis)} · Dhuhr ${times.formatTime(times.dhuhrMillis)} · Asr ${times.formatTime(times.asrMillis)} · Maghrib ${times.formatTime(times.maghribMillis)} · Isha ${times.formatTime(times.ishaMillis)}"
 
         val clickIntent = Intent(context, MainActivity::class.java)

@@ -44,6 +44,9 @@ data class AudioPlaybackState(
     val repeatMode: AudioRepeatMode = AudioRepeatMode.OFF,
     val sleepTimerRemainingSec: Int = 0,
     val errorMessage: String? = null,
+    val isPodcast: Boolean = false,
+    val activeEpisodeId: String? = null,
+    val queueCount: Int = 0,
 ) {
     val hasActiveTrack: Boolean get() = title.isNotBlank()
 }
@@ -58,6 +61,8 @@ class AudioPlayerController(private val context: Context) {
     private var ayahQueueEndGlobal: Int = 0
     private var ayahQueueSurah: Int = 0
     private var ayahQueueStartAyah: Int = 1
+    var onPodcastPositionUpdate: ((episodeId: String, positionMs: Long) -> Unit)? = null
+    private var lastReportedPodcastTick = 0L
 
     private val _state = MutableStateFlow(AudioPlaybackState())
     val state: StateFlow<AudioPlaybackState> = _state.asStateFlow()
@@ -107,6 +112,7 @@ class AudioPlayerController(private val context: Context) {
                 val surah = extras.getInt("surah", _state.value.surahNumber)
                 val ayah = extras.getInt("ayah", 0)
                 val global = extras.getInt("global", 0)
+                val epId = extras.getString("episode_id")
                 val title = mediaItem.mediaMetadata.title?.toString().orEmpty()
                 val subtitle = mediaItem.mediaMetadata.artist?.toString().orEmpty()
                 _state.update {
@@ -114,8 +120,11 @@ class AudioPlayerController(private val context: Context) {
                         surahNumber = surah,
                         currentAyahNumber = ayah,
                         globalAyahNumber = global,
+                        isPodcast = epId != null,
+                        activeEpisodeId = epId,
                         title = title.ifBlank { it.title },
                         subtitle = subtitle.ifBlank { it.subtitle },
+                        queueCount = controller?.mediaItemCount ?: it.queueCount,
                     )
                 }
             }
@@ -150,11 +159,20 @@ class AudioPlayerController(private val context: Context) {
             while (true) {
                 val c = controller
                 if (c != null && !_state.value.isRadio) {
+                    val pos = c.currentPosition.coerceAtLeast(0L)
                     _state.update {
                         it.copy(
-                            positionMs = c.currentPosition.coerceAtLeast(0L),
+                            positionMs = pos,
                             durationMs = c.duration.coerceAtLeast(0L),
                         )
+                    }
+                    val epId = _state.value.activeEpisodeId
+                    if (_state.value.isPodcast && epId != null) {
+                        val now = System.currentTimeMillis()
+                        if (now - lastReportedPodcastTick >= 5_000L) {
+                            lastReportedPodcastTick = now
+                            onPodcastPositionUpdate?.invoke(epId, pos)
+                        }
                     }
                 }
                 delay(500L)
@@ -301,13 +319,108 @@ class AudioPlayerController(private val context: Context) {
         }
     }
 
+    /** Play a Podcast or Islamic Story episode (uses verified offline local file first when downloaded). */
+    fun playPodcastEpisodes(
+        episodes: List<com.example.data.local.PodcastEpisodeEntity>,
+        startIndex: Int = 0,
+    ) {
+        if (episodes.isEmpty()) return
+        val safeIdx = startIndex.coerceIn(0, episodes.lastIndex)
+        val firstEp = episodes[safeIdx]
+        val items = episodes.map { ep ->
+            val localFile = ep.localPath?.let { File(it) }
+            val uri = if (ep.isDownloaded && localFile != null && localFile.exists() && localFile.length() > 4_096L) {
+                Uri.fromFile(localFile)
+            } else {
+                Uri.parse(ep.audioUrl)
+            }
+            val extras = Bundle().apply {
+                putString("episode_id", ep.id)
+            }
+            MediaItem.Builder()
+                .setUri(uri)
+                .setMediaId("podcast_${ep.id}")
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(ep.title)
+                        .setArtist("${ep.author.ifBlank { "Bismillah Audio" }}${if (ep.isDownloaded) " · Hors ligne" else ""}")
+                        .setExtras(extras)
+                        .build()
+                )
+                .build()
+        }
+
+        connectController {
+            val c = controller ?: return@connectController
+            _state.update {
+                it.copy(
+                    isRadio = false,
+                    isAyahSyncMode = false,
+                    isPodcast = true,
+                    activeEpisodeId = firstEp.id,
+                    surahNumber = 0,
+                    currentAyahNumber = 0,
+                    globalAyahNumber = 0,
+                    title = firstEp.title,
+                    subtitle = "${firstEp.author.ifBlank { "Bismillah Audio" }}${if (firstEp.isDownloaded) " · Hors ligne" else ""}",
+                    positionMs = firstEp.lastPositionMs,
+                    queueCount = items.size,
+                    errorMessage = null,
+                )
+            }
+            c.setMediaItems(items, safeIdx, firstEp.lastPositionMs.coerceAtLeast(0L))
+            c.setPlaybackSpeed(_state.value.playbackSpeed)
+            c.prepare()
+            c.play()
+        }
+    }
+
+    fun appendPodcastToQueue(ep: com.example.data.local.PodcastEpisodeEntity) {
+        val c = controller ?: return
+        val localFile = ep.localPath?.let { File(it) }
+        val uri = if (ep.isDownloaded && localFile != null && localFile.exists() && localFile.length() > 4_096L) {
+            Uri.fromFile(localFile)
+        } else {
+            Uri.parse(ep.audioUrl)
+        }
+        val item = MediaItem.Builder()
+            .setUri(uri)
+            .setMediaId("podcast_${ep.id}")
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(ep.title)
+                    .setArtist(ep.author.ifBlank { "Bismillah Audio" })
+                    .setExtras(Bundle().apply { putString("episode_id", ep.id) })
+                    .build()
+            )
+            .build()
+        c.addMediaItem(item)
+        _state.update { it.copy(queueCount = c.mediaItemCount) }
+    }
+
     fun togglePlayPause() {
         val c = controller ?: return
-        if (c.isPlaying) c.pause() else c.play()
+        if (c.isPlaying) {
+            val epId = _state.value.activeEpisodeId
+            if (_state.value.isPodcast && epId != null) {
+                onPodcastPositionUpdate?.invoke(epId, c.currentPosition.coerceAtLeast(0L))
+            }
+            c.pause()
+        } else {
+            c.play()
+        }
     }
 
     fun seekTo(positionMs: Long) {
         controller?.seekTo(positionMs.coerceAtLeast(0L))
+    }
+
+    fun seekBy(deltaMs: Long) {
+        val c = controller ?: return
+        val dur = c.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+        val target = (c.currentPosition + deltaMs).coerceIn(0L, dur)
+        c.seekTo(target)
+        _state.update { it.copy(positionMs = target) }
     }
 
     fun skipNext() {

@@ -5,6 +5,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,6 +48,7 @@ import com.example.ui.components.ArabicQuranText
 import com.example.ui.theme.ArabicFontChoice
 import com.example.ui.theme.ThemeMode
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     viewModel: RafiqViewModel,
@@ -85,10 +88,13 @@ fun SettingsScreen(
             }
         }
 
-        // Theme Mode (System / Light / Dark / OLED)
+        // Theme Mode (System / Light / Dark / OLED / High Contrast / Warm Night)
         item {
             SettingsCard(title = s.appearance) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     listOf(
                         ThemeMode.SYSTEM to s.themeSystem,
                         ThemeMode.LIGHT to s.themeLight,
@@ -142,6 +148,12 @@ fun SettingsScreen(
                     onValueChange = { viewModel.setLineHeightMultiplier(it) },
                     valueRange = 1.55f..2.5f
                 )
+                Text("Espacement entre versets : ${settings.ayahSpacingDp.toInt()} dp", style = MaterialTheme.typography.labelLarge)
+                Slider(
+                    value = settings.ayahSpacingDp,
+                    onValueChange = { viewModel.setAyahSpacingDp(it) },
+                    valueRange = 6f..28f
+                )
                 Text("${s.dailyGoalPages}: ${settings.dailyGoalPages}", style = MaterialTheme.typography.labelLarge)
                 Slider(
                     value = settings.dailyGoalPages.toFloat(),
@@ -151,12 +163,31 @@ fun SettingsScreen(
             }
         }
 
-        // AI & Privacy
+        // Riwaya Selection (strictly separate Hafs / Warsh / downloadable readings)
+        item {
+            RiwayaSettingsCard(viewModel = viewModel, settings = settings)
+        }
+
+        // Dual Independent AI Providers (Custom OpenAI-compatible + optional Firebase Gemini)
         item {
             SettingsCard(title = "${s.aiSettings} & ${s.privacySection}") {
                 ToggleRow(s.assistantTitle, settings.aiEnabled) { viewModel.setAiEnabled(it) }
                 ToggleRow(s.wifiOnly, settings.wifiOnlyDownloads) { viewModel.setWifiOnlyDownloads(it) }
-                Spacer(Modifier.height(8.dp))
+            }
+        }
+
+        item {
+            DualAiSettingsSection(viewModel = viewModel, settings = settings)
+        }
+
+        // Dual Independent Backups with SHA-256 verification
+        item {
+            DualBackupSettingsSection(viewModel = viewModel)
+        }
+
+        // Danger zone: Clear personal local data
+        item {
+            SettingsCard(title = "Confidentialité & réinitialisation locale") {
                 OutlinedButton(
                     onClick = { showConfirmDelete = true },
                     modifier = Modifier.fillMaxWidth(),

@@ -250,3 +250,210 @@ interface KhatmaDao {
     suspend fun clearAll()
 }
 
+@Dao
+interface RiwayaDao {
+    @Query("SELECT * FROM riwaya_ayahs WHERE riwayaId = :riwayaId AND surahNumber = :surahNumber ORDER BY ayahNumber ASC")
+    fun observeAyahsForSurah(riwayaId: String, surahNumber: Int): Flow<List<RiwayaAyahEntity>>
+
+    @Query("SELECT * FROM riwaya_ayahs WHERE riwayaId = :riwayaId AND surahNumber = :surahNumber ORDER BY ayahNumber ASC")
+    suspend fun getAyahsForSurah(riwayaId: String, surahNumber: Int): List<RiwayaAyahEntity>
+
+    @Query("SELECT COUNT(*) FROM riwaya_ayahs WHERE riwayaId = :riwayaId")
+    suspend fun countForRiwaya(riwayaId: String): Int
+
+    @Query("SELECT DISTINCT riwayaId FROM riwaya_ayahs")
+    fun observeInstalledRiwayat(): Flow<List<String>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(entries: List<RiwayaAyahEntity>)
+
+    @Query("DELETE FROM riwaya_ayahs WHERE riwayaId = :riwayaId")
+    suspend fun deleteRiwaya(riwayaId: String)
+}
+
+@Dao
+interface HadithDao {
+    @Query("SELECT * FROM hadith_collections_meta ORDER BY isComplete DESC, titleLatin ASC")
+    fun observeAllMeta(): Flow<List<HadithCollectionMetaEntity>>
+
+    @Query("SELECT * FROM hadith_collections_meta WHERE collectionId = :id LIMIT 1")
+    suspend fun getMeta(id: String): HadithCollectionMetaEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMeta(meta: HadithCollectionMetaEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertHadiths(entries: List<HadithEntryEntity>)
+
+    @Query("SELECT COUNT(*) FROM hadith_entries WHERE collectionId = :collectionId AND language = :language")
+    suspend fun countForCollection(collectionId: String, language: String): Int
+
+    @Query("SELECT * FROM hadith_entries WHERE collectionId = :collectionId AND language = :language ORDER BY hadithNumber ASC LIMIT :limit OFFSET :offset")
+    suspend fun getPage(collectionId: String, language: String, limit: Int, offset: Int): List<HadithEntryEntity>
+
+    @Query(
+        """
+        SELECT * FROM hadith_entries
+        WHERE collectionId = :collectionId AND language = :language
+          AND (text LIKE '%' || :query || '%' OR bookName LIKE '%' || :query || '%' OR CAST(hadithNumber AS TEXT) = :query)
+        ORDER BY hadithNumber ASC LIMIT 40
+        """
+    )
+    suspend fun searchInCollection(collectionId: String, language: String, query: String): List<HadithEntryEntity>
+
+    @Query(
+        """
+        SELECT * FROM hadith_entries
+        WHERE text LIKE '%' || :query || '%'
+        ORDER BY collectionId ASC, hadithNumber ASC LIMIT 10
+        """
+    )
+    suspend fun searchAcrossAll(query: String): List<HadithEntryEntity>
+
+    @Query("SELECT * FROM hadith_entries WHERE collectionId = :collectionId AND hadithNumber = :hadithNumber")
+    suspend fun getTranslationsForNumber(collectionId: String, hadithNumber: Int): List<HadithEntryEntity>
+
+    @Query("DELETE FROM hadith_entries WHERE collectionId = :collectionId")
+    suspend fun deleteCollectionEntries(collectionId: String)
+
+    @Query("DELETE FROM hadith_collections_meta WHERE collectionId = :collectionId")
+    suspend fun deleteCollectionMeta(collectionId: String)
+
+    @Query("DELETE FROM hadith_entries")
+    suspend fun clearAllEntries()
+
+    @Query("DELETE FROM hadith_collections_meta")
+    suspend fun clearAllMeta()
+}
+
+@Dao
+interface BackupDao {
+    @Query("SELECT * FROM backup_snapshots ORDER BY slot ASC")
+    fun observeSnapshots(): Flow<List<BackupSnapshotEntity>>
+
+    @Query("SELECT * FROM backup_snapshots WHERE slot = :slot LIMIT 1")
+    suspend fun getSnapshot(slot: String): BackupSnapshotEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSnapshot(snapshot: BackupSnapshotEntity)
+
+    @Query("SELECT * FROM bookmarks")
+    suspend fun getAllBookmarks(): List<BookmarkEntity>
+
+    @Query("SELECT * FROM notes")
+    suspend fun getAllNotes(): List<NoteEntity>
+
+    @Query("SELECT * FROM collections")
+    suspend fun getAllCollections(): List<CollectionEntity>
+
+    @Query("SELECT * FROM collection_items")
+    suspend fun getAllCollectionItems(): List<CollectionItemEntity>
+
+    @Query("SELECT * FROM reading_history ORDER BY timestamp DESC LIMIT 200")
+    suspend fun getRecentHistory(): List<ReadingHistoryEntity>
+
+    @Query("SELECT * FROM memorization_progress")
+    suspend fun getAllMemorization(): List<MemorizationProgressEntity>
+
+    @Query("SELECT * FROM library_bookmarks")
+    suspend fun getAllLibraryBookmarks(): List<LibraryBookmarkEntity>
+
+    @Query("SELECT * FROM library_progress")
+    suspend fun getAllLibraryProgress(): List<LibraryProgressEntity>
+
+    @Query("SELECT * FROM downloads WHERE status = 'COMPLETED'")
+    suspend fun getCompletedDownloads(): List<DownloadItemEntity>
+}
+
+@Dao
+interface PodcastDao {
+    @Query("SELECT * FROM podcast_feeds ORDER BY addedAt DESC")
+    fun observeFeeds(): Flow<List<PodcastFeedEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFeed(feed: PodcastFeedEntity)
+
+    @Query("DELETE FROM podcast_feeds WHERE id = :feedId")
+    suspend fun deleteFeed(feedId: String)
+
+    @Query("SELECT * FROM podcast_episodes ORDER BY lastPlayedAt DESC, addedAt DESC")
+    fun observeEpisodes(): Flow<List<PodcastEpisodeEntity>>
+
+    @Query("SELECT * FROM podcast_episodes WHERE id = :episodeId LIMIT 1")
+    suspend fun getEpisode(episodeId: String): PodcastEpisodeEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertEpisodes(episodes: List<PodcastEpisodeEntity>)
+
+    @Query("UPDATE podcast_episodes SET isFavorite = :fav WHERE id = :episodeId")
+    suspend fun setFavorite(episodeId: String, fav: Boolean)
+
+    @Query("UPDATE podcast_episodes SET lastPositionMs = :posMs, lastPlayedAt = :playedAt WHERE id = :episodeId")
+    suspend fun updatePlaybackPosition(episodeId: String, posMs: Long, playedAt: Long)
+
+    @Query(
+        """
+        UPDATE podcast_episodes
+        SET isDownloaded = :downloaded, localPath = :localPath, localSizeBytes = :sizeBytes,
+            downloadStatus = :status, downloadProgress = :progress, errorMessage = :error
+        WHERE id = :episodeId
+        """
+    )
+    suspend fun updateDownloadState(
+        episodeId: String,
+        downloaded: Boolean,
+        localPath: String?,
+        sizeBytes: Long,
+        status: String,
+        progress: Int,
+        error: String?,
+    )
+
+    @Query("UPDATE podcast_episodes SET transcriptText = :text WHERE id = :episodeId")
+    suspend fun updateTranscriptText(episodeId: String, text: String)
+
+    @Query("DELETE FROM podcast_episodes WHERE feedId = :feedId AND isDownloaded = 0 AND isFavorite = 0")
+    suspend fun deleteNonSavedEpisodesForFeed(feedId: String)
+
+    @Query("SELECT COALESCE(SUM(localSizeBytes), 0) FROM podcast_episodes WHERE isDownloaded = 1")
+    fun observeDownloadedBytes(): Flow<Long>
+
+    @Query("SELECT * FROM podcast_bookmarks WHERE episodeId = :episodeId ORDER BY positionMs ASC")
+    fun observeBookmarksForEpisode(episodeId: String): Flow<List<PodcastBookmarkEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBookmark(bookmark: PodcastBookmarkEntity)
+
+    @Query("DELETE FROM podcast_bookmarks WHERE id = :id")
+    suspend fun deleteBookmark(id: Long)
+}
+
+@Dao
+interface EncyclopediaDao {
+    @Query("SELECT * FROM encyclopedia_favorites ORDER BY createdAt DESC")
+    fun observeFavorites(): Flow<List<EncyclopediaFavoriteEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFavorite(fav: EncyclopediaFavoriteEntity)
+
+    @Query("DELETE FROM encyclopedia_favorites WHERE itemId = :itemId")
+    suspend fun removeFavorite(itemId: String)
+
+    @Query("SELECT * FROM encyclopedia_notes WHERE itemId = :itemId ORDER BY updatedAt DESC")
+    fun observeNotes(itemId: String): Flow<List<EncyclopediaNoteEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertNote(note: EncyclopediaNoteEntity)
+
+    @Query("DELETE FROM encyclopedia_notes WHERE id = :id")
+    suspend fun deleteNote(id: Long)
+
+    @Query("SELECT * FROM encyclopedia_progress ORDER BY updatedAt DESC")
+    fun observeProgress(): Flow<List<EncyclopediaProgressEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertProgress(progress: EncyclopediaProgressEntity)
+}
+
+
+
