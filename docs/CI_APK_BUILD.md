@@ -54,21 +54,31 @@ Fichiers présents et requis dans le dépôt :
 6. Validation de l'APK (`app/build/outputs/apk/debug/app-debug.apk`), structure ZIP, `package ID` exact via `aapt2`, taille et `SHA-256`.
 7. Publication de l'artefact `rafiq-islam-debug-apk` (`retention-days: 30`, `if-no-files-found: error`).
 
-## Vérifications locales exécutées
+## Historique des corrections CI
+
+### 1. Run `#50944213224` (`245f57aeaa87917f6278bc46383524988189c0d9`) — Gradle Wrapper absent
+- **Message exact :** `gradlew wrapper script is missing from repository root.`
+- **Correction :** restauration de `gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar` via `gradle wrapper --gradle-version 9.3.1 --distribution-type bin` (`gradle-wrapper.properties` conservé sur Gradle `9.3.1`).
+
+### 2. Commit `0d3dfa52d237041f7b94eb0943e1dfffa6ca96c2` — Plugin Foojay introuvable
+- **Fichier / ligne :** `settings.gradle.kts`, ligne 15
+- **Erreur exacte :** `org.gradle.api.plugins.UnknownPluginException` sur `org.gradle.toolchains.foojay-resolver-convention:1.0.0`.
+- **Diagnostic :** recherche complète (`grep`) confirmant qu'aucun fichier du projet n'utilise `toolchain`, `jvmToolchain` ou `JavaLanguageVersion` ; le projet utilise uniquement `sourceCompatibility`/`targetCompatibility = JavaVersion.VERSION_11` dans `app/build.gradle.kts`, et la CI installe déjà explicitement Temurin JDK `17`.
+- **Correction :** suppression uniquement de la ligne `plugins { id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0" }` dans `settings.gradle.kts`. `pluginManagement`, `dependencyResolutionManagement`, `rootProject.name`, `include(":app")`, les versions AGP/Kotlin/Compose/Firebase et les fonctionnalités sont intégralement préservés.
+
+## Vérifications locales exécutées (après suppression de Foojay)
 
 | # | Contrôle | Résultat |
 | :--- | :--- | :--- |
-| 1 | Fichiers Wrapper (`gradlew`, `gradlew.bat`, `gradle-wrapper.jar`, `gradle-wrapper.properties`) | Présents et non vides (`gradle-wrapper.jar` ZIP valide, `46175` octets) |
-| 2 | Permissions `gradlew` | Exécutable (`-rwxr-xr-x`, `8618` octets) |
-| 3 | `./gradlew --version` | **`Gradle 9.3.1`** (révision `44f4e8d3122ee6e7cbf5a248d7e20b4ca666bda3`) |
-| 4 | `./gradlew :app:tasks --no-daemon` | Succès (tâches `:app` listées) |
-| 5 | `./gradlew :app:assembleDebug --no-daemon --stacktrace` | **`BUILD SUCCESSFUL in 22s`** (`39 actionable tasks: 39 up-to-date`) |
-| 6 | Présence et taille de `app/build/outputs/apk/debug/app-debug.apk` | Présent, non vide (`30M`, `31081398` octets) |
-| 7 | Intégrité ZIP/APK (`python3 -m zipfile -t`) | Valide (`Done testing`) |
-| 8 | Package ID (`aapt2 dump badging`) | **`com.aistudio.rafiqislam.kqmwzp`** (`versionCode=1`, `versionName=1.0`, `minSdk=24`, `targetSdk=37`, `compileSdk=37`) |
-| 9 | SHA-256 | `a71b7f3cc24b7df8fca2fd332442a09f485c45cf93c8ae424e3f52e3c7ef95d8` |
-| 10 | Artefact GitHub `rafiq-islam-debug-apk` | **En attente de push et d'exécution GitHub Actions** |
+| 1 | `./gradlew --version` | **`Gradle 9.3.1`** (révision `44f4e8d3122ee6e7cbf5a248d7e20b4ca666bda3`) |
+| 2 | `./gradlew help --no-daemon --stacktrace` | **`BUILD SUCCESSFUL in 25s`** (`1 actionable task: 1 executed`) |
+| 3 | `./gradlew :app:tasks --no-daemon` | Succès (tâches `:app` listées) |
+| 4 | `./gradlew :app:assembleDebug --no-daemon --stacktrace` | **`BUILD SUCCESSFUL in 3m 55s`** (`39 actionable tasks: 39 executed`) |
+| 5 | Présence et taille de `app/build/outputs/apk/debug/app-debug.apk` | Présent, non vide (`30M`, `31068122` octets) |
+| 6 | Intégrité ZIP/APK (`python3 -m zipfile -t`) | Valide (`Done testing`) |
+| 7 | Package ID (`aapt2 dump badging`) | **`com.aistudio.rafiqislam.kqmwzp`** (`versionCode=1`, `versionName=1.0`, `minSdk=24`, `targetSdk=37`, `compileSdk=37`) |
+| 8 | SHA-256 | `f5fb3f604435f85755f4aa6fd49ad9ac65c040aeb078e4233b24050f118160c6` |
+| 9 | Push Git / Run GitHub Actions / artefact `rafiq-islam-debug-apk` | **En attente de push sur `main` et d'exécution CI** |
 
-- **Message de commit recommandé :** `fix(ci): restore complete Gradle wrapper and unblock APK build`
-- **Important :** avant de considérer le pipeline comme résolu, vérifier après le push sur GitHub que `gradlew`, `gradlew.bat` et `gradle/wrapper/gradle-wrapper.jar` sont bien versionnés dans `zuinemahmoud/Bismillah-`, que l'exécution GitHub Actions est verte et que l'artefact `rafiq-islam-debug-apk` est téléchargeable.
-- **Note export AI Studio :** si la synchronisation GitHub ignore `gradle-wrapper.jar` ou `gradlew`, les ajouter manuellement dans le dépôt local via `gradle wrapper --gradle-version 9.3.1 --distribution-type bin` puis pousser sur `main`.
+- **Message de commit recommandé :** `fix(ci): remove unnecessary Foojay plugin resolution blocker`
+- **Important :** ne pas déclarer la mission CI terminée avant le push sur `zuinemahmoud/Bismillah-`, la réussite de l'exécution GitHub Actions et la vérification de disponibilité de l'artefact `rafiq-islam-debug-apk`.
