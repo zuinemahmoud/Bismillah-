@@ -37,10 +37,17 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
     "deadline exceeded",
 )
 
+data class AiSourceCitation(
+    val type: String, // "QURAN", "HADITH", "BOOK", "ARTICLE"
+    val label: String,
+    val detail: String,
+)
+
 data class AiChatMessage(
     val id: String,
     val isUser: Boolean,
     val text: String,
+    val sources: List<AiSourceCitation> = emptyList(),
     val timestamp: Long = System.currentTimeMillis(),
 )
 

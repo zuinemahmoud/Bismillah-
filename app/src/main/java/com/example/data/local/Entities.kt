@@ -134,3 +134,88 @@ data class CorrectionReportEntity(
     val status: String = "SUBMITTED_LOCAL",
     val createdAt: Long = System.currentTimeMillis(),
 )
+
+// ==================== V2: Universal Islamic Library & Accurate Khatma ====================
+
+@Entity(
+    tableName = "library_books",
+    indices = [
+        androidx.room.Index(value = ["category"]),
+        androidx.room.Index(value = ["sourceId"]),
+        androidx.room.Index(value = ["language"]),
+    ]
+)
+data class LibraryBookEntity(
+    @PrimaryKey val id: String,
+    val titleAr: String,
+    val titleLatin: String,
+    val authorAr: String,
+    val authorLatin: String,
+    val category: String, // 14 standardized categories
+    val language: String, // "ar", "fr", "en", "ar/fr"
+    val sourceId: String, // "shamela", "openiti", "archive", "wikisource", "quranic_corpus", "local", "rafiq_core"
+    val sourceName: String,
+    val edition: String = "",
+    val officialUrl: String = "",
+    val downloadUrl: String = "",
+    val license: String,
+    val rightsNote: String = "",
+    val accessType: String, // "OFFLINE_BUNDLED", "DOWNLOADABLE", "ONLINE_ONLY", "LOCAL_IMPORT"
+    val format: String, // "TXT", "OPENITI_MD", "HTML", "JSON", "XML", "EPUB", "PDF", "REFERENCE"
+    val description: String = "",
+    val localPath: String? = null,
+    val sha256: String? = null,
+    val fileSizeBytes: Long = 0L,
+    val totalChapters: Int = 0,
+    val isDownloaded: Boolean = false,
+    val isFavorite: Boolean = false,
+    val verificationStatus: String = "verified",
+    val addedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "library_chapters",
+    primaryKeys = ["bookId", "chapterIndex"],
+    indices = [androidx.room.Index(value = ["bookId"])]
+)
+data class LibraryChapterEntity(
+    val bookId: String,
+    val chapterIndex: Int,
+    val title: String,
+    val pageLabel: String = "",
+    val content: String,
+    val charCount: Int = content.length,
+)
+
+@Entity(
+    tableName = "library_bookmarks",
+    indices = [androidx.room.Index(value = ["bookId"])]
+)
+data class LibraryBookmarkEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val bookId: String,
+    val chapterIndex: Int,
+    val pageIndex: Int = 0,
+    val label: String,
+    val excerpt: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "library_progress")
+data class LibraryProgressEntity(
+    @PrimaryKey val bookId: String,
+    val lastChapterIndex: Int = 0,
+    val lastPageIndex: Int = 0,
+    val scrollOffset: Int = 0,
+    val readingTimeSeconds: Long = 0L,
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "khatma_pages")
+data class KhatmaPageEntity(
+    @PrimaryKey val page: Int,
+    val cycleNumber: Int = 1,
+    val firstReadAt: Long = System.currentTimeMillis(),
+    val lastReadAt: Long = System.currentTimeMillis(),
+)
+

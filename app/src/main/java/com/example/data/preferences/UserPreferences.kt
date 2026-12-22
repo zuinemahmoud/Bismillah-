@@ -47,6 +47,11 @@ data class UserSettings(
     val maghribOffsetMin: Int = 0,
     val ishaOffsetMin: Int = 0,
     val adhanEnabled: Boolean = true,
+    val adhanFajr: Boolean = true,
+    val adhanDhuhr: Boolean = true,
+    val adhanAsr: Boolean = true,
+    val adhanMaghrib: Boolean = true,
+    val adhanIsha: Boolean = true,
     val fajrAdhanSpecial: Boolean = true,
     val preReminderMinutes: Int = 15,
     val silentMode: Boolean = false,
@@ -56,6 +61,7 @@ data class UserSettings(
     val tasbihCount: Int = 0,
     val tasbihTarget: Int = 33,
     val tasbihPhraseIndex: Int = 0,
+    val khatmaCycle: Int = 1,
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -90,6 +96,11 @@ class UserPreferencesRepository(private val context: Context) {
         val MAGHRIB_OFFSET = intPreferencesKey("maghrib_offset")
         val ISHA_OFFSET = intPreferencesKey("isha_offset")
         val ADHAN_ENABLED = booleanPreferencesKey("adhan_enabled")
+        val ADHAN_FAJR = booleanPreferencesKey("adhan_fajr")
+        val ADHAN_DHUHR = booleanPreferencesKey("adhan_dhuhr")
+        val ADHAN_ASR = booleanPreferencesKey("adhan_asr")
+        val ADHAN_MAGHRIB = booleanPreferencesKey("adhan_maghrib")
+        val ADHAN_ISHA = booleanPreferencesKey("adhan_isha")
         val FAJR_SPECIAL = booleanPreferencesKey("fajr_special")
         val PRE_REMINDER = intPreferencesKey("pre_reminder")
         val SILENT_MODE = booleanPreferencesKey("silent_mode")
@@ -99,6 +110,9 @@ class UserPreferencesRepository(private val context: Context) {
         val TASBIH_COUNT = intPreferencesKey("tasbih_count")
         val TASBIH_TARGET = intPreferencesKey("tasbih_target")
         val TASBIH_PHRASE = intPreferencesKey("tasbih_phrase")
+        val READ_DATE = stringPreferencesKey("read_date")
+        val READ_PAGES_TODAY_SET = stringPreferencesKey("read_pages_today_set")
+        val KHATMA_CYCLE = intPreferencesKey("khatma_cycle")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { p ->
@@ -120,7 +134,7 @@ class UserPreferencesRepository(private val context: Context) {
             lastSurah = p[Keys.LAST_SURAH] ?: 1,
             lastAyah = p[Keys.LAST_AYAH] ?: 1,
             lastPage = p[Keys.LAST_PAGE] ?: 1,
-            pagesReadToday = p[Keys.PAGES_TODAY] ?: 0,
+            pagesReadToday = if (p[Keys.READ_DATE] == currentIsoDate()) (p[Keys.PAGES_TODAY] ?: 0) else 0,
             totalPagesRead = p[Keys.TOTAL_PAGES] ?: 0,
             dailyGoalPages = p[Keys.DAILY_GOAL] ?: 4,
             khatmaCount = p[Keys.KHATMA_COUNT] ?: 0,
@@ -132,6 +146,11 @@ class UserPreferencesRepository(private val context: Context) {
             maghribOffsetMin = p[Keys.MAGHRIB_OFFSET] ?: 0,
             ishaOffsetMin = p[Keys.ISHA_OFFSET] ?: 0,
             adhanEnabled = p[Keys.ADHAN_ENABLED] ?: true,
+            adhanFajr = p[Keys.ADHAN_FAJR] ?: true,
+            adhanDhuhr = p[Keys.ADHAN_DHUHR] ?: true,
+            adhanAsr = p[Keys.ADHAN_ASR] ?: true,
+            adhanMaghrib = p[Keys.ADHAN_MAGHRIB] ?: true,
+            adhanIsha = p[Keys.ADHAN_ISHA] ?: true,
             fajrAdhanSpecial = p[Keys.FAJR_SPECIAL] ?: true,
             preReminderMinutes = p[Keys.PRE_REMINDER] ?: 15,
             silentMode = p[Keys.SILENT_MODE] ?: false,
@@ -141,6 +160,7 @@ class UserPreferencesRepository(private val context: Context) {
             tasbihCount = p[Keys.TASBIH_COUNT] ?: 0,
             tasbihTarget = p[Keys.TASBIH_TARGET] ?: 33,
             tasbihPhraseIndex = p[Keys.TASBIH_PHRASE] ?: 0,
+            khatmaCycle = p[Keys.KHATMA_CYCLE] ?: 1,
         )
     }
 
@@ -158,22 +178,52 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setReciter(id: String) = context.dataStore.edit { it[Keys.RECITER_ID] = id }
     suspend fun setPlaybackSpeed(speed: Float) = context.dataStore.edit { it[Keys.PLAYBACK_SPEED] = speed }
     suspend fun setAutoScroll(enabled: Boolean) = context.dataStore.edit { it[Keys.AUTO_SCROLL] = enabled }
-    suspend fun updateReadingProgress(surah: Int, ayah: Int, page: Int) = context.dataStore.edit { p ->
-        val prevPage = p[Keys.LAST_PAGE] ?: 1
+    /**
+     * Records reading progress without double-counting revisited pages on the same day.
+     * Automatically resets the daily page counter at midnight.
+     */
+    suspend fun updateReadingProgress(surah: Int, ayah: Int, page: Int, isNewDistinctKhatmaPage: Boolean = false, distinctKhatmaTotal: Int = -1) = context.dataStore.edit { p ->
+        val today = currentIsoDate()
+        val storedDate = p[Keys.READ_DATE]
+        val todaySet: MutableSet<String> = if (storedDate == today) {
+            p[Keys.READ_PAGES_TODAY_SET].orEmpty().split(',').filter { it.isNotBlank() }.toMutableSet()
+        } else {
+            mutableSetOf()
+        }
+        val pageKey = page.coerceIn(1, 604).toString()
+        val newlyReadToday = todaySet.add(pageKey)
+        p[Keys.READ_DATE] = today
+        p[Keys.READ_PAGES_TODAY_SET] = todaySet.joinToString(",")
         p[Keys.LAST_SURAH] = surah
         p[Keys.LAST_AYAH] = ayah
-        p[Keys.LAST_PAGE] = page
-        if (page != prevPage) {
-            p[Keys.PAGES_TODAY] = (p[Keys.PAGES_TODAY] ?: 0) + 1
-            val total = (p[Keys.TOTAL_PAGES] ?: 0) + 1
+        p[Keys.LAST_PAGE] = page.coerceIn(1, 604)
+        p[Keys.PAGES_TODAY] = todaySet.size
+
+        if (newlyReadToday && isNewDistinctKhatmaPage) {
+            val total = if (distinctKhatmaTotal >= 0) distinctKhatmaTotal else (p[Keys.TOTAL_PAGES] ?: 0) + 1
             p[Keys.TOTAL_PAGES] = total
-            if (total % 604 == 0) p[Keys.KHATMA_COUNT] = (p[Keys.KHATMA_COUNT] ?: 0) + 1
+            if (distinctKhatmaTotal >= 604) {
+                p[Keys.KHATMA_COUNT] = (p[Keys.KHATMA_COUNT] ?: 0) + 1
+                p[Keys.KHATMA_CYCLE] = (p[Keys.KHATMA_CYCLE] ?: 1) + 1
+            }
+        } else if (distinctKhatmaTotal >= 0) {
+            p[Keys.TOTAL_PAGES] = distinctKhatmaTotal
         }
     }
     suspend fun setDailyGoal(pages: Int) = context.dataStore.edit { it[Keys.DAILY_GOAL] = pages.coerceIn(1, 50) }
     suspend fun setCity(cityId: String) = context.dataStore.edit { it[Keys.CITY_ID] = cityId }
     suspend fun setCalculationMethod(methodId: String) = context.dataStore.edit { it[Keys.CALC_METHOD] = methodId }
     suspend fun setAdhanEnabled(enabled: Boolean) = context.dataStore.edit { it[Keys.ADHAN_ENABLED] = enabled }
+    suspend fun setPrayerAdhanEnabled(prayer: com.example.domain.PrayerName, enabled: Boolean) = context.dataStore.edit { p ->
+        when (prayer) {
+            com.example.domain.PrayerName.FAJR -> p[Keys.ADHAN_FAJR] = enabled
+            com.example.domain.PrayerName.DHUHR -> p[Keys.ADHAN_DHUHR] = enabled
+            com.example.domain.PrayerName.ASR -> p[Keys.ADHAN_ASR] = enabled
+            com.example.domain.PrayerName.MAGHRIB -> p[Keys.ADHAN_MAGHRIB] = enabled
+            com.example.domain.PrayerName.ISHA -> p[Keys.ADHAN_ISHA] = enabled
+            else -> Unit
+        }
+    }
     suspend fun setFajrAdhanSpecial(enabled: Boolean) = context.dataStore.edit { it[Keys.FAJR_SPECIAL] = enabled }
     suspend fun setPreReminderMinutes(min: Int) = context.dataStore.edit { it[Keys.PRE_REMINDER] = min }
     suspend fun setSilentMode(enabled: Boolean) = context.dataStore.edit { it[Keys.SILENT_MODE] = enabled }
@@ -191,5 +241,13 @@ class UserPreferencesRepository(private val context: Context) {
         it[Keys.TASBIH_COUNT] = count
         it[Keys.TASBIH_TARGET] = target
         it[Keys.TASBIH_PHRASE] = phraseIndex
+    }
+
+    private fun currentIsoDate(): String {
+        val cal = java.util.Calendar.getInstance()
+        val y = cal.get(java.util.Calendar.YEAR)
+        val m = cal.get(java.util.Calendar.MONTH) + 1
+        val d = cal.get(java.util.Calendar.DAY_OF_MONTH)
+        return "%04d-%02d-%02d".format(y, m, d)
     }
 }

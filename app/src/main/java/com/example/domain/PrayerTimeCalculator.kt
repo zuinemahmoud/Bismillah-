@@ -49,6 +49,7 @@ data class DailyPrayerTimes(
     val iftarMillis: Long,
     val timeZoneId: String,
     val method: PrayerMethod,
+    val tomorrowFajrMillis: Long = fajrMillis + 86_400_000L,
 ) {
     fun listOfFive(): List<Pair<PrayerName, Long>> = listOf(
         PrayerName.FAJR to fajrMillis,
@@ -63,8 +64,8 @@ data class DailyPrayerTimes(
         for (pair in five) {
             if (pair.second > nowMillis) return pair
         }
-        // After Isha, next prayer is tomorrow's Fajr (+24h approx)
-        return PrayerName.FAJR to (fajrMillis + 86_400_000L)
+        // After Isha, next prayer is exact tomorrow's Fajr
+        return PrayerName.FAJR to tomorrowFajrMillis
     }
 
     fun formatTime(millis: Long): String {
@@ -174,6 +175,7 @@ object PrayerTimeCalculator {
         maghribOffsetMin: Int = 0,
         ishaOffsetMin: Int = 0,
         dateCalendar: Calendar? = null,
+        computeTomorrow: Boolean = true,
     ): DailyPrayerTimes {
         val tz = TimeZone.getTimeZone(timeZoneId)
         val cal = (dateCalendar?.clone() as? Calendar) ?: Calendar.getInstance(tz)
@@ -219,6 +221,24 @@ object PrayerTimeCalculator {
 
         val fajrMs = toMs(fajrBase, fajrOffsetMin)
         val maghribMs = toMs(sunsetBase, method.maghribMarginMin + maghribOffsetMin)
+        val tomorrowFajr = if (computeTomorrow) {
+            val tomorrowCal = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, 1) }
+            calculate(
+                latitude = latitude,
+                longitude = longitude,
+                timeZoneId = timeZoneId,
+                method = method,
+                fajrOffsetMin = fajrOffsetMin,
+                dhuhrOffsetMin = dhuhrOffsetMin,
+                asrOffsetMin = asrOffsetMin,
+                maghribOffsetMin = maghribOffsetMin,
+                ishaOffsetMin = ishaOffsetMin,
+                dateCalendar = tomorrowCal,
+                computeTomorrow = false,
+            ).fajrMillis
+        } else {
+            fajrMs + 86_400_000L
+        }
 
         return DailyPrayerTimes(
             imsakMillis = fajrMs - 10 * 60_000L,
@@ -231,6 +251,7 @@ object PrayerTimeCalculator {
             iftarMillis = maghribMs,
             timeZoneId = timeZoneId,
             method = method,
+            tomorrowFajrMillis = tomorrowFajr,
         )
     }
 

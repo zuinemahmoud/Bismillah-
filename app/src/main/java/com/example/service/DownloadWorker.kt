@@ -84,9 +84,13 @@ class DownloadWorker(
                     val destFile = File(audioDir, "${reciterId}_$surahNum.mp3")
                     val tempFile = File(audioDir, "${reciterId}_$surahNum.mp3.part")
 
-                    val req = Request.Builder().url(existing.url).get().build()
-                    httpClient.newCall(req).execute().use { resp ->
-                        if (!resp.isSuccessful) {
+                    val reqBuilder = Request.Builder().url(existing.url).get()
+                    val existingPartBytes = if (tempFile.exists() && tempFile.length() > 0L) tempFile.length() else 0L
+                    if (existingPartBytes > 0L) {
+                        reqBuilder.header("Range", "bytes=$existingPartBytes-")
+                    }
+                    httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+                        if (!resp.isSuccessful && resp.code != 206) {
                             markFailed(existing, "HTTP ${resp.code}")
                             return@withContext Result.failure()
                         }
@@ -94,25 +98,31 @@ class DownloadWorker(
                             markFailed(existing, "Empty audio body")
                             return@withContext Result.failure()
                         }
-                        val total = body.contentLength().takeIf { it > 0 } ?: existing.estimatedBytes
-                        val md = MessageDigest.getInstance("SHA-256")
-                        var copied = 0L
+                        val isResuming = resp.code == 206 && existingPartBytes > 0L
+                        val startOffset = if (isResuming) existingPartBytes else 0L
+                        val total = if (body.contentLength() > 0) startOffset + body.contentLength() else existing.estimatedBytes
+                        var copied = startOffset
                         var lastReportedPct = -1
 
                         body.byteStream().use { input ->
-                            FileOutputStream(tempFile).use { output ->
+                            FileOutputStream(tempFile, isResuming).use { output ->
                                 val buf = ByteArray(16 * 1024)
                                 var read: Int
                                 while (input.read(buf).also { read = it } != -1) {
                                     if (isStopped) {
-                                        tempFile.delete()
+                                        // Preserve .part file for HTTP Range resume
                                         db.downloadDao().upsertDownload(
-                                            existing.copy(status = "PAUSED", updatedAt = System.currentTimeMillis())
+                                            existing.copy(
+                                                status = "PAUSED",
+                                                downloadedBytes = copied,
+                                                estimatedBytes = total,
+                                                progress = ((copied * 100L) / total.coerceAtLeast(1L)).toInt().coerceIn(0, 99),
+                                                updatedAt = System.currentTimeMillis()
+                                            )
                                         )
                                         return@withContext Result.retry()
                                     }
                                     output.write(buf, 0, read)
-                                    md.update(buf, 0, read)
                                     copied += read
                                     val pct = ((copied * 100L) / total.coerceAtLeast(1L)).toInt().coerceIn(0, 99)
                                     if (pct != lastReportedPct && pct % 4 == 0) {
@@ -135,12 +145,19 @@ class DownloadWorker(
                             tempFile.copyTo(destFile, overwrite = true)
                             tempFile.delete()
                         }
+                        // Compute final SHA-256 over the full assembled file (works accurately even after resume)
+                        val md = MessageDigest.getInstance("SHA-256")
+                        destFile.inputStream().buffered().use { fis ->
+                            val buf = ByteArray(16 * 1024)
+                            var r: Int
+                            while (fis.read(buf).also { r = it } != -1) md.update(buf, 0, r)
+                        }
                         val hash = md.digest().joinToString("") { "%02x".format(it) }
                         db.downloadDao().upsertDownload(
                             existing.copy(
                                 status = "COMPLETED",
-                                downloadedBytes = copied,
-                                estimatedBytes = copied,
+                                downloadedBytes = destFile.length(),
+                                estimatedBytes = destFile.length(),
                                 progress = 100,
                                 localPath = destFile.absolutePath,
                                 sha256 = hash,
@@ -189,7 +206,7 @@ class DownloadWorker(
                 .addTag("rafiq_download_$downloadId")
                 .build()
             WorkManager.getInstance(context)
-                .enqueueUniqueWork("dl_$downloadId", ExistingWorkPolicy.REPLACE, req)
+                .enqueueUniqueWork("dl_$downloadId", ExistingWorkPolicy.KEEP, req)
         }
 
         fun cancel(context: Context, downloadId: String) {

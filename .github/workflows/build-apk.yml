@@ -196,6 +196,24 @@ jobs:
             echo "Using existing debug.keystore."
           fi
 
+      - name: Verify Kotlin compilation
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew :app:compileDebugKotlin --no-daemon --stacktrace
+
+      - name: Run unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Run Android Lint
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew :app:lintDebug --no-daemon
+
       - name: Build Debug APK
         shell: bash
         run: |

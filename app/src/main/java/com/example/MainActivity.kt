@@ -54,6 +54,7 @@ import com.example.ui.components.MiniAudioPlayerBar
 import com.example.ui.screens.AsmaUlHusnaScreen
 import com.example.ui.screens.AssistantScreen
 import com.example.ui.screens.AudioPlayerScreen
+import com.example.ui.screens.BookReaderScreen
 import com.example.ui.screens.CompanionScreen
 import com.example.ui.screens.DownloadsScreen
 import com.example.ui.screens.HomeScreen
@@ -77,6 +78,7 @@ private sealed class ActiveScreen {
     data object Companion : ActiveScreen()
     data object Assistant : ActiveScreen()
     data class QuranReader(val surah: Int, val ayah: Int) : ActiveScreen()
+    data class BookReader(val bookId: String) : ActiveScreen()
     data object AudioPlayer : ActiveScreen()
     data object Downloads : ActiveScreen()
     data class Prayer(val startOnQibla: Boolean = false) : ActiveScreen()
@@ -113,6 +115,8 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
     val memorization by viewModel.memorization.collectAsStateWithLifecycle()
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
     val totalDownloadBytes by viewModel.totalDownloadBytes.collectAsStateWithLifecycle()
+    val libraryBooks by viewModel.libraryBooks.collectAsStateWithLifecycle()
+    val libraryBytesUsed by viewModel.libraryBytesUsed.collectAsStateWithLifecycle()
     val reports by viewModel.reports.collectAsStateWithLifecycle()
     val audioState by viewModel.audioState.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
@@ -319,7 +323,21 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
                             onBack = { navigateToRootTab(activeTab) }
                         )
 
-                        is ActiveScreen.Library -> LibraryScreen(settings = settings)
+                        is ActiveScreen.Library -> LibraryScreen(
+                            settings = settings,
+                            books = libraryBooks,
+                            libraryBytesUsed = libraryBytesUsed,
+                            onOpenBook = { id -> activeScreen = ActiveScreen.BookReader(id) },
+                            onToggleBookFavorite = { id, fav -> viewModel.toggleLibraryFavorite(id, fav) },
+                            onImportLocalBook = { uri -> viewModel.importLocalBook(uri) }
+                        )
+
+                        is ActiveScreen.BookReader -> BookReaderScreen(
+                            bookId = screen.bookId,
+                            viewModel = viewModel,
+                            settings = settings,
+                            onBack = { navigateToRootTab(2) }
+                        )
 
                         is ActiveScreen.Companion -> CompanionScreen(
                             settings = settings,

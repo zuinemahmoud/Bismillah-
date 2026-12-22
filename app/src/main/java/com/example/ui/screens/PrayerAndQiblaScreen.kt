@@ -259,6 +259,24 @@ fun PrayerAndQiblaScreen(
                                 Text(s.fajrSpecialSound, style = MaterialTheme.typography.bodyMedium)
                                 Switch(checked = settings.fajrAdhanSpecial, onCheckedChange = { viewModel.setFajrAdhanSpecial(it) })
                             }
+                            if (settings.adhanEnabled) {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    val perPrayer = listOf(
+                                        PrayerName.FAJR to settings.adhanFajr,
+                                        PrayerName.DHUHR to settings.adhanDhuhr,
+                                        PrayerName.ASR to settings.adhanAsr,
+                                        PrayerName.MAGHRIB to settings.adhanMaghrib,
+                                        PrayerName.ISHA to settings.adhanIsha,
+                                    )
+                                    items(perPrayer, key = { it.first.name }) { (pName, enabled) ->
+                                        FilterChip(
+                                            selected = enabled,
+                                            onClick = { viewModel.setPrayerAdhanEnabled(pName, !enabled) },
+                                            label = { Text(prayerDisplayName(pName, s)) }
+                                        )
+                                    }
+                                }
+                            }
                             Text("${s.preReminder}: ${settings.preReminderMinutes} min", style = MaterialTheme.typography.labelLarge)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf(0, 5, 10, 15, 30).forEach { min ->

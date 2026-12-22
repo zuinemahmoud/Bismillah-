@@ -136,3 +136,117 @@ interface DownloadDao {
     @Query("SELECT COALESCE(SUM(downloadedBytes), 0) FROM downloads WHERE status = 'COMPLETED'")
     fun observeTotalBytesUsed(): Flow<Long>
 }
+
+@Dao
+interface LibraryDao {
+    @Query("SELECT * FROM library_books ORDER BY isFavorite DESC, isDownloaded DESC, titleLatin ASC")
+    fun observeAllBooks(): Flow<List<LibraryBookEntity>>
+
+    @Query("SELECT * FROM library_books WHERE id = :id LIMIT 1")
+    suspend fun getBook(id: String): LibraryBookEntity?
+
+    @Query("SELECT COUNT(*) FROM library_books")
+    suspend fun countBooks(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertBooks(books: List<LibraryBookEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertBook(book: LibraryBookEntity)
+
+    @Query("UPDATE library_books SET isFavorite = :favorite WHERE id = :bookId")
+    suspend fun setFavorite(bookId: String, favorite: Boolean)
+
+    @Query("DELETE FROM library_books WHERE id = :bookId")
+    suspend fun deleteBook(bookId: String)
+
+    // Chapters: lightweight headers for TOC (never loads full text into RAM)
+    @Query("SELECT bookId, chapterIndex, title, pageLabel, charCount FROM library_chapters WHERE bookId = :bookId ORDER BY chapterIndex ASC")
+    suspend fun getChapterHeaders(bookId: String): List<ChapterHeader>
+
+    @Query("SELECT * FROM library_chapters WHERE bookId = :bookId AND chapterIndex = :chapterIndex LIMIT 1")
+    suspend fun getChapter(bookId: String, chapterIndex: Int): LibraryChapterEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertChapters(chapters: List<LibraryChapterEntity>)
+
+    @Query("DELETE FROM library_chapters WHERE bookId = :bookId")
+    suspend fun deleteChapters(bookId: String)
+
+    @Query(
+        """
+        SELECT * FROM library_chapters
+        WHERE bookId = :bookId AND (title LIKE '%' || :query || '%' OR content LIKE '%' || :query || '%')
+        ORDER BY chapterIndex ASC LIMIT 40
+        """
+    )
+    suspend fun searchInBook(bookId: String, query: String): List<LibraryChapterEntity>
+
+    @Query(
+        """
+        SELECT * FROM library_chapters
+        WHERE title LIKE '%' || :query || '%' OR content LIKE '%' || :query || '%'
+        ORDER BY bookId ASC, chapterIndex ASC LIMIT 12
+        """
+    )
+    suspend fun searchAllChapters(query: String): List<LibraryChapterEntity>
+
+    // Bookmarks
+    @Query("SELECT * FROM library_bookmarks WHERE bookId = :bookId ORDER BY createdAt DESC")
+    fun observeBookmarksForBook(bookId: String): Flow<List<LibraryBookmarkEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBookmark(bookmark: LibraryBookmarkEntity)
+
+    @Query("DELETE FROM library_bookmarks WHERE id = :id")
+    suspend fun deleteBookmark(id: Long)
+
+    @Query("DELETE FROM library_bookmarks WHERE bookId = :bookId")
+    suspend fun deleteBookmarksForBook(bookId: String)
+
+    // Reading progress
+    @Query("SELECT * FROM library_progress ORDER BY updatedAt DESC")
+    fun observeAllProgress(): Flow<List<LibraryProgressEntity>>
+
+    @Query("SELECT * FROM library_progress WHERE bookId = :bookId LIMIT 1")
+    suspend fun getProgress(bookId: String): LibraryProgressEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertProgress(progress: LibraryProgressEntity)
+
+    @Query("DELETE FROM library_progress WHERE bookId = :bookId")
+    suspend fun deleteProgress(bookId: String)
+
+    @Query("SELECT COALESCE(SUM(fileSizeBytes), 0) FROM library_books WHERE isDownloaded = 1 OR accessType = 'LOCAL_IMPORT'")
+    fun observeLibraryBytesUsed(): Flow<Long>
+}
+
+data class ChapterHeader(
+    val bookId: String,
+    val chapterIndex: Int,
+    val title: String,
+    val pageLabel: String,
+    val charCount: Int,
+)
+
+@Dao
+interface KhatmaDao {
+    @Query("SELECT * FROM khatma_pages ORDER BY page ASC")
+    fun observeReadPages(): Flow<List<KhatmaPageEntity>>
+
+    @Query("SELECT COUNT(DISTINCT page) FROM khatma_pages WHERE cycleNumber = :cycle")
+    suspend fun countDistinctPagesInCycle(cycle: Int): Int
+
+    @Query("SELECT * FROM khatma_pages WHERE page = :page LIMIT 1")
+    suspend fun getPage(page: Int): KhatmaPageEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPage(entry: KhatmaPageEntity)
+
+    @Query("DELETE FROM khatma_pages WHERE cycleNumber < :currentCycle")
+    suspend fun purgeOldCycles(currentCycle: Int)
+
+    @Query("DELETE FROM khatma_pages")
+    suspend fun clearAll()
+}
+

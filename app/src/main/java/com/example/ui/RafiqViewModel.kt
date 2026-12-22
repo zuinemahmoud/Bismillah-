@@ -6,13 +6,20 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.RafiqApplication
 import com.example.ai.AiChatMessage
+import com.example.ai.AiSourceCitation
 import com.example.data.catalog.IslamicCatalog
 import com.example.data.catalog.QuranCatalog
 import com.example.data.local.AyahEntity
 import com.example.data.local.BookmarkEntity
+import com.example.data.local.ChapterHeader
 import com.example.data.local.CollectionEntity
 import com.example.data.local.CorrectionReportEntity
 import com.example.data.local.DownloadItemEntity
+import com.example.data.local.KhatmaPageEntity
+import com.example.data.local.LibraryBookEntity
+import com.example.data.local.LibraryBookmarkEntity
+import com.example.data.local.LibraryChapterEntity
+import com.example.data.local.LibraryProgressEntity
 import com.example.data.local.MemorizationProgressEntity
 import com.example.data.local.NoteEntity
 import com.example.data.local.ReadingHistoryEntity
@@ -51,6 +58,9 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as RafiqApplication
     private val prefs = app.preferences
     private val repo = app.quranRepository
+    private val libraryRepo = app.libraryRepository
+    private val bookImporter = app.bookImporter
+    private val khatmaDao = app.database.khatmaDao()
     val audio = app.audioController
     private val aiAssistant = app.aiAssistant
 
@@ -84,6 +94,12 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     val totalDownloadBytes: StateFlow<Long> = repo.totalDownloadBytes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
 
+    val libraryBooks: StateFlow<List<LibraryBookEntity>> = libraryRepo.books
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val libraryBytesUsed: StateFlow<Long> = libraryRepo.totalLibraryBytes
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
+
     val audioState: StateFlow<AudioPlaybackState> = audio.state
 
     // Quran fetch & search states
@@ -110,6 +126,7 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             repo.ensureSeeded()
+            libraryRepo.ensureSeeded()
         }
     }
 
@@ -154,8 +171,72 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
 
     fun markReadingProgress(surah: Int, ayah: Int, page: Int) {
         viewModelScope.launch {
-            prefs.updateReadingProgress(surah, ayah, page)
-            repo.logReading(surah, ayah, page)
+            val safePage = page.coerceIn(1, 604)
+            val cycle = settings.value.khatmaCycle
+            val existingPage = khatmaDao.getPage(safePage)
+            val isNewInCycle = existingPage == null || existingPage.cycleNumber < cycle
+            khatmaDao.upsertPage(
+                KhatmaPageEntity(
+                    page = safePage,
+                    cycleNumber = cycle,
+                    firstReadAt = existingPage?.firstReadAt ?: System.currentTimeMillis(),
+                    lastReadAt = System.currentTimeMillis()
+                )
+            )
+            val distinctCount = khatmaDao.countDistinctPagesInCycle(cycle)
+            prefs.updateReadingProgress(
+                surah = surah,
+                ayah = ayah,
+                page = safePage,
+                isNewDistinctKhatmaPage = isNewInCycle,
+                distinctKhatmaTotal = distinctCount
+            )
+            repo.logReading(surah, ayah, safePage)
+        }
+    }
+
+    // ---- Universal Islamic Library ----
+
+    fun importLocalBook(uri: android.net.Uri) {
+        viewModelScope.launch {
+            _toastMessage.value = "Importation de l'ouvrage en cours..."
+            val result = bookImporter.importFromUri(uri)
+            result.onSuccess { imported ->
+                libraryRepo.saveImportedBook(imported.book, imported.chapters)
+                _toastMessage.value = "Importé : ${imported.book.titleLatin} (${imported.book.totalChapters} sections)"
+            }.onFailure { err ->
+                _toastMessage.value = "Échec de l'import : ${err.localizedMessage ?: "format non pris en charge"}"
+            }
+        }
+    }
+
+    suspend fun getLibraryBook(bookId: String): LibraryBookEntity? = libraryRepo.getBook(bookId)
+    suspend fun getLibraryChapterHeaders(bookId: String): List<ChapterHeader> = libraryRepo.getChapterHeaders(bookId)
+    suspend fun getLibraryChapter(bookId: String, chapterIndex: Int): LibraryChapterEntity? = libraryRepo.getChapter(bookId, chapterIndex)
+    suspend fun searchInLibraryBook(bookId: String, query: String): List<LibraryChapterEntity> = libraryRepo.searchInBook(bookId, query)
+    fun observeLibraryBookmarks(bookId: String): Flow<List<LibraryBookmarkEntity>> = libraryRepo.observeBookmarksForBook(bookId)
+    suspend fun getLibraryProgress(bookId: String): LibraryProgressEntity? = libraryRepo.getProgress(bookId)
+
+    fun toggleLibraryFavorite(bookId: String, favorite: Boolean) {
+        viewModelScope.launch { libraryRepo.toggleFavorite(bookId, favorite) }
+    }
+
+    fun addLibraryBookmark(bookId: String, chapterIndex: Int, pageIndex: Int, label: String, excerpt: String) {
+        viewModelScope.launch { libraryRepo.addBookmark(bookId, chapterIndex, pageIndex, label, excerpt) }
+    }
+
+    fun deleteLibraryBookmark(id: Long) {
+        viewModelScope.launch { libraryRepo.deleteBookmark(id) }
+    }
+
+    fun saveLibraryProgress(bookId: String, chapterIndex: Int, pageIndex: Int, addSeconds: Long = 0L) {
+        viewModelScope.launch { libraryRepo.saveProgress(bookId, chapterIndex, pageIndex, addSeconds = addSeconds) }
+    }
+
+    fun deleteLibraryBook(book: LibraryBookEntity) {
+        viewModelScope.launch {
+            libraryRepo.deleteBookAndFile(book)
+            _toastMessage.value = "Ouvrage supprimé de l'appareil."
         }
     }
 
@@ -209,6 +290,11 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
         val meta = QuranCatalog.surahByNumber(surahNumber) ?: return
         val id = "text_$surahNumber"
         viewModelScope.launch {
+            val already = downloads.value.find { it.id == id && it.status == "COMPLETED" }
+            if (already != null) {
+                _toastMessage.value = "${meta.nameLatin} est déjà téléchargée hors ligne."
+                return@launch
+            }
             val item = DownloadItemEntity(
                 id = id,
                 title = "${meta.nameLatin} · ${meta.nameArabic}",
@@ -230,6 +316,11 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
         val reciter = IslamicCatalog.reciters.find { it.id == reciterId } ?: IslamicCatalog.reciters.first()
         val id = "audio_${reciter.id}_$surahNumber"
         viewModelScope.launch {
+            val already = downloads.value.find { it.id == id && it.status == "COMPLETED" }
+            if (already != null && already.localPath?.let { File(it).exists() } == true) {
+                _toastMessage.value = "${meta.nameLatin} (${reciter.nameLatin}) est déjà disponible hors ligne."
+                return@launch
+            }
             val item = DownloadItemEntity(
                 id = id,
                 title = "${meta.nameLatin} · ${reciter.nameLatin}",
@@ -309,24 +400,62 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             try {
-                // Ground response with real local Quran/Tafsir excerpts when relevant
+                // Multi-source documentary retrieval BEFORE AI generation
+                val citations = mutableListOf<AiSourceCitation>()
+                val excerptLines = mutableListOf<String>()
+
                 val matchingAyahs = repo.searchAyahs(trimmed).take(3)
-                val contextSnippet = matchingAyahs.joinToString("\n") { a ->
-                    "Surah ${a.surahNumber}:${a.ayahNumber} — ${a.textUthmani} | FR: ${a.translationFr} | EN: ${a.translationEn} | Al-Muyassar: ${a.tafsirMuyassar}"
+                matchingAyahs.forEach { a ->
+                    val sName = QuranCatalog.surahByNumber(a.surahNumber)?.nameLatin ?: "Surah ${a.surahNumber}"
+                    citations += AiSourceCitation("QURAN", "Coran $sName ${a.surahNumber}:${a.ayahNumber}", a.source)
+                    excerptLines += "Surah $sName (${a.surahNumber}:${a.ayahNumber}) — ${a.textUthmani} | FR: ${a.translationFr} | Al-Muyassar: ${a.tafsirMuyassar} | Ibn Kathir: ${a.tafsirIbnKathir} | As-Sa'di: ${a.tafsirSadi}"
+                }
+
+                val qLower = trimmed.lowercase()
+                val keywords = qLower.split(Regex("[\\s,.;:?!'\"()]+")).filter { it.length >= 4 }.take(6)
+                val matchingHadiths = IslamicCatalog.hadiths.filter { h ->
+                    val hay = "${h.arabic} ${h.fr} ${h.en} ${h.topic} ${h.collection}".lowercase()
+                    keywords.any { it in hay }
+                }.take(2)
+                matchingHadiths.forEach { h ->
+                    citations += AiSourceCitation("HADITH", "${h.collection} (${h.reference})", h.grading)
+                    excerptLines += "Hadith [${h.collection} - ${h.reference} - ${h.grading}]: ${h.arabic} | FR: ${h.fr}"
+                }
+
+                val matchingArticles = IslamicCatalog.libraryArticles.filter { art ->
+                    val hay = "${art.titleAr} ${art.titleFr} ${art.bodyFr} ${art.category}".lowercase()
+                    keywords.any { it in hay }
+                }.take(2)
+                matchingArticles.forEach { art ->
+                    citations += AiSourceCitation("ARTICLE", art.titleFr, "${art.author} · ${art.reference}")
+                    excerptLines += "Article [${art.titleFr} - ${art.author} - ${art.reference}]: ${art.bodyFr}"
+                }
+
+                val matchingChapters = libraryRepo.searchAllChapters(trimmed).take(2)
+                matchingChapters.forEach { ch ->
+                    val bookMeta = libraryRepo.getBook(ch.bookId)
+                    val bookLabel = bookMeta?.titleLatin ?: ch.bookId
+                    citations += AiSourceCitation("BOOK", "$bookLabel (${ch.pageLabel.ifBlank { ch.title }})", bookMeta?.authorLatin ?: "Bibliothèque locale")
+                    excerptLines += "Book [$bookLabel - ${bookMeta?.authorLatin ?: ""} - ${ch.title}]: ${ch.content.take(500)}"
                 }
 
                 val fullReply = aiAssistant.askStream(
                     question = trimmed,
                     history = priorHistory,
                     lang = settings.value.language,
-                    contextSnippet = contextSnippet,
+                    contextSnippet = excerptLines.joinToString("\n"),
                     onChunk = { partial ->
                         _aiState.value = AiUiState.Streaming(partial)
                     }
                 )
                 if (fullReply.isNotBlank()) {
                     _chatMessages.update {
-                        it + AiChatMessage(id = UUID.randomUUID().toString(), isUser = false, text = fullReply)
+                        it + AiChatMessage(
+                            id = UUID.randomUUID().toString(),
+                            isUser = false,
+                            text = fullReply,
+                            sources = citations.distinctBy { c -> c.label }
+                        )
                     }
                     _aiState.value = AiUiState.Idle
                 } else {
@@ -380,6 +509,10 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun setAdhanEnabled(enabled: Boolean) = viewModelScope.launch {
         prefs.setAdhanEnabled(enabled)
+        scheduleAdhanNotifications()
+    }
+    fun setPrayerAdhanEnabled(prayer: com.example.domain.PrayerName, enabled: Boolean) = viewModelScope.launch {
+        prefs.setPrayerAdhanEnabled(prayer, enabled)
         scheduleAdhanNotifications()
     }
     fun setFajrAdhanSpecial(enabled: Boolean) = viewModelScope.launch {

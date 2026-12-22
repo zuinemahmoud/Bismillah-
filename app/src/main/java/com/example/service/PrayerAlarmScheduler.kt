@@ -79,7 +79,16 @@ object PrayerAlarmScheduler {
         )
         val now = System.currentTimeMillis()
         times.listOfFive().forEachIndexed { idx, (name, timeMs) ->
-            val targetMs = if (timeMs > now) timeMs else timeMs + 86_400_000L
+            val enabledForPrayer = when (name) {
+                PrayerName.FAJR -> settings.adhanFajr
+                PrayerName.DHUHR -> settings.adhanDhuhr
+                PrayerName.ASR -> settings.adhanAsr
+                PrayerName.MAGHRIB -> settings.adhanMaghrib
+                PrayerName.ISHA -> settings.adhanIsha
+                else -> false
+            }
+            if (!enabledForPrayer) return@forEachIndexed
+            val targetMs = if (timeMs > now) timeMs else if (name == PrayerName.FAJR) times.tomorrowFajrMillis else timeMs + 86_400_000L
             scheduleSingle(context, am, 1000 + idx, targetMs, name, name == PrayerName.FAJR && settings.fajrAdhanSpecial, false)
             if (settings.preReminderMinutes > 0) {
                 val reminderMs = targetMs - settings.preReminderMinutes * 60_000L
@@ -126,6 +135,12 @@ object PrayerAlarmScheduler {
         isFajrSpecial: Boolean = false,
         notificationId: Int = 7001,
     ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                context, android.Manifest.permission.POST_NOTIFICATIONS
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (!granted) return
+        }
         ensureChannels(context)
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
