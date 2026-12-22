@@ -2,12 +2,20 @@ name: Build Rafiq Islam APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -19,25 +27,209 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Ensure debug keystore exists for signingConfig
+      - name: Verify Java environment
         run: |
+          java -version
+          echo "JAVA_HOME=${JAVA_HOME}"
+
+      - name: Set up Gradle (with safe dependency cache)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: false
+          cache-encryption-key: ''
+
+      - name: Set up and verify Android SDK (API 37)
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          mkdir -p "$SDK_ROOT"
+          echo "Using SDK_ROOT=$SDK_ROOT"
+
+          # Locate existing sdkmanager (preinstalled on ubuntu-latest)
+          SDKMANAGER=""
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          else
+            FOUND="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
+            if [ -n "$FOUND" ] && [ -x "$FOUND" ]; then
+              SDKMANAGER="$FOUND"
+            elif command -v sdkmanager >/dev/null 2>&1; then
+              SDKMANAGER="$(command -v sdkmanager)"
+            fi
+          fi
+
+          # Fallback: download official Google cmdline-tools only if absent
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager not found; downloading official Android commandlinetools..."
+            TMP_ZIP="/tmp/commandlinetools-linux.zip"
+            TMP_DIR="/tmp/cmdline-tools-extract"
+            rm -rf "$TMP_ZIP" "$TMP_DIR"
+            mkdir -p "$TMP_DIR" "$SDK_ROOT/cmdline-tools"
+            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o "$TMP_ZIP"
+            unzip -q "$TMP_ZIP" -d "$TMP_DIR"
+            rm -rf "$SDK_ROOT/cmdline-tools/latest"
+            mv "$TMP_DIR/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
+            chmod +x "$SDK_ROOT/cmdline-tools/latest/bin/"*
+            rm -rf "$TMP_ZIP" "$TMP_DIR"
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          fi
+
+          if [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::Android sdkmanager could not be located or installed."
+            exit 1
+          fi
+
+          echo "Using sdkmanager: $SDKMANAGER"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+
+          # Accept SDK licenses non-interactively (avoid SIGPIPE exit 141 from yes)
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null
+          set -o pipefail
+
+          # Resolve API 37 platform package ID (android-37.0 or android-37)
+          # Store list in a temp file to avoid SIGPIPE under set -euo pipefail
+          SDK_LIST_FILE="$(mktemp)"
+          trap 'rm -f "$SDK_LIST_FILE"' EXIT
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --list > "$SDK_LIST_FILE" 2>/dev/null || true
+
+          PLATFORM_PKG=""
+          for candidate in "platforms;android-37.0" "platforms;android-37"; do
+            if [ -d "$SDK_ROOT/platforms/${candidate#platforms;}" ] || grep -qF "$candidate" "$SDK_LIST_FILE"; then
+              PLATFORM_PKG="$candidate"
+              break
+            fi
+          done
+
+          if [ -z "$PLATFORM_PKG" ]; then
+            echo "::error::Android API 37 platform package is not available in the SDK repository."
+            echo "Available android-3x platforms:"
+            grep -E "platforms;android-3[0-9]" "$SDK_LIST_FILE" | head -n 30 || true
+            exit 1
+          fi
+
+          BUILD_TOOLS_PKG="build-tools;37.0.0"
+          if [ ! -d "$SDK_ROOT/build-tools/37.0.0" ] && ! grep -qF "$BUILD_TOOLS_PKG" "$SDK_LIST_FILE"; then
+            ALT_BT="$(grep -oE 'build-tools;37\.[0-9]+\.[0-9]+' "$SDK_LIST_FILE" | sort -V | tail -n 1 || true)"
+            if [ -n "$ALT_BT" ]; then
+              BUILD_TOOLS_PKG="$ALT_BT"
+            else
+              echo "::error::Android build-tools 37.x is not available in the SDK repository."
+              exit 1
+            fi
+          fi
+
+          echo "Installing SDK packages: platform-tools, $PLATFORM_PKG, $BUILD_TOOLS_PKG"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platform-tools" "$PLATFORM_PKG" "$BUILD_TOOLS_PKG"
+
+          echo "=== Installed Android SDK Components ==="
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --list_installed
+
+          # Explicit post-install assertions
+          [ -d "$SDK_ROOT/platform-tools" ] || { echo "::error::Missing platform-tools directory"; exit 1; }
+          PLATFORM_DIR="$SDK_ROOT/platforms/${PLATFORM_PKG#platforms;}"
+          [ -d "$PLATFORM_DIR" ] || { echo "::error::Missing platform directory: $PLATFORM_DIR"; exit 1; }
+          BT_DIR="$SDK_ROOT/build-tools/${BUILD_TOOLS_PKG#build-tools;}"
+          [ -d "$BT_DIR" ] || { echo "::error::Missing build-tools directory: $BT_DIR"; exit 1; }
+
+          echo "Android SDK verified successfully: ANDROID_HOME=$SDK_ROOT, $PLATFORM_PKG, $BUILD_TOOLS_PKG"
+
+      - name: Verify Gradle Wrapper and generate debug keystore
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f gradlew ]; then
+            echo "::error::gradlew wrapper script is missing from repository root."
+            exit 1
+          fi
+          chmod +x gradlew
+          ./gradlew --version
+
           if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v -keystore debug.keystore \
+            keytool -genkeypair -keystore debug.keystore \
               -storepass android -alias androiddebugkey -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+              -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
+            echo "Generated debug.keystore for debugConfig signing (no key material logged)."
+          else
+            echo "Using existing debug.keystore."
           fi
 
       - name: Build Debug APK
+        shell: bash
         run: |
-          chmod +x gradlew || true
-          ./gradlew :app:assembleDebug --no-daemon
+          set -euo pipefail
+          echo "ANDROID_HOME=${ANDROID_HOME}"
+          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT}"
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Validate APK integrity, package ID, and SHA-256
+        id: validate_apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          EXPECTED_PKG="com.aistudio.rafiqislam.kqmwzp"
+
+          if [ ! -f "$APK_PATH" ]; then
+            echo "::error::Expected APK not found at $APK_PATH"
+            exit 1
+          fi
+
+          if [ ! -s "$APK_PATH" ]; then
+            echo "::error::APK file is empty: $APK_PATH"
+            exit 1
+          fi
+
+          # Validate ZIP/APK structure
+          unzip -t "$APK_PATH" > /dev/null
+          echo "ZIP/APK archive structure validated."
+
+          # Inspect package ID with aapt2
+          AAPT2="$(find "${ANDROID_SDK_ROOT}/build-tools" -name aapt2 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -z "$AAPT2" ] || [ ! -x "$AAPT2" ]; then
+            echo "::error::aapt2 binary not found in Android SDK build-tools."
+            exit 1
+          fi
+
+          BADGING_FULL="$("$AAPT2" dump badging "$APK_PATH")"
+          BADGING="$(printf '%s\n' "$BADGING_FULL" | sed -n '1,5p')"
+          echo "$BADGING"
+          ACTUAL_PKG="$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | sed -n '1p')"
+          if [ "$ACTUAL_PKG" != "$EXPECTED_PKG" ]; then
+            echo "::error::Package ID mismatch! Expected '$EXPECTED_PKG', got '$ACTUAL_PKG'."
+            exit 1
+          fi
+
+          APK_SIZE_BYTES="$(stat -c%s "$APK_PATH")"
+          APK_SIZE_HUMAN="$(du -h "$APK_PATH" | cut -f1)"
+          APK_SHA256="$(sha256sum "$APK_PATH" | awk '{print $1}')"
+
+          echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
+          echo "apk_size=$APK_SIZE_HUMAN ($APK_SIZE_BYTES bytes)" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
+          echo "apk_package=$ACTUAL_PKG" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## Rafiq Islam — Debug APK Build Summary"
+            echo ""
+            echo "| Field | Value |"
+            echo "| :--- | :--- |"
+            echo "| Status | **Success (validated)** |"
+            echo "| File | \`app-debug.apk\` |"
+            echo "| Path | \`$APK_PATH\` |"
+            echo "| Package ID | \`$ACTUAL_PKG\` |"
+            echo "| Size | \`$APK_SIZE_HUMAN\` ($APK_SIZE_BYTES bytes) |"
+            echo "| SHA-256 | \`$APK_SHA256\` |"
+            echo "| Artifact | \`rafiq-islam-debug-apk\` (30 days retention) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "APK validated: $ACTUAL_PKG | $APK_SIZE_HUMAN | SHA-256: $APK_SHA256"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -45,3 +237,4 @@ jobs:
           name: rafiq-islam-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 30
+          if-no-files-found: error
