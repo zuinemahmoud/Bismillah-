@@ -84,7 +84,7 @@ fun IslamicCalendarScreen(
     val hijriRaw = remember { PrayerTimeCalculator.gregorianToHijri() }
     val hijriAdjusted = remember(settings.hijriOffsetDays) { PrayerTimeCalculator.gregorianToHijri(calAdjusted) }
     val gregFormatted = remember(settings.language) {
-        DateFormat.getDateInstance(DateFormat.FULL, Locale(settings.language.code)).format(Calendar.getInstance().time)
+        DateFormat.getDateInstance(DateFormat.FULL, Locale.forLanguageTag(settings.language.code)).format(Calendar.getInstance().time)
     }
 
     val isWhiteDay = hijriAdjusted.day in 13..15

@@ -3,6 +3,7 @@ package com.example.ai
 import android.util.Log
 import com.example.i18n.AppLanguage
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
@@ -189,6 +190,16 @@ class IslamicAiAssistant(
         userPrompt: String,
         onChunk: (String) -> Unit,
     ): String {
+        try {
+            FirebaseApp.getInstance()
+        } catch (e: IllegalStateException) {
+            throw AiProviderException(
+                "Gemini (Firebase) n'est pas configuré dans cette build sans google-services.json. " +
+                    "L'application fonctionne hors ligne et avec toute API OpenAI-compatible (Paramètres → IA).",
+                isTransient = false,
+                cause = e,
+            )
+        }
         val chatHistory = history.takeLast(8).map { msg ->
             content(if (msg.isUser) "user" else "model") { text(msg.text) }
         }

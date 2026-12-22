@@ -184,6 +184,75 @@ jobs:
             echo "Using existing debug.keystore."
           fi
 
+      - name: Cache Robolectric Android SDK dependencies (~/.m2)
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ runner.os }}-robolectric-sdk-v1-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-robolectric-sdk-v1-
+
+      - name: Pre-fetch & verify Robolectric Android 16 SDK (API 36)
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ROBO_SDK_COORD="16-robolectric-13921718-i7"
+          M2_DIR="${HOME}/.m2/repository/org/robolectric/android-all-instrumented/${ROBO_SDK_COORD}"
+          PRIMARY_BASE="https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented/${ROBO_SDK_COORD}"
+          FALLBACK_BASE="https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/${ROBO_SDK_COORD}"
+          mkdir -p "$M2_DIR"
+
+          download_with_retry() {
+            local rel="$1"
+            local dest="$2"
+            local tmp="${dest}.tmp"
+            rm -f "$tmp"
+            if curl -fsSL --retry 6 --retry-delay 5 --retry-all-errors --connect-timeout 20 --max-time 300 \
+              -A "Bismillah-CI-Gradle/1.0" "${PRIMARY_BASE}/${rel}" -o "$tmp"; then
+              mv "$tmp" "$dest"
+              return 0
+            fi
+            echo "::warning::Primary Maven Central fetch failed for ${rel}; trying fallback mirror..."
+            rm -f "$tmp"
+            curl -fsSL --retry 6 --retry-delay 5 --retry-all-errors --connect-timeout 20 --max-time 300 \
+              -A "Bismillah-CI-Gradle/1.0" "${FALLBACK_BASE}/${rel}" -o "$tmp"
+            mv "$tmp" "$dest"
+          }
+
+          verify_sha512() {
+            local file="$1"
+            local sha_file="${file}.sha512"
+            [ -s "$file" ] && [ -s "$sha_file" ] || return 1
+            local expected actual
+            expected="$(tr -d ' \r\n' < "$sha_file")"
+            actual="$(sha512sum "$file" | awk '{print $1}')"
+            [ "$expected" = "$actual" ]
+          }
+
+          for ext in pom jar; do
+            ART="android-all-instrumented-${ROBO_SDK_COORD}.${ext}"
+            LOCAL_ART="${M2_DIR}/${ART}"
+            LOCAL_SHA="${LOCAL_ART}.sha512"
+
+            if verify_sha512 "$LOCAL_ART"; then
+              echo "Cached & SHA-512 verified: ${ART}"
+              continue
+            fi
+
+            echo "Fetching ${ART} + SHA-512 from Apache Maven Central..."
+            rm -f "$LOCAL_ART" "$LOCAL_SHA"
+            download_with_retry "${ART}.sha512" "$LOCAL_SHA"
+            download_with_retry "${ART}" "$LOCAL_ART"
+
+            if ! verify_sha512 "$LOCAL_ART"; then
+              echo "::error::SHA-512 verification failed for ${ART}; purging corrupt file."
+              rm -f "$LOCAL_ART" "$LOCAL_SHA"
+              exit 1
+            fi
+            echo "Verified ${ART} ($(du -h "$LOCAL_ART" | cut -f1))."
+          done
+
       - name: Verify Kotlin compilation
         shell: bash
         run: |
@@ -194,9 +263,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+          ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace \
+            -Drobolectric.dependency.repo.id=mavenCentral \
+            -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2 \
+            -Dmaven.repo.local="${HOME}/.m2/repository"
           echo "=== JUnit Summary ==="
           grep -H "<testsuite " app/build/test-results/testDebugUnitTest/TEST-*.xml || true
+
+      - name: Upload JUnit test results on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bismillah-junit-test-results
+          path: app/build/test-results/testDebugUnitTest/
+          retention-days: 14
+          if-no-files-found: ignore
 
       - name: Run Android Lint
         shell: bash

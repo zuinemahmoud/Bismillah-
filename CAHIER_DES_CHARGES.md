@@ -18,5 +18,5 @@ Dernière mise à jour vérifiée : **2026-12-22**
 | Sauvegarde/Restauration dual (`PRIMARY`/`SECONDARY`, SAF, SHA-256) | **Opérationnel et testé** | Transaction atomique, remapping collections, `BackupAndSecurityTest` (5/5), exclusions backup XML |
 | Horaires de prière DST-safe, Qibla, Calendrier Hégirien & Alarmes | **Opérationnel et testé** | MIDI civil pour fuseau DST, `tomorrowTimes` exact, `BootReceiver`, `PrayerAndWorkerTest` (3/3) |
 | Base Room v5 non destructive & export de schéma | **Opérationnel et testé** | `exportSchema = true`, `5.json` généré, `RoomMigrationTest` (v1→v5 & v3→v5, 2/2) |
-| CI GitHub Actions JDK 21 & Release APK | **Prêt localement / Synchro GitHub externe requise** | `.github/workflows/build-apk.yml` vérifié ; aucun `.git` ni `gh` dans ce conteneur cloud |
+| CI GitHub Actions JDK 21, Robolectric Maven Central & Release APK | **Prêt localement / Synchro GitHub externe requise** | `.github/workflows/build-apk.yml` + `app/build.gradle.kts` (`repo.maven.apache.org`, cache `~/.m2` + SHA-512, **47/47** tests, **0** warning Kotlin, **0** erreur Lint) ; aucun `.git` ni `gh` dans ce conteneur cloud |
 | Vérification sur appareil physique Samsung Galaxy A05s | **En attente (externe)** | Aucun émulateur / ADB disponible dans le conteneur |

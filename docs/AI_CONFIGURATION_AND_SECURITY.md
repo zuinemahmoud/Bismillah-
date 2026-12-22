@@ -24,3 +24,10 @@ L'assistant documentaire de BISMILLAH (`IslamicAiAssistant`) permet à l'utilisa
 - **Basculement secours strict (`askWithConnections`) :** le fournisseur de secours (si activé) n'est sollicité **que** sur erreurs temporaires (`408`, `429`, `500`, `502`, `503`, `504`, timeout, coupure réseau). Les erreurs de configuration ou d'authentification (`400`, `401`, `403`, `404`) ne déclenchent **jamais** de bascule silencieuse vers la connexion de secours.
 - **Consentement explicite :** un avertissement informe l'utilisateur avant l'envoi d'extraits ou questions vers une API tierce configurée (`aiExternalConsentAccepted`).
 - **Preuves automatisées :** tous ces comportements sont vérifiés dans `AiUniversalClientTest` (`5/5`) et `BackupAndSecurityTest` (`5/5`).
+
+## 4. Firebase optionnel & build publique sans secrets
+
+- `app/build.gradle.kts` (`missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN`) et `gradle.properties` (`googleServices.missing.passthrough=true`) permettent de compiler et d'exécuter l'application sans `app/google-services.json` dans le dépôt public GitHub.
+- En l'absence de configuration Firebase valide, `AppCheckInit` ignore proprement l'initialisation App Check, toutes les fonctions hors ligne (Coran Hafs/Warsh, Tafsir cache, Podcasts téléchargés, Encyclopédie, Hadiths, Bibliothèque SAF) et toute API OpenAI-compatible restent pleinement opérationnelles.
+- Si l'utilisateur sélectionne le profil optionnel `Gemini (Firebase)` sans configuration Firebase dans la build, `IslamicAiAssistant` retourne une `AiProviderException` explicite sans crash.
+- **Activation Gemini via Firebase AI Logic :** provisionner Firebase dans AI Studio (ou placer un `app/google-services.json` personnel localement hors Git / secret CI) avec App Check activé ; ne jamais commiter de clés privées ni de jetons de débogage dans le dépôt public.

@@ -779,7 +779,10 @@ private fun PodcastPlayerSheetContent(
                                 )
                             }
                         }
-                        !ep?.transcriptText.isNullOrBlank() -> Text(ep?.transcriptText.orEmpty(), style = MaterialTheme.typography.bodySmall)
+                        !ep?.transcriptText.isNullOrBlank() -> Text(
+                            ep.transcriptText,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                         else -> Text(
                             "Aucune transcription fournie par la source. Bismillah n'invente pas de transcription attribuée à l'auteur.",
                             style = MaterialTheme.typography.bodySmall,
