@@ -64,15 +64,19 @@ class BookImporter(private val context: Context) {
 
             val sha256 = sha256Hex(rawBytes)
             val destFile = File(libDir, "${bookId}.${ext.ifBlank { "txt" }}")
-            FileOutputStream(destFile).use { it.write(rawBytes) }
-
-            val (title, author, chapters) = when (format) {
-                "OPENITI_MD" -> parseOpenItiMarkdown(bookId, rawBytes.toString(Charsets.UTF_8), titleFallback)
-                "HTML" -> Triple(titleFallback, "Import local", splitTextIntoChapters(bookId, stripHtmlSafely(rawBytes.toString(Charsets.UTF_8)), "Section"))
-                "JSON" -> parseJsonBook(bookId, rawBytes.toString(Charsets.UTF_8), titleFallback)
-                "XML" -> parseXmlBook(bookId, rawBytes.toString(Charsets.UTF_8), titleFallback)
-                "EPUB" -> parseEpubSafely(bookId, destFile, titleFallback)
-                else -> Triple(titleFallback, "Import local", splitTextIntoChapters(bookId, rawBytes.toString(Charsets.UTF_8), "Page"))
+            val (title, author, chapters) = try {
+                FileOutputStream(destFile).use { it.write(rawBytes) }
+                when (format) {
+                    "OPENITI_MD" -> parseOpenItiMarkdown(bookId, rawBytes.toString(Charsets.UTF_8), titleFallback)
+                    "HTML" -> Triple(titleFallback, "Import local", splitTextIntoChapters(bookId, stripHtmlSafely(rawBytes.toString(Charsets.UTF_8)), "Section"))
+                    "JSON" -> parseJsonBook(bookId, rawBytes.toString(Charsets.UTF_8), titleFallback)
+                    "XML" -> parseXmlBook(bookId, rawBytes.toString(Charsets.UTF_8), titleFallback)
+                    "EPUB" -> parseEpubSafely(bookId, destFile, titleFallback)
+                    else -> Triple(titleFallback, "Import local", splitTextIntoChapters(bookId, rawBytes.toString(Charsets.UTF_8), "Page"))
+                }
+            } catch (e: Exception) {
+                if (destFile.exists()) destFile.delete()
+                throw e
             }
 
             val isArabic = containsArabic(title) || chapters.firstOrNull()?.content?.let { containsArabic(it.take(200)) } == true
@@ -120,24 +124,28 @@ class BookImporter(private val context: Context) {
         val md = MessageDigest.getInstance("SHA-256")
         var totalBytes = 0L
 
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            FileOutputStream(destFile).use { output ->
-                val buf = ByteArray(16 * 1024)
-                var read: Int
-                while (input.read(buf).also { read = it } != -1) {
-                    totalBytes += read
-                    if (totalBytes > MAX_SINGLE_FILE_BYTES) {
-                        destFile.delete()
-                        error("PDF trop volumineux (> 80 Mo) pour la sécurité mémoire.")
+        val pageCount = try {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(destFile).use { output ->
+                    val buf = ByteArray(16 * 1024)
+                    var read: Int
+                    while (input.read(buf).also { read = it } != -1) {
+                        totalBytes += read
+                        if (totalBytes > MAX_SINGLE_FILE_BYTES) {
+                            error("PDF trop volumineux (> 80 Mo) pour la sécurité mémoire.")
+                        }
+                        output.write(buf, 0, read)
+                        md.update(buf, 0, read)
                     }
-                    output.write(buf, 0, read)
-                    md.update(buf, 0, read)
                 }
-            }
-        } ?: error("Impossible de lire le fichier PDF.")
+            } ?: error("Impossible de lire le fichier PDF.")
 
-        val pageCount = ParcelFileDescriptor.open(destFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-            PdfRenderer(pfd).use { renderer -> renderer.pageCount }
+            ParcelFileDescriptor.open(destFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                PdfRenderer(pfd).use { renderer -> renderer.pageCount }
+            }
+        } catch (e: Exception) {
+            if (destFile.exists()) destFile.delete()
+            throw e
         }
 
         val book = LibraryBookEntity(

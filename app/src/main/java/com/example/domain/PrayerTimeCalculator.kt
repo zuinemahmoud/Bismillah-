@@ -232,7 +232,7 @@ object PrayerTimeCalculator {
         // at 02:00/03:00 never shift Dhuhr, Asr, Maghrib, or Isha by one full hour.
         val noonMs = noonCal.timeInMillis
         fun toMs(hours: Double, extraMin: Int): Long {
-            val totalMin = (hours * 60.0).toLong() + extraMin
+            val totalMin = kotlin.math.round(hours * 60.0).toLong() + extraMin
             val targetCal = Calendar.getInstance(tz).apply {
                 set(year, month - 1, day, 0, 0, 0)
                 set(Calendar.MILLISECOND, 0)

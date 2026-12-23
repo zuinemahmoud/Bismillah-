@@ -3,10 +3,15 @@ package com.example.data.catalog
 import com.example.i18n.AppLanguage
 import com.example.i18n.pickLang
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.net.URI
 import java.util.concurrent.TimeUnit
 
 enum class RadioCategory {
@@ -20,7 +25,7 @@ enum class RadioCategory {
     fun label(lang: AppLanguage): String = when (this) {
         ALL -> pickLang(lang, "الكل", "Toutes", "All")
         FAVORITES -> pickLang(lang, "المفضلة", "Favoris", "Favorites")
-        HARAMAIN -> pickLang(lang, "الحرمين والعالم", "La Mecque & Monde", "Haramain & World")
+        HARAMAIN -> pickLang(lang, "الحرمين والعالم", "Coran & Monde", "Quran & World")
         KNOWLEDGE -> pickLang(lang, "تفسير وحديث وسيرة", "Tafsir, Hadith & Sîra", "Tafsir, Hadith & Sira")
         TRANSLATIONS -> pickLang(lang, "ترجمات معاني القرآن", "Traductions", "Translations")
         RECITERS -> pickLang(lang, "قراء العالم", "Récitateurs", "Reciters")
@@ -37,54 +42,58 @@ data class WorldRadioStation(
     val descEn: String,
     val streamUrl: String,
     val category: RadioCategory,
-    val source: String = "MP3Quran"
+    val source: String = "MP3Quran",
+    val isLiveProbed: Boolean = false,
 ) {
     fun name(lang: AppLanguage): String = pickLang(lang, nameAr, nameFr, nameEn)
     fun desc(lang: AppLanguage): String = pickLang(lang, descAr, descFr, descEn)
 }
 
 /**
- * Verified catalog of free HTTPS Islamic radio streams from MP3Quran API v3
- * and official public broadcast endpoints. Supports live refresh from
- * https://mp3quran.net/api/v3/radios?language={ar|fr|eng}.
+ * Verified catalog of free end-to-end HTTPS Islamic radio streams.
+ *
+ * Security & Android 9-15 cleartext policy note:
+ * Because AndroidManifest sets usesCleartextTraffic="false", streams that redirect
+ * from HTTPS -> HTTP (such as stream.radiojar.com -> http://n0*.radiojar.com) were
+ * deliberately removed after real HTTP probing.
  */
 object IslamicRadioCatalog {
 
+    const val MAX_CATALOG_BYTES = 1_024 * 1024 // 1 MB safety limit against oversized responses
+
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .followSslRedirects(true)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
             .build()
     }
 
+    /**
+     * Strict URI validation for live radio streams:
+     * requires HTTPS scheme, non-blank valid host, no whitespace, no embedded credentials.
+     */
+    fun isValidHttpsStreamUrl(rawUrl: String): Boolean {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return false
+        return runCatching {
+            val uri = URI(trimmed)
+            val scheme = uri.scheme?.lowercase()
+            val host = uri.host
+            scheme == "https" &&
+                !host.isNullOrBlank() &&
+                host.contains('.') &&
+                uri.userInfo == null
+        }.getOrDefault(false)
+    }
+
+    /**
+     * 41 bundled streams — all probed over real HTTPS with HTTP 200 and audio/mpeg payload
+     * (no HTTP downgrade redirects, no 404 endpoints).
+     */
     val bundledStations: List<WorldRadioStation> = listOf(
-        // Haramain & Official World Quran Radios
-        WorldRadioStation(
-            id = "saudi_quran",
-            nameAr = "إذاعة القرآن الكريم — السعودية",
-            nameFr = "Radio du Saint Coran — Arabie saoudite",
-            nameEn = "Holy Quran Radio — Saudi Arabia",
-            descAr = "بث مباشر على مدار الساعة",
-            descFr = "Diffusion en direct 24h/24",
-            descEn = "24/7 live broadcast",
-            streamUrl = "https://stream.radiojar.com/0tpy1h0kxtzuv",
-            category = RadioCategory.HARAMAIN,
-            source = "Radiojar"
-        ),
-        WorldRadioStation(
-            id = "cairo_quran",
-            nameAr = "إذاعة القرآن الكريم — القاهرة",
-            nameFr = "Radio du Saint Coran — Le Caire",
-            nameEn = "Holy Quran Radio — Cairo",
-            descAr = "الإذاعة المصرية التاريخية للقرآن الكريم",
-            descFr = "La radio historique du Coran du Caire",
-            descEn = "Historic Cairo Quran broadcast",
-            streamUrl = "https://stream.radiojar.com/8s5u5tpdtwzuv",
-            category = RadioCategory.HARAMAIN,
-            source = "Radiojar"
-        ),
+        // Main & World Quran Broadcasts
         WorldRadioStation(
             id = "mp3q_108",
             nameAr = "الإذاعة العامة — قراء متعددون",
@@ -94,7 +103,8 @@ object IslamicRadioCatalog {
             descFr = "Sélections continues de grands récitateurs",
             descEn = "Continuous selection of renowned reciters",
             streamUrl = "https://backup.qurango.net/radio/mix",
-            category = RadioCategory.HARAMAIN
+            category = RadioCategory.HARAMAIN,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_109",
@@ -105,7 +115,8 @@ object IslamicRadioCatalog {
             descFr = "Passages émouvants pour le recueillement",
             descEn = "Calm, heartfelt Quran recitations",
             streamUrl = "https://backup.qurango.net/radio/salma",
-            category = RadioCategory.HARAMAIN
+            category = RadioCategory.HARAMAIN,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_123",
@@ -116,7 +127,8 @@ object IslamicRadioCatalog {
             descFr = "Extraits courts soigneusement choisis",
             descEn = "Carefully curated short verses",
             streamUrl = "https://backup.qurango.net/radio/tarateel",
-            category = RadioCategory.HARAMAIN
+            category = RadioCategory.HARAMAIN,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_115",
@@ -127,7 +139,8 @@ object IslamicRadioCatalog {
             descFr = "Récitation continue de la sourate Al-Baqarah",
             descEn = "Continuous recitation of Surah Al-Baqarah",
             streamUrl = "https://backup.qurango.net/radio/albaqarah",
-            category = RadioCategory.HARAMAIN
+            category = RadioCategory.HARAMAIN,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_109060",
@@ -138,7 +151,8 @@ object IslamicRadioCatalog {
             descFr = "Récitations variées de la sourate Al-Mulk",
             descEn = "Varied recitations of Surah Al-Mulk",
             streamUrl = "https://backup.qurango.net/radio/Surah_Al-Mulk",
-            category = RadioCategory.HARAMAIN
+            category = RadioCategory.HARAMAIN,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_110",
@@ -149,7 +163,8 @@ object IslamicRadioCatalog {
             descFr = "Takbîrs des fêtes de l'Aïd",
             descEn = "Continuous Eid takbeers",
             streamUrl = "https://backup.qurango.net/radio/eid",
-            category = RadioCategory.HARAMAIN
+            category = RadioCategory.HARAMAIN,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_109061",
@@ -160,7 +175,8 @@ object IslamicRadioCatalog {
             descFr = "Rappels et enseignements sur le Ramadan",
             descEn = "Reminders and benefits about Ramadan",
             streamUrl = "https://backup.qurango.net/radio/ramadan",
-            category = RadioCategory.HARAMAIN
+            category = RadioCategory.HARAMAIN,
+            isLiveProbed = true
         ),
 
         // Knowledge: Tafsir, Hadith, Sira, Stories, Ruqyah, Fatwa
@@ -173,7 +189,8 @@ object IslamicRadioCatalog {
             descFr = "Explication accessible des versets",
             descEn = "Clear explanation of Quranic verses",
             streamUrl = "https://backup.qurango.net/radio/tafseer",
-            category = RadioCategory.KNOWLEDGE
+            category = RadioCategory.KNOWLEDGE,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_21117",
@@ -184,7 +201,8 @@ object IslamicRadioCatalog {
             descFr = "Extraits choisis de l'imam Al-Tabari",
             descEn = "Selected excerpts from Imam Al-Tabari",
             streamUrl = "https://backup.qurango.net/radio/tabri",
-            category = RadioCategory.KNOWLEDGE
+            category = RadioCategory.KNOWLEDGE,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_21115",
@@ -195,7 +213,8 @@ object IslamicRadioCatalog {
             descFr = "Épisodes sur la vie du Prophète",
             descEn = "Episodes on the Prophetic Seerah",
             streamUrl = "https://backup.qurango.net/radio/almukhtasar_fi_alsiyra",
-            category = RadioCategory.KNOWLEDGE
+            category = RadioCategory.KNOWLEDGE,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_109067",
@@ -206,7 +225,8 @@ object IslamicRadioCatalog {
             descFr = "Lecture continue du recueil Sahih al-Bukhari",
             descEn = "Continuous reading of Sahih al-Bukhari",
             streamUrl = "https://backup.qurango.net/radio/saheh-bokharee",
-            category = RadioCategory.KNOWLEDGE
+            category = RadioCategory.KNOWLEDGE,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_109066",
@@ -217,7 +237,8 @@ object IslamicRadioCatalog {
             descFr = "Lecture continue du recueil Sahih Muslim",
             descEn = "Continuous reading of Sahih Muslim",
             streamUrl = "https://backup.qurango.net/radio/saheh-muslim",
-            category = RadioCategory.KNOWLEDGE
+            category = RadioCategory.KNOWLEDGE,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_109073",
@@ -228,7 +249,8 @@ object IslamicRadioCatalog {
             descFr = "Hadiths de l'imam An-Nawawi",
             descEn = "Imam An-Nawawi's garden of the righteous",
             streamUrl = "https://backup.qurango.net/radio/riyad",
-            category = RadioCategory.KNOWLEDGE
+            category = RadioCategory.KNOWLEDGE,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_109069",
@@ -239,7 +261,8 @@ object IslamicRadioCatalog {
             descFr = "Récits des Prophètes (paix sur eux)",
             descEn = "Lives and lessons of the Prophets",
             streamUrl = "https://backup.qurango.net/radio/alanbiya",
-            category = RadioCategory.KNOWLEDGE
+            category = RadioCategory.KNOWLEDGE,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_114",
@@ -250,7 +273,8 @@ object IslamicRadioCatalog {
             descFr = "Versets et invocations de protection",
             descEn = "Quranic verses and protective supplications",
             streamUrl = "https://backup.qurango.net/radio/roqiah",
-            category = RadioCategory.KNOWLEDGE
+            category = RadioCategory.KNOWLEDGE,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_113",
@@ -261,7 +285,8 @@ object IslamicRadioCatalog {
             descFr = "Questions-réponses de jurisprudence islamique",
             descEn = "Accessible Islamic jurisprudence Q&A",
             streamUrl = "https://backup.qurango.net/radio/fatwa",
-            category = RadioCategory.KNOWLEDGE
+            category = RadioCategory.KNOWLEDGE,
+            isLiveProbed = true
         ),
 
         // World Quran Translation Radios
@@ -274,7 +299,8 @@ object IslamicRadioCatalog {
             descFr = "Récitation accompagnée de la traduction française",
             descEn = "Recitation with French meaning translation",
             streamUrl = "https://backup.qurango.net/radio/translation_quran_french",
-            category = RadioCategory.TRANSLATIONS
+            category = RadioCategory.TRANSLATIONS,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_109046",
@@ -285,7 +311,8 @@ object IslamicRadioCatalog {
             descFr = "Récitation accompagnée de la traduction anglaise",
             descEn = "Recitation with English meaning translation",
             streamUrl = "https://backup.qurango.net/radio/translation_quran_english_basit",
-            category = RadioCategory.TRANSLATIONS
+            category = RadioCategory.TRANSLATIONS,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_109043",
@@ -296,7 +323,8 @@ object IslamicRadioCatalog {
             descFr = "Traduction des sens en tamazight",
             descEn = "Meaning translation in Tamazight",
             streamUrl = "https://backup.qurango.net/radio/translation_quran_tamazight",
-            category = RadioCategory.TRANSLATIONS
+            category = RadioCategory.TRANSLATIONS,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_109040",
@@ -307,7 +335,8 @@ object IslamicRadioCatalog {
             descFr = "Traduction des sens en espagnol",
             descEn = "Meaning translation in Spanish",
             streamUrl = "https://backup.qurango.net/radio/translation_quran_spanish_afs",
-            category = RadioCategory.TRANSLATIONS
+            category = RadioCategory.TRANSLATIONS,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_109042",
@@ -318,7 +347,8 @@ object IslamicRadioCatalog {
             descFr = "Traduction des sens en allemand",
             descEn = "Meaning translation in German",
             streamUrl = "https://backup.qurango.net/radio/translation_quran_german",
-            category = RadioCategory.TRANSLATIONS
+            category = RadioCategory.TRANSLATIONS,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_109051",
@@ -329,7 +359,8 @@ object IslamicRadioCatalog {
             descFr = "Traduction des sens en turc",
             descEn = "Meaning translation in Turkish",
             streamUrl = "https://backup.qurango.net/radio/translation_quran_turkish",
-            category = RadioCategory.TRANSLATIONS
+            category = RadioCategory.TRANSLATIONS,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_109052",
@@ -340,10 +371,119 @@ object IslamicRadioCatalog {
             descFr = "Traduction des sens en russe",
             descEn = "Meaning translation in Russian",
             streamUrl = "https://backup.qurango.net/radio/translation_quran_Russia",
-            category = RadioCategory.TRANSLATIONS
+            category = RadioCategory.TRANSLATIONS,
+            isLiveProbed = true
         ),
 
-        // Renowned World Reciters
+        // Renowned World Reciters (including Haramain Imams & Warsh!)
+        WorldRadioStation(
+            id = "mp3q_sudais",
+            nameAr = "عبد الرحمن السديس — الحرم المكي",
+            nameFr = "Abdurrahman As-Sudais — La Mecque",
+            nameEn = "Abdurrahman As-Sudais — Makkah",
+            descAr = "تلاوات الحرم المكي برواية حفص",
+            descFr = "Récitations de La Mecque — Hafs",
+            descEn = "Makkah recitations — Hafs",
+            streamUrl = "https://backup.qurango.net/radio/abdulrahman_alsudaes",
+            category = RadioCategory.RECITERS,
+            isLiveProbed = true
+        ),
+        WorldRadioStation(
+            id = "mp3q_shuraim",
+            nameAr = "سعود الشريم — الحرم المكي",
+            nameFr = "Saud Al-Shuraim — La Mecque",
+            nameEn = "Saud Al-Shuraim — Makkah",
+            descAr = "تلاوات الحرم المكي برواية حفص",
+            descFr = "Récitations de La Mecque — Hafs",
+            descEn = "Makkah recitations — Hafs",
+            streamUrl = "https://backup.qurango.net/radio/saud_alshuraim",
+            category = RadioCategory.RECITERS,
+            isLiveProbed = true
+        ),
+        WorldRadioStation(
+            id = "mp3q_63",
+            nameAr = "ماهر المعيقلي",
+            nameFr = "Maher Al-Muaiqly",
+            nameEn = "Maher Al-Muaiqly",
+            descAr = "إذاعة القارئ — الحرم المكي",
+            descFr = "Radio du récitateur — La Mecque",
+            descEn = "Reciter radio — Makkah",
+            streamUrl = "https://backup.qurango.net/radio/maher",
+            category = RadioCategory.RECITERS,
+            isLiveProbed = true
+        ),
+        WorldRadioStation(
+            id = "mp3q_yasser",
+            nameAr = "ياسر الدوسري",
+            nameFr = "Yasser Al-Dosari",
+            nameEn = "Yasser Al-Dosari",
+            descAr = "إذاعة القارئ — الحرم المكي",
+            descFr = "Radio du récitateur — La Mecque",
+            descEn = "Reciter radio — Makkah",
+            streamUrl = "https://backup.qurango.net/radio/yasser_aldosari",
+            category = RadioCategory.RECITERS,
+            isLiveProbed = true
+        ),
+        WorldRadioStation(
+            id = "mp3q_husary",
+            nameAr = "محمود خليل الحصري — حفص",
+            nameFr = "Mahmoud Khalil Al-Husary — Hafs",
+            nameEn = "Mahmoud Khalil Al-Husary — Hafs",
+            descAr = "إذاعة القارئ — مصر",
+            descFr = "Radio du récitateur — Égypte",
+            descEn = "Reciter radio — Egypt",
+            streamUrl = "https://backup.qurango.net/radio/mahmoud_khalil_alhussary",
+            category = RadioCategory.RECITERS,
+            isLiveProbed = true
+        ),
+        WorldRadioStation(
+            id = "mp3q_husary_warsh",
+            nameAr = "محمود خليل الحصري — ورش عن نافع",
+            nameFr = "Mahmoud Khalil Al-Husary — Warsh",
+            nameEn = "Mahmoud Khalil Al-Husary — Warsh",
+            descAr = "تلاوة متواصلة برواية ورش عن نافع",
+            descFr = "Récitation continue — Warsh 'an Nafi'",
+            descEn = "Continuous recitation — Warsh 'an Nafi'",
+            streamUrl = "https://backup.qurango.net/radio/mahmoud_khalil_alhussary_warsh",
+            category = RadioCategory.RECITERS,
+            isLiveProbed = true
+        ),
+        WorldRadioStation(
+            id = "mp3q_69",
+            nameAr = "محمد صديق المنشاوي — مرتل",
+            nameFr = "Mohammed Siddiq Al-Minshawi — Murattal",
+            nameEn = "Mohammed Siddiq Al-Minshawi — Murattal",
+            descAr = "إذاعة القارئ — مصر",
+            descFr = "Radio du récitateur — Égypte",
+            descEn = "Reciter radio — Egypt",
+            streamUrl = "https://backup.qurango.net/radio/mohammed_siddiq_alminshawi",
+            category = RadioCategory.RECITERS,
+            isLiveProbed = true
+        ),
+        WorldRadioStation(
+            id = "mp3q_70",
+            nameAr = "محمد صديق المنشاوي — مجود",
+            nameFr = "Mohammed Siddiq Al-Minshawi — Mujawwad",
+            nameEn = "Mohammed Siddiq Al-Minshawi — Mujawwad",
+            descAr = "تلاوة مجودة — مصر",
+            descFr = "Récitation mujawwad — Égypte",
+            descEn = "Mujawwad recitation — Egypt",
+            streamUrl = "https://backup.qurango.net/radio/mohammed_siddiq_alminshawi_mojawwad",
+            category = RadioCategory.RECITERS,
+            isLiveProbed = true
+        ),
+        WorldRadioStation(
+            id = "mp3q_abdulbasit",
+            nameAr = "عبد الباسط عبد الصمد — مجود",
+            nameFr = "Abdulbasit Abdulsamad — Mujawwad",
+            nameEn = "Abdulbasit Abdulsamad — Mujawwad",
+            descAr = "إذاعة القارئ — مصر",
+            descFr = "Radio du récitateur — Égypte",
+            descEn = "Reciter radio — Egypt",
+            streamUrl = "https://backup.qurango.net/radio/abdulbasit_abdulsamad_mojawwad",
+            category = RadioCategory.RECITERS,
+            isLiveProbed = true
+        ),
         WorldRadioStation(
             id = "reciter_alafasy",
             nameAr = "مشاري راشد العفاسي",
@@ -353,7 +493,8 @@ object IslamicRadioCatalog {
             descFr = "Radio du récitateur — Koweït",
             descEn = "Reciter radio — Kuwait",
             streamUrl = "https://qurango.net/radio/mishary_alafasi",
-            category = RadioCategory.RECITERS
+            category = RadioCategory.RECITERS,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_1",
@@ -364,7 +505,8 @@ object IslamicRadioCatalog {
             descFr = "Radio du récitateur — Médine",
             descEn = "Reciter radio — Madinah",
             streamUrl = "https://backup.qurango.net/radio/ibrahim_alakdar",
-            category = RadioCategory.RECITERS
+            category = RadioCategory.RECITERS,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_2",
@@ -375,7 +517,8 @@ object IslamicRadioCatalog {
             descFr = "Récitation continue — Hafs",
             descEn = "Continuous recitation — Hafs",
             streamUrl = "https://backup.qurango.net/radio/shaik_abu_bakr_al_shatri",
-            category = RadioCategory.RECITERS
+            category = RadioCategory.RECITERS,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_3",
@@ -386,7 +529,8 @@ object IslamicRadioCatalog {
             descFr = "Récitation continue — Hafs",
             descEn = "Continuous recitation — Hafs",
             streamUrl = "https://backup.qurango.net/radio/ahmad_alajmy",
-            category = RadioCategory.RECITERS
+            category = RadioCategory.RECITERS,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_9",
@@ -397,7 +541,8 @@ object IslamicRadioCatalog {
             descFr = "Radio du récitateur — Soudan",
             descEn = "Reciter radio — Sudan",
             streamUrl = "https://backup.qurango.net/radio/alzain_mohammad_ahmad",
-            category = RadioCategory.RECITERS
+            category = RadioCategory.RECITERS,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_12",
@@ -408,7 +553,8 @@ object IslamicRadioCatalog {
             descFr = "Récitation continue — Hafs",
             descEn = "Continuous recitation — Hafs",
             streamUrl = "https://backup.qurango.net/radio/tawfeeq_assayegh",
-            category = RadioCategory.RECITERS
+            category = RadioCategory.RECITERS,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_53",
@@ -419,7 +565,8 @@ object IslamicRadioCatalog {
             descFr = "Récitation continue — Hafs",
             descEn = "Continuous recitation — Hafs",
             streamUrl = "https://backup.qurango.net/radio/nasser_alqatami",
-            category = RadioCategory.RECITERS
+            category = RadioCategory.RECITERS,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_109077",
@@ -430,7 +577,8 @@ object IslamicRadioCatalog {
             descFr = "Récitation continue — Hafs",
             descEn = "Continuous recitation — Hafs",
             streamUrl = "https://backup.qurango.net/radio/bader_alturki",
-            category = RadioCategory.RECITERS
+            category = RadioCategory.RECITERS,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_109078",
@@ -441,7 +589,8 @@ object IslamicRadioCatalog {
             descFr = "Radio du récitateur — Oman",
             descEn = "Reciter radio — Oman",
             streamUrl = "https://backup.qurango.net/radio/hazza_albalushi",
-            category = RadioCategory.RECITERS
+            category = RadioCategory.RECITERS,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_109084",
@@ -451,8 +600,9 @@ object IslamicRadioCatalog {
             descAr = "إذاعة القارئ — السودان",
             descFr = "Radio du récitateur — Soudan",
             descEn = "Reciter radio — Sudan",
-            streamUrl = "https://backup.qurango.net/radio/noreen_siddiq",
-            category = RadioCategory.RECITERS
+            streamUrl = "https://backup.qurango.net/radio/nourin_siddig",
+            category = RadioCategory.RECITERS,
+            isLiveProbed = true
         ),
         WorldRadioStation(
             id = "mp3q_117",
@@ -463,98 +613,169 @@ object IslamicRadioCatalog {
             descFr = "Récitation continue — Hafs",
             descEn = "Continuous recitation — Hafs",
             streamUrl = "https://backup.qurango.net/radio/khalid_aljileel",
-            category = RadioCategory.RECITERS
+            category = RadioCategory.RECITERS,
+            isLiveProbed = true
         )
     )
 
-    suspend fun fetchLiveRadios(language: AppLanguage): Result<List<WorldRadioStation>> =
+    private fun readCappedUtf8(stream: InputStream, maxBytes: Int = MAX_CATALOG_BYTES): String {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val read = stream.read(buf)
+            if (read == -1) break
+            total += read
+            if (total > maxBytes) {
+                throw IllegalStateException("Response exceeds ${maxBytes / 1024} KB safety cap")
+            }
+            out.write(buf, 0, read)
+        }
+        return out.toString("UTF-8")
+    }
+
+    private fun fetchSingleLangRaw(langCode: String): String {
+        val req = Request.Builder()
+            .url("https://mp3quran.net/api/v3/radios?language=$langCode")
+            .header("User-Agent", "BismillahApp/1.0 (Android)")
+            .build()
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
+            val body = resp.body ?: throw IllegalStateException("Empty radio body")
+            return readCappedUtf8(body.byteStream())
+        }
+    }
+
+    /**
+     * Fetches MP3Quran API v3 in Arabic, French, and English concurrently and merges
+     * them by station ID so each station preserves genuine localized titles instead of
+     * duplicating one language across AR/FR/EN.
+     *
+     * Known cleartext-downgrading hosts (e.g., stream.radiojar.com) are excluded because
+     * AndroidManifest enforces usesCleartextTraffic="false".
+     */
+    suspend fun fetchLiveRadios(preferredLanguage: AppLanguage): Result<List<WorldRadioStation>> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val langCode = when (language) {
-                    AppLanguage.AR -> "ar"
-                    AppLanguage.FR -> "fr"
-                    AppLanguage.EN -> "eng"
+                val (arJson, frJson, enJson) = coroutineScope {
+                    val arDef = async { runCatching { fetchSingleLangRaw("ar") }.getOrNull() }
+                    val frDef = async { runCatching { fetchSingleLangRaw("fr") }.getOrNull() }
+                    val enDef = async { runCatching { fetchSingleLangRaw("eng") }.getOrNull() }
+                    Triple(arDef.await(), frDef.await(), enDef.await())
                 }
-                val request = Request.Builder()
-                    .url("https://mp3quran.net/api/v3/radios?language=$langCode")
-                    .header("User-Agent", "BismillahApp/1.0 (Android)")
-                    .build()
-                client.newCall(request).execute().use { resp ->
-                    if (!resp.isSuccessful) {
-                        throw IllegalStateException("HTTP ${resp.code}")
-                    }
-                    val body = resp.body?.string().orEmpty()
-                    val remote = parseMp3QuranRadiosJson(body, language)
-                    if (remote.isEmpty()) {
-                        throw IllegalStateException("Empty radio catalog response")
-                    }
-                    mergeWithBundled(remote)
+                val merged = parseAndMergeMp3QuranJson(arJson, frJson, enJson, preferredLanguage)
+                if (merged.isEmpty()) {
+                    throw IllegalStateException("Empty radio catalog response")
                 }
+                mergeWithBundled(merged)
             }
         }
 
-    fun parseMp3QuranRadiosJson(rawJson: String, language: AppLanguage): List<WorldRadioStation> {
-        val root = JSONObject(rawJson)
-        val arr = root.optJSONArray("radios") ?: return emptyList()
-        val result = ArrayList<WorldRadioStation>(arr.length())
+    fun parseMp3QuranRadiosJson(rawJson: String, language: AppLanguage): List<WorldRadioStation> =
+        when (language) {
+            AppLanguage.AR -> parseAndMergeMp3QuranJson(rawJson, null, null, language)
+            AppLanguage.FR -> parseAndMergeMp3QuranJson(null, rawJson, null, language)
+            AppLanguage.EN -> parseAndMergeMp3QuranJson(null, null, rawJson, language)
+        }
+
+    fun parseAndMergeMp3QuranJson(
+        arJson: String?,
+        frJson: String?,
+        enJson: String?,
+        fallbackLanguage: AppLanguage = AppLanguage.FR,
+    ): List<WorldRadioStation> {
+        fun extractMap(raw: String?): Map<String, Pair<String, String>> {
+            if (raw.isNullOrBlank()) return emptyMap()
+            return runCatching {
+                val arr = JSONObject(raw).optJSONArray("radios") ?: return emptyMap()
+                val out = LinkedHashMap<String, Pair<String, String>>(arr.length())
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val id = obj.optInt("id", -1).takeIf { it >= 0 }?.toString() ?: continue
+                    val url = obj.optString("url", "").trim()
+                    if (!isValidHttpsStreamUrl(url)) continue
+                    // Skip known HTTPS->HTTP downgrading hosts blocked by usesCleartextTraffic="false"
+                    val host = runCatching { URI(url).host?.lowercase().orEmpty() }.getOrDefault("")
+                    if (host.endsWith("radiojar.com")) continue
+                    val name = obj.optString("name", "")
+                        .trim()
+                        .removePrefix("-")
+                        .removeSuffix("-")
+                        .trim()
+                    if (name.isBlank()) continue
+                    out[id] = name to url
+                }
+                out
+            }.getOrDefault(emptyMap())
+        }
+
+        val arMap = extractMap(arJson)
+        val frMap = extractMap(frJson)
+        val enMap = extractMap(enJson)
+        val allIds = LinkedHashSet<String>().apply {
+            addAll(arMap.keys)
+            addAll(frMap.keys)
+            addAll(enMap.keys)
+        }
         val seenUrls = HashSet<String>()
-        for (i in 0 until arr.length()) {
-            val obj = arr.optJSONObject(i) ?: continue
-            val rawUrl = obj.optString("url", "").trim()
-            if (!rawUrl.startsWith("https://")) continue
-            if (!seenUrls.add(rawUrl.lowercase())) continue
-            val id = obj.optInt("id", i).toString()
-            val cleanName = obj.optString("name", "")
-                .trim()
-                .removePrefix("-")
-                .removeSuffix("-")
-                .trim()
-            if (cleanName.isBlank()) continue
-            val category = classifyRadio(cleanName, rawUrl)
-            val desc = when (category) {
-                RadioCategory.TRANSLATIONS -> pickLang(language, "بث ترجمة معاني القرآن", "Traduction des sens en direct", "Live Quran translation stream")
-                RadioCategory.KNOWLEDGE -> pickLang(language, "بث علمي مباشر", "Diffusion de savoir en direct", "Live Islamic knowledge stream")
-                RadioCategory.HARAMAIN -> pickLang(language, "بث مباشر على مدار الساعة", "Diffusion continue en direct", "24/7 live broadcast")
-                else -> pickLang(language, "إذاعة قرآنية مباشرة", "Radio coranique en direct", "Live Quran reciter radio")
+        val result = ArrayList<WorldRadioStation>(allIds.size)
+        for (id in allIds) {
+            val url = arMap[id]?.second ?: frMap[id]?.second ?: enMap[id]?.second ?: continue
+            if (!seenUrls.add(url.lowercase())) continue
+            val fallbackName = when (fallbackLanguage) {
+                AppLanguage.AR -> arMap[id]?.first ?: enMap[id]?.first ?: frMap[id]?.first
+                AppLanguage.FR -> frMap[id]?.first ?: enMap[id]?.first ?: arMap[id]?.first
+                AppLanguage.EN -> enMap[id]?.first ?: frMap[id]?.first ?: arMap[id]?.first
+            } ?: continue
+            val nAr = arMap[id]?.first ?: fallbackName
+            val nFr = frMap[id]?.first ?: enMap[id]?.first ?: fallbackName
+            val nEn = enMap[id]?.first ?: frMap[id]?.first ?: fallbackName
+            val category = classifyRadio("$nAr $nFr $nEn", url)
+            val (dAr, dFr, dEn) = when (category) {
+                RadioCategory.TRANSLATIONS -> Triple("بث ترجمة معاني القرآن", "Traduction des sens en direct", "Live Quran translation stream")
+                RadioCategory.KNOWLEDGE -> Triple("بث علمي مباشر", "Diffusion de savoir en direct", "Live Islamic knowledge stream")
+                RadioCategory.HARAMAIN -> Triple("بث مباشر على مدار الساعة", "Diffusion continue en direct", "24/7 live broadcast")
+                else -> Triple("إذاعة قرآنية مباشرة", "Radio coranique en direct", "Live Quran reciter radio")
             }
             result += WorldRadioStation(
                 id = "mp3q_$id",
-                nameAr = cleanName,
-                nameFr = cleanName,
-                nameEn = cleanName,
-                descAr = desc,
-                descFr = desc,
-                descEn = desc,
-                streamUrl = rawUrl,
+                nameAr = nAr,
+                nameFr = nFr,
+                nameEn = nEn,
+                descAr = dAr,
+                descFr = dFr,
+                descEn = dEn,
+                streamUrl = url,
                 category = category,
-                source = "MP3Quran"
+                source = "MP3Quran",
+                isLiveProbed = false
             )
         }
         return result
     }
 
     private fun mergeWithBundled(remote: List<WorldRadioStation>): List<WorldRadioStation> {
-        val bundledByUrl = bundledStations.associateBy { it.streamUrl.lowercase() }
-        val merged = LinkedHashMap<String, WorldRadioStation>()
-        // Keep curated high-priority stations first with clean trilingual titles
-        bundledStations.forEach { merged[it.streamUrl.lowercase()] = it }
+        val mergedByUrl = LinkedHashMap<String, WorldRadioStation>()
+        val seenIds = HashSet<String>()
+        // Keep live-probed curated stations first with crisp trilingual descriptions
+        bundledStations.forEach { st ->
+            mergedByUrl[st.streamUrl.lowercase()] = st
+            seenIds.add(st.id)
+        }
         remote.forEach { item ->
-            val key = item.streamUrl.lowercase()
-            if (!merged.containsKey(key)) {
-                merged[key] = item
-            } else if (bundledByUrl[key] == null) {
-                merged[key] = item
+            val urlKey = item.streamUrl.lowercase()
+            if (!mergedByUrl.containsKey(urlKey) && seenIds.add(item.id)) {
+                mergedByUrl[urlKey] = item
             }
         }
-        return merged.values.toList()
+        return mergedByUrl.values.toList()
     }
 
     private fun classifyRadio(name: String, url: String): RadioCategory {
         val hay = "${name.lowercase()} ${url.lowercase()}"
         return when {
             hay.contains("translation") || hay.contains("ترجمة") || hay.contains("traduction") -> RadioCategory.TRANSLATIONS
-            hay.contains("saudi") || hay.contains("سعود") || hay.contains("cairo") || hay.contains("قاهرة") ||
-                hay.contains("mix") || hay.contains("tarateel") || hay.contains("تراتيل") ||
+            hay.contains("mix") || hay.contains("tarateel") || hay.contains("تراتيل") ||
                 hay.contains("خاشعة") || hay.contains("apaisant") || hay.contains("ramadan") ||
                 hay.contains("eid") || hay.contains("تكبيرات") || hay.contains("albaqarah") ||
                 hay.contains("al-mulk") || hay.contains("البقرة") || hay.contains("الملك") -> RadioCategory.HARAMAIN

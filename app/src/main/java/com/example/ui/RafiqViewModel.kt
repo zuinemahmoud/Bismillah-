@@ -877,7 +877,8 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
         audio.playRadio(
             title = station.name(lang),
             subtitle = station.desc(lang),
-            url = station.streamUrl
+            url = station.streamUrl,
+            stationId = station.id
         )
     }
 

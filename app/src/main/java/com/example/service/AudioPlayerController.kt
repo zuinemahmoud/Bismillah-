@@ -46,6 +46,7 @@ data class AudioPlaybackState(
     val errorMessage: String? = null,
     val isPodcast: Boolean = false,
     val activeEpisodeId: String? = null,
+    val activeRadioId: String? = null,
     val queueCount: Int = 0,
 ) {
     val hasActiveTrack: Boolean get() = title.isNotBlank()
@@ -85,8 +86,8 @@ class AudioPlayerController(private val context: Context) {
                 c.addListener(playerListener)
                 syncFromPlayer(c)
                 onConnected?.invoke()
-            }.onFailure { e ->
-                _state.update { it.copy(errorMessage = e.localizedMessage ?: "Audio service unavailable") }
+            }.onFailure {
+                _state.update { it.copy(errorMessage = "AUDIO_SERVICE_UNAVAILABLE") }
             }
         }, ContextCompat.getMainExecutor(context))
     }
@@ -135,7 +136,7 @@ class AudioPlayerController(private val context: Context) {
                 it.copy(
                     isPlaying = false,
                     isBuffering = false,
-                    errorMessage = "Audio error: ${error.errorCodeName}. Check network or download for offline listening."
+                    errorMessage = "STREAM_UNAVAILABLE:${error.errorCodeName}"
                 )
             }
         }
@@ -215,6 +216,7 @@ class AudioPlayerController(private val context: Context) {
                 it.copy(
                     isRadio = false,
                     isAyahSyncMode = false,
+                    activeRadioId = null,
                     reciterId = reciter.id,
                     surahNumber = surahNumber,
                     currentAyahNumber = 0,
@@ -269,6 +271,7 @@ class AudioPlayerController(private val context: Context) {
                 it.copy(
                     isRadio = false,
                     isAyahSyncMode = true,
+                    activeRadioId = null,
                     reciterId = reciter.id,
                     surahNumber = surahNumber,
                     currentAyahNumber = from,
@@ -285,10 +288,25 @@ class AudioPlayerController(private val context: Context) {
         }
     }
 
-    fun playRadio(title: String, subtitle: String, url: String) {
+    fun playRadio(
+        title: String,
+        subtitle: String,
+        url: String,
+        stationId: String? = null,
+    ) {
+        if (!com.example.data.catalog.IslamicRadioCatalog.isValidHttpsStreamUrl(url)) {
+            _state.update {
+                it.copy(
+                    isPlaying = false,
+                    isBuffering = false,
+                    errorMessage = "INVALID_RADIO_URL"
+                )
+            }
+            return
+        }
         val item = MediaItem.Builder()
             .setUri(Uri.parse(url))
-            .setMediaId("radio_$title")
+            .setMediaId("radio_${stationId ?: title}")
             .setMediaMetadata(
                 MediaMetadata.Builder()
                     .setTitle(title)
@@ -302,6 +320,9 @@ class AudioPlayerController(private val context: Context) {
             _state.update {
                 it.copy(
                     isRadio = true,
+                    isPodcast = false,
+                    activeEpisodeId = null,
+                    activeRadioId = stationId,
                     isAyahSyncMode = false,
                     surahNumber = 0,
                     currentAyahNumber = 0,
@@ -357,6 +378,7 @@ class AudioPlayerController(private val context: Context) {
                     isRadio = false,
                     isAyahSyncMode = false,
                     isPodcast = true,
+                    activeRadioId = null,
                     activeEpisodeId = firstEp.id,
                     surahNumber = 0,
                     currentAyahNumber = 0,

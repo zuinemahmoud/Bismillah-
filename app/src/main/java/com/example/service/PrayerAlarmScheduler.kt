@@ -96,9 +96,15 @@ object PrayerAlarmScheduler {
     fun computeEventReminders(
         settings: UserSettings,
         nowMs: Long = System.currentTimeMillis(),
+        timeZoneId: String? = null,
     ): List<ScheduledIslamicEvent> {
         val result = mutableListOf<ScheduledIslamicEvent>()
-        val todayAdjusted = Calendar.getInstance().apply {
+        val tz = if (!timeZoneId.isNullOrBlank()) {
+            java.util.TimeZone.getTimeZone(timeZoneId)
+        } else {
+            java.util.TimeZone.getDefault()
+        }
+        val todayAdjusted = Calendar.getInstance(tz).apply {
             timeInMillis = nowMs
             add(Calendar.DAY_OF_MONTH, settings.hijriOffsetDays)
         }
@@ -106,7 +112,7 @@ object PrayerAlarmScheduler {
             add(Calendar.DAY_OF_MONTH, 1)
         }
         val hijriTomorrow = PrayerTimeCalculator.gregorianToHijri(tomorrowAdjusted)
-        val reminderMorning = Calendar.getInstance().apply {
+        val reminderMorning = Calendar.getInstance(tz).apply {
             timeInMillis = nowMs
             add(Calendar.DAY_OF_MONTH, 1)
             set(Calendar.HOUR_OF_DAY, 7)
@@ -292,7 +298,8 @@ object PrayerAlarmScheduler {
         }
 
         // Optional Suhur & Iftar reminders during Ramadan
-        val todayAdj = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, settings.hijriOffsetDays) }
+        val cityTz = java.util.TimeZone.getTimeZone(city.timeZoneId)
+        val todayAdj = Calendar.getInstance(cityTz).apply { add(Calendar.DAY_OF_MONTH, settings.hijriOffsetDays) }
         val hijriToday = PrayerTimeCalculator.gregorianToHijri(todayAdj)
         if (settings.eventRemindSuhurIftar && hijriToday.month == 9) {
             val suhurMs = times.imsakMillis - 20 * 60_000L
@@ -316,7 +323,7 @@ object PrayerAlarmScheduler {
         }
 
         // Islamic calendar & recommended fasting reminders
-        computeEventReminders(settings, now).take(8).forEachIndexed { i, ev ->
+        computeEventReminders(settings, now, city.timeZoneId).take(8).forEachIndexed { i, ev ->
             scheduleEventAlarm(
                 context, am, 3000 + i, ev.triggerAtMs,
                 ev.title, ev.body, settings.prayerSoundMode, settings.prayerVibrate

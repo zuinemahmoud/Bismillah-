@@ -490,7 +490,12 @@ fun QuranReaderScreen(
                     border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f))
                 ) {
                     Text(
-                        text = "Pagination officielle non vérifiée pour ${activeRiwaya.nameFr} : par rigueur documentaire, la numérotation Hafs (604 pages) n'est pas appliquée à cette riwaya. Lecture intégrale par sourate conservée ci-dessous.",
+                        text = com.example.i18n.pickLang(
+                            settings.language,
+                            "ترقيم الصفحات الرسمي غير موثّق لرواية ${activeRiwaya.nameAr}: التزاماً بالدقة التوثيقية لا يُطبَّق ترقيم حفص (604 صفحات) على هذه الرواية. القراءة الكاملة بالسورة متاحة أدناه.",
+                            "Pagination officielle non vérifiée pour ${activeRiwaya.nameFr} : par rigueur documentaire, la numérotation Hafs (604 pages) n'est pas appliquée à cette riwaya. Lecture intégrale par sourate conservée ci-dessous.",
+                            "Official pagination is not verified for ${activeRiwaya.nameEn}: for documentary accuracy, Hafs 604-page numbering is not applied to this riwaya. Full surah reading remains available below."
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.padding(12.dp)

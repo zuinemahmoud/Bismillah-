@@ -389,7 +389,7 @@ object IslamicCatalog {
     )
 
     val radioStations: List<RadioStation> = listOf(
-        RadioStation("quran_cairo", "إذاعة القرآن الكريم (مباشر)", "Holy Quran Radio · Direct", "Flux continu de récitations coraniques autorisées.", "Continuous authorized Quran recitation stream.", "https://stream.radiojar.com/8s5u5tpdtwzuv", "Radiojar Quran Stream"),
+        RadioStation("quran_main", "الإذاعة العامة للقرآن الكريم", "Holy Quran Radio · Direct", "Flux continu de récitations coraniques autorisées.", "Continuous authorized Quran recitation stream.", "https://backup.qurango.net/radio/mix", "MP3Quran / Qurango"),
         RadioStation("tarateel", "تلاوات مختارة على مدار الساعة", "MP3Quran Live Recitations", "Sélection continue de récitateurs célèbres.", "Continuous selection of renowned reciters.", "https://qurango.net/radio/tarateel", "MP3Quran.net Public Radio"),
         RadioStation("alafasy_radio", "إذاعة مشاري العفاسي", "Alafasy Quran Radio", "Flux continu de la récitation de Cheikh Alafasy.", "24/7 stream of Sheikh Mishary Alafasy.", "https://qurango.net/radio/mishary_alafasi", "MP3Quran.net Public Radio"),
     )

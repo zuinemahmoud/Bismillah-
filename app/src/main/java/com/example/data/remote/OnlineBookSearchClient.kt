@@ -8,8 +8,11 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
+import java.net.URI
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
@@ -39,7 +42,37 @@ object OnlineBookSearchClient {
 
     private const val TAG = "OnlineBookSearchClient"
     const val MAX_BOOK_BYTES: Long = 60L * 1024L * 1024L
+    const val MAX_SEARCH_JSON_BYTES: Int = 2 * 1024 * 1024
+    const val MAX_METADATA_JSON_BYTES: Int = 5 * 1024 * 1024
     private const val MIN_FREE_SPACE_BUFFER: Long = 32L * 1024L * 1024L
+
+    fun isValidHttpsUrl(rawUrl: String): Boolean {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return false
+        return runCatching {
+            val uri = URI(trimmed)
+            uri.scheme?.equals("https", ignoreCase = true) == true &&
+                !uri.host.isNullOrBlank() &&
+                uri.host.contains('.') &&
+                uri.userInfo == null
+        }.getOrDefault(false)
+    }
+
+    private fun readCappedUtf8(input: InputStream, maxBytes: Int): String {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8 * 1024)
+        var total = 0
+        while (true) {
+            val read = input.read(buf)
+            if (read == -1) break
+            total += read
+            if (total > maxBytes) {
+                throw IllegalStateException("Response exceeded ${maxBytes / (1024 * 1024)} MB safety limit")
+            }
+            out.write(buf, 0, read)
+        }
+        return out.toString("UTF-8")
+    }
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -74,7 +107,7 @@ object OnlineBookSearchClient {
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
-                val body = resp.body?.string().orEmpty()
+                val body = resp.body?.byteStream()?.use { readCappedUtf8(it, MAX_SEARCH_JSON_BYTES) }.orEmpty()
                 parseArchiveBookSearchJson(body)
             }
         }
@@ -94,7 +127,7 @@ object OnlineBookSearchClient {
                     .build()
                 client.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
-                    val body = resp.body?.string().orEmpty()
+                    val body = resp.body?.byteStream()?.use { readCappedUtf8(it, MAX_METADATA_JSON_BYTES) }.orEmpty()
                     parseArchiveBookFilesJson(safeId, body)
                 }
             }
@@ -107,9 +140,9 @@ object OnlineBookSearchClient {
         onProgress: (Int) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
-            require(file.downloadUrl.startsWith("https://")) { "HTTPS required for downloads" }
-            if (file.sizeBytes > MAX_BOOK_BYTES) {
-                throw IllegalStateException("File exceeds 60 MB limit")
+            require(isValidHttpsUrl(file.downloadUrl)) { "Valid HTTPS URL required for downloads" }
+            if (file.sizeBytes <= 0L || file.sizeBytes > MAX_BOOK_BYTES) {
+                throw IllegalStateException("File size invalid or exceeds 60 MB limit")
             }
 
             val cacheDir = File(context.cacheDir, "online_books").apply { mkdirs() }
@@ -131,8 +164,8 @@ object OnlineBookSearchClient {
                 while (response.code in 301..308 && redirects < 5) {
                     val loc = response.header("Location").orEmpty()
                     response.close()
-                    if (!loc.startsWith("https://")) {
-                        throw SecurityException("Blocked non-HTTPS redirect")
+                    if (!isValidHttpsUrl(loc)) {
+                        throw SecurityException("Blocked invalid or non-HTTPS redirect")
                     }
                     currentUrl = loc
                     redirects++
@@ -172,6 +205,10 @@ object OnlineBookSearchClient {
                     }
                 }
 
+                if (part.length() <= 0L) {
+                    part.delete()
+                    throw IllegalStateException("Downloaded file is empty")
+                }
                 if (target.exists()) target.delete()
                 if (!part.renameTo(target)) {
                     part.copyTo(target, overwrite = true)
@@ -211,7 +248,7 @@ object OnlineBookSearchClient {
                 .trim()
                 .take(260)
             val language = readStringOrFirst(doc, "language")
-            val licenseUrl = doc.optString("licenseurl", "").trim().takeIf { it.startsWith("https://") }.orEmpty()
+            val licenseUrl = doc.optString("licenseurl", "").trim().takeIf { isValidHttpsUrl(it) }.orEmpty()
             out += OnlineBookResult(
                 identifier = id,
                 title = title,

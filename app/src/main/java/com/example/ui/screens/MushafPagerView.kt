@@ -70,7 +70,9 @@ import com.example.data.catalog.QuranCatalog
 import com.example.data.local.AyahEntity
 import com.example.data.local.BookmarkEntity
 import com.example.data.preferences.UserSettings
+import com.example.i18n.AppLanguage
 import com.example.i18n.LocalStrings
+import com.example.i18n.pickLang
 import com.example.service.AudioPlaybackState
 import com.example.ui.RafiqViewModel
 import com.example.ui.components.ArabicQuranText
@@ -219,7 +221,7 @@ fun MushafPagerView(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = "Page précédente"
+                        contentDescription = pickLang(settings.language, "الصفحة السابقة", "Page précédente", "Previous page")
                     )
                 }
 
@@ -238,7 +240,10 @@ fun MushafPagerView(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         val firstAyah = currentPageAyahs.firstOrNull()
-                        val surahLabel = firstAyah?.let { QuranCatalog.surahByNumber(it.surahNumber)?.nameLatin } ?: ""
+                        val surahLabel = firstAyah?.let {
+                            val m = QuranCatalog.surahByNumber(it.surahNumber)
+                            if (settings.language == AppLanguage.AR) m?.nameArabic else m?.nameLatin
+                        }.orEmpty()
                         Text(
                             text = buildString {
                                 append("${s.pageLabel} $currentPageNum / 604")
@@ -267,7 +272,7 @@ fun MushafPagerView(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = "Page suivante"
+                        contentDescription = pickLang(settings.language, "الصفحة التالية", "Page suivante", "Next page")
                     )
                 }
             }
@@ -277,6 +282,7 @@ fun MushafPagerView(
     if (showJumpDialog) {
         MushafJumpDialog(
             currentPage = currentPageNum,
+            language = settings.language,
             viewModel = viewModel,
             onJumpToPage = { page ->
                 showJumpDialog = false
@@ -373,7 +379,12 @@ private fun MushafSinglePage(
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
                             Text(
-                                text = "Chargement de la page $pageNumber…",
+                                text = pickLang(
+                                    settings.language,
+                                    "جارٍ تحميل الصفحة $pageNumber…",
+                                    "Chargement de la page $pageNumber…",
+                                    "Loading page $pageNumber…"
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -420,7 +431,11 @@ private fun MushafSinglePage(
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                     Text(
-                                        text = "${meta.nameLatin} · ${meta.ayahCount} ${s.versesCount} · ${if (meta.revelationType == "Meccan") s.mechan else s.medinan}",
+                                        text = if (settings.language == AppLanguage.AR) {
+                                            "${meta.ayahCount} ${s.versesCount} · ${if (meta.revelationType == "Meccan") s.mechan else s.medinan}"
+                                        } else {
+                                            "${meta.nameLatin} · ${meta.ayahCount} ${s.versesCount} · ${if (meta.revelationType == "Meccan") s.mechan else s.medinan}"
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -494,7 +509,11 @@ private fun MushafSinglePage(
                                             ) {
                                                 Icon(
                                                     imageVector = if (isMasked) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
-                                                    contentDescription = if (isMasked) "Révéler le verset" else "Masquer le verset",
+                                                    contentDescription = if (isMasked) {
+                                                        pickLang(settings.language, "إظهار الآية", "Révéler le verset", "Reveal verse")
+                                                    } else {
+                                                        pickLang(settings.language, "إخفاء الآية", "Masquer le verset", "Hide verse")
+                                                    },
                                                     modifier = Modifier.size(18.dp),
                                                     tint = MaterialTheme.colorScheme.primary
                                                 )
@@ -594,6 +613,7 @@ private fun MushafSinglePage(
 @Composable
 private fun MushafJumpDialog(
     currentPage: Int,
+    language: AppLanguage,
     viewModel: RafiqViewModel,
     onJumpToPage: (Int) -> Unit,
     onDismiss: () -> Unit,
@@ -606,7 +626,9 @@ private fun MushafJumpDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Aller à une page / Juz / Hizb") },
+        title = {
+            Text(pickLang(language, "الانتقال إلى صفحة / جزء / حزب", "Aller à une page / Juz / Hizb", "Jump to page / Juz / Hizb"))
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -615,7 +637,7 @@ private fun MushafJumpDialog(
                         pageInput = it.filter { ch -> ch.isDigit() }.take(3)
                         errorMsg = null
                     },
-                    label = { Text("Page (1 – 604)") },
+                    label = { Text(pickLang(language, "الصفحة (1 – 604)", "Page (1 – 604)", "Page (1 – 604)")) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth().testTag("mushaf_jump_page_input")
@@ -624,7 +646,7 @@ private fun MushafJumpDialog(
                     OutlinedTextField(
                         value = juzInput,
                         onValueChange = { juzInput = it.filter { ch -> ch.isDigit() }.take(2) },
-                        label = { Text("Juz (1–30)") },
+                        label = { Text(pickLang(language, "الجزء (1–30)", "Juz (1–30)", "Juz (1–30)")) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f)
@@ -632,7 +654,7 @@ private fun MushafJumpDialog(
                     OutlinedTextField(
                         value = hizbInput,
                         onValueChange = { hizbInput = it.filter { ch -> ch.isDigit() }.take(2) },
-                        label = { Text("Hizb (1–60)") },
+                        label = { Text(pickLang(language, "الحزب (1–60)", "Hizb (1–60)", "Hizb (1–60)")) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f)
@@ -643,13 +665,13 @@ private fun MushafJumpDialog(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { onJumpToPage(1) }, modifier = Modifier.weight(1f)) {
-                        Text("p. 1")
+                        Text(pickLang(language, "ص 1", "p. 1", "p. 1"))
                     }
                     OutlinedButton(onClick = { onJumpToPage(293) }, modifier = Modifier.weight(1f)) {
-                        Text("Al-Kahf")
+                        Text(pickLang(language, "الكهف", "Al-Kahf", "Al-Kahf"))
                     }
                     OutlinedButton(onClick = { onJumpToPage(604) }, modifier = Modifier.weight(1f)) {
-                        Text("p. 604")
+                        Text(pickLang(language, "ص 604", "p. 604", "p. 604"))
                     }
                 }
             }
@@ -665,23 +687,28 @@ private fun MushafJumpDialog(
                             j != null && j in 1..30 -> {
                                 val target = viewModel.getFirstPageForJuz(j)
                                 if (target != null) onJumpToPage(target)
-                                else errorMsg = "Juz $j introuvable hors ligne."
+                                else errorMsg = pickLang(language, "الجزء $j غير متوفر دون اتصال.", "Juz $j introuvable hors ligne.", "Juz $j unavailable offline.")
                             }
                             h != null && h in 1..60 -> {
                                 val target = viewModel.getFirstPageForHizb(h)
                                 if (target != null) onJumpToPage(target)
-                                else errorMsg = "Hizb $h introuvable hors ligne."
+                                else errorMsg = pickLang(language, "الحزب $h غير متوفر دون اتصال.", "Hizb $h introuvable hors ligne.", "Hizb $h unavailable offline.")
                             }
                             p != null && p in 1..604 -> onJumpToPage(p)
-                            else -> errorMsg = "Entrez une page (1–604), un Juz (1–30) ou un Hizb (1–60)."
+                            else -> errorMsg = pickLang(
+                                language,
+                                "أدخل صفحة (1–604) أو جزءاً (1–30) أو حزباً (1–60).",
+                                "Entrez une page (1–604), un Juz (1–30) ou un Hizb (1–60).",
+                                "Enter a page (1–604), Juz (1–30), or Hizb (1–60)."
+                            )
                         }
                     }
                 },
                 modifier = Modifier.testTag("mushaf_jump_confirm_btn")
-            ) { Text("Ouvrir") }
+            ) { Text(pickLang(language, "فتح", "Ouvrir", "Open")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Annuler") }
+            TextButton(onClick = onDismiss) { Text(pickLang(language, "إلغاء", "Annuler", "Cancel")) }
         }
     )
 }

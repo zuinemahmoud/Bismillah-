@@ -46,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -108,6 +109,16 @@ fun WorldRadioScreen(
 
     val isRadioPlaying = audioState.isRadio
     val activeTitle = audioState.title
+    val activeRadioId = audioState.activeRadioId
+    val activeStation = remember(stations, activeRadioId, activeTitle, lang) {
+        if (activeRadioId != null) stations.find { it.id == activeRadioId }
+        else stations.find { it.name(lang) == activeTitle }
+    }
+    var lastSelectedStationId by rememberSaveable { mutableStateOf<String?>(null) }
+    val retryStation = activeStation ?: stations.find { it.id == lastSelectedStationId }
+    val playbackError = audioState.errorMessage?.takeIf {
+        isRadioPlaying || it == "INVALID_RADIO_URL" || it.startsWith("STREAM_UNAVAILABLE")
+    }
 
     Scaffold(
         topBar = {
@@ -257,6 +268,7 @@ fun WorldRadioScreen(
                                             MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
                                         },
                                         modifier = Modifier
+                                            .minimumInteractiveComponentSize()
                                             .clickable { viewModel.audio.setSleepTimer(mins) }
                                     ) {
                                         Text(
@@ -324,6 +336,64 @@ fun WorldRadioScreen(
                             modifier = Modifier.testTag("radio_sync_all_button")
                         ) {
                             Text(pickLang(lang, "تحديث", "Actualiser", "Refresh"))
+                        }
+                    }
+                }
+            }
+
+            if (playbackError != null) {
+                item(key = "playback_error") {
+                    val localizedPlaybackError = when {
+                        playbackError == "INVALID_RADIO_URL" -> pickLang(
+                            lang,
+                            "رابط هذا البث غير آمن أو غير صالح (يتطلب HTTPS).",
+                            "URL de flux invalide ou non sécurisée (HTTPS requis).",
+                            "Invalid or insecure stream URL (HTTPS required)."
+                        )
+                        playbackError == "AUDIO_SERVICE_UNAVAILABLE" -> pickLang(
+                            lang,
+                            "خدمة الصوت غير متاحة حالياً. أعد المحاولة.",
+                            "Service audio indisponible pour le moment. Réessayez.",
+                            "Audio service is currently unavailable. Please retry."
+                        )
+                        playbackError.startsWith("STREAM_UNAVAILABLE") -> pickLang(
+                            lang,
+                            "تعذّر تشغيل هذا البث المباشر حالياً. تحقق من الشبكة أو جرّب إذاعة أخرى.",
+                            "Ce flux direct est temporairement indisponible. Vérifiez votre connexion ou essayez une autre station.",
+                            "This live stream is temporarily unavailable. Check your connection or try another station."
+                        )
+                        else -> playbackError
+                    }
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("radio_playback_error_card")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = localizedPlaybackError,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (retryStation != null) {
+                                TextButton(
+                                    onClick = { viewModel.playWorldRadio(retryStation) },
+                                    modifier = Modifier.testTag("radio_playback_retry_button")
+                                ) {
+                                    Text(pickLang(lang, "إعادة المحاولة", "Réessayer", "Retry"))
+                                }
+                            } else {
+                                TextButton(onClick = { viewModel.audio.stopAndClear() }) {
+                                    Text(pickLang(lang, "إغلاق", "Fermer", "Close"))
+                                }
+                            }
                         }
                     }
                 }
@@ -429,7 +499,10 @@ fun WorldRadioScreen(
             } else {
                 items(filtered, key = { it.id }) { station ->
                     val isFav = station.id in favorites
-                    val isCurrent = isRadioPlaying && activeTitle == station.name(lang)
+                    val isCurrent = isRadioPlaying && (
+                        if (activeRadioId != null) activeRadioId == station.id
+                        else activeTitle == station.name(lang)
+                    )
                     RadioStationCard(
                         station = station,
                         settings = settings,
@@ -437,6 +510,7 @@ fun WorldRadioScreen(
                         isCurrent = isCurrent,
                         isPlaying = isCurrent && audioState.isPlaying,
                         onPlay = {
+                            lastSelectedStationId = station.id
                             if (isCurrent) viewModel.audio.togglePlayPause()
                             else viewModel.playWorldRadio(station)
                         },
@@ -509,6 +583,20 @@ private fun RadioStationCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (station.isLiveProbed) {
+                        pickLang(lang, "بث مختبَر • HTTPS", "Flux testé • HTTPS", "Probed stream • HTTPS")
+                    } else {
+                        pickLang(lang, "دليل مباشر • HTTPS", "Annuaire direct • HTTPS", "Live directory • HTTPS")
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (station.isLiveProbed) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                    },
+                    maxLines = 1
                 )
             }
             IconButton(
