@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import android.os.StatFs
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Delete
@@ -47,7 +49,9 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -68,6 +72,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -81,9 +86,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.catalog.PodcastCatalog
 import com.example.data.local.PodcastEpisodeEntity
+import com.example.i18n.AppLanguage
 import com.example.data.preferences.UserSettings
 import com.example.data.remote.ArchiveAudioItem
 import com.example.data.remote.PodcastRssParser
+import com.example.i18n.formatLocalizedMb
+import com.example.i18n.formatLocalizedSize
+import com.example.i18n.pickLang
 import com.example.service.AudioPlaybackState
 import com.example.ui.RafiqViewModel
 import com.example.ui.components.ProvenancePill
@@ -99,12 +108,17 @@ fun PodcastsScreen(
     onBack: () -> Unit,
 ) {
     BackHandler { onBack() }
+    val lang = settings.language
     val context = LocalContext.current
     val feeds by viewModel.podcastFeeds.collectAsStateWithLifecycle()
     val episodes by viewModel.podcastEpisodes.collectAsStateWithLifecycle()
     val bytesUsed by viewModel.podcastBytesUsed.collectAsStateWithLifecycle()
     val archiveResults by viewModel.archiveSearchResults.collectAsStateWithLifecycle()
     val isArchiveLoading by viewModel.isPodcastBusy.collectAsStateWithLifecycle()
+
+    val freeSpaceBytes = remember {
+        runCatching { StatFs(context.filesDir.absolutePath).availableBytes }.getOrDefault(0L)
+    }
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
@@ -114,15 +128,23 @@ fun PodcastsScreen(
     var showPlayerSheet by remember { mutableStateOf(openPlayerInitially && audioState.isPodcast) }
     var deleteConfirmEp by remember { mutableStateOf<PodcastEpisodeEntity?>(null) }
 
+    // Easy batch download multi-select state
+    var multiSelectMode by remember { mutableStateOf(false) }
+    val selectedEpisodeIds = remember { mutableStateListOf<String>() }
+
     // RSS add form state
     var rssUrlInput by remember { mutableStateOf("") }
     var rssCatInput by remember { mutableStateOf("reminders") }
-    var rssLangInput by remember { mutableStateOf("ar") }
+    var rssLangInput by remember { mutableStateOf(lang.code) }
     var rssKidsInput by remember { mutableStateOf(false) }
     var rssKindInput by remember { mutableStateOf("podcast") }
 
     // Archive.org search state
-    var archiveQuery by remember { mutableStateOf("قصص الأنبياء") }
+    var archiveQuery by remember {
+        mutableStateOf(
+            pickLang(lang, "قصص الأنبياء", "histoires des prophètes", "stories of the prophets")
+        )
+    }
 
     val filteredEpisodes = remember(episodes, searchQuery, selectedLang, selectedCat, kidsOnly) {
         episodes.filter { ep ->
@@ -137,6 +159,10 @@ fun PodcastsScreen(
         }
     }
 
+    val undownloadedFiltered = remember(filteredEpisodes) {
+        filteredEpisodes.filter { !it.isDownloaded }
+    }
+
     val continueListening = remember(episodes) {
         episodes.filter { it.lastPositionMs > 5_000L }.sortedByDescending { it.lastPlayedAt }.take(5)
     }
@@ -145,7 +171,13 @@ fun PodcastsScreen(
         filteredEpisodes.filter { it.isDownloaded || it.downloadStatus in listOf("DOWNLOADING", "QUEUED", "PAUSED") }
     }
 
-    val tabs = listOf("Découvrir", "Archive.org", "Favoris", "Hors ligne", "Sources RSS")
+    val tabs = listOf(
+        pickLang(lang, "اكتشف", "Découvrir", "Discover"),
+        pickLang(lang, "بحث صوتي", "Archive.org", "Archive.org"),
+        pickLang(lang, "المفضلة", "Favoris", "Favorites"),
+        pickLang(lang, "دون إنترنت", "Hors ligne", "Offline"),
+        pickLang(lang, "مصادر RSS", "Sources RSS", "RSS Sources"),
+    )
 
     Column(
         modifier = Modifier
@@ -153,19 +185,51 @@ fun PodcastsScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack, modifier = Modifier.testTag("podcasts_back_btn")) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour")
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = pickLang(lang, "رجوع", "Retour", "Back")
+                )
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text("Podcasts & Histoires", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("الـبودكاست والقصص الإسلامية · ${formatStorage(bytesUsed)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Text(
+                    pickLang(lang, "البودكاست والقصص", "Podcasts & Histoires", "Podcasts & Stories"),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    formatLocalizedSize(bytesUsed, lang),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            if (filteredEpisodes.isNotEmpty() && selectedTab == 0) {
+                IconButton(
+                    onClick = {
+                        multiSelectMode = !multiSelectMode
+                        if (!multiSelectMode) selectedEpisodeIds.clear()
+                    },
+                    modifier = Modifier.testTag("podcast_multiselect_toggle")
+                ) {
+                    Icon(
+                        Icons.Filled.Checklist,
+                        contentDescription = pickLang(lang, "تحديد متعدد", "Sélection multiple", "Multi-select"),
+                        tint = if (multiSelectMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             if (audioState.isPodcast) {
                 IconButton(onClick = { showPlayerSheet = true }, modifier = Modifier.testTag("podcast_open_player_btn")) {
-                    Icon(Icons.Filled.Podcasts, contentDescription = "Ouvrir le lecteur audio", tint = MaterialTheme.colorScheme.primary)
+                    Icon(
+                        Icons.Filled.Podcasts,
+                        contentDescription = pickLang(lang, "فتح المشغّل", "Ouvrir le lecteur", "Open player"),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
         }
@@ -182,7 +246,7 @@ fun PodcastsScreen(
         }
 
         when (selectedTab) {
-            // 0: Découvrir / Bibliothèque
+            // 0: Discover / Library + Easy Batch Download Bar
             0 -> LazyColumn(
                 contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 110.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -191,11 +255,15 @@ fun PodcastsScreen(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text("Rechercher titre, auteur, sujet...") },
+                        placeholder = {
+                            Text(pickLang(lang, "ابحث بالعنوان أو المؤلف…", "Rechercher titre, auteur, sujet…", "Search title, author, topic…"))
+                        },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().testTag("podcast_search_input")
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("podcast_search_input")
                     )
                 }
                 item {
@@ -205,11 +273,17 @@ fun PodcastsScreen(
                                 selected = kidsOnly,
                                 onClick = { kidsOnly = !kidsOnly },
                                 leadingIcon = { Icon(Icons.Filled.ChildCare, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                label = { Text("Enfants") },
+                                label = { Text(pickLang(lang, "للأطفال", "Enfants", "Kids")) },
                                 modifier = Modifier.testTag("podcast_kids_filter")
                             )
                         }
-                        items(listOf("all" to "Toutes", "ar" to "العربية", "fr" to "FR", "en" to "EN")) { (code, lbl) ->
+                        val langFilters = listOf(
+                            "all" to pickLang(lang, "الكل", "Toutes", "All"),
+                            "ar" to pickLang(lang, "العربية", "Arabe", "Arabic"),
+                            "fr" to pickLang(lang, "الفرنسية", "Français", "French"),
+                            "en" to pickLang(lang, "الإنجليزية", "Anglais", "English"),
+                        )
+                        items(langFilters) { (code, lbl) ->
                             FilterChip(
                                 selected = selectedLang == code,
                                 onClick = { selectedLang = code },
@@ -221,25 +295,69 @@ fun PodcastsScreen(
                 item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         item {
-                            FilterChip(selected = selectedCat == "all", onClick = { selectedCat = "all" }, label = { Text("Toutes catégories") })
+                            FilterChip(
+                                selected = selectedCat == "all",
+                                onClick = { selectedCat = "all" },
+                                label = { Text(pickLang(lang, "كل التصنيفات", "Toutes catégories", "All categories")) }
+                            )
                         }
                         items(PodcastCatalog.categories, key = { it.id }) { cat ->
                             FilterChip(
                                 selected = selectedCat == cat.id,
                                 onClick = { selectedCat = cat.id },
-                                label = { Text(if (settings.language.code == "ar") cat.labelAr else cat.labelFr) }
+                                label = { Text(if (lang == AppLanguage.AR) cat.labelAr else cat.labelFr) }
                             )
                         }
                     }
                 }
 
+                // Easy Batch Download Card
+                if (undownloadedFiltered.isNotEmpty()) {
+                    item(key = "batch_download_bar") {
+                        BatchPodcastDownloadCard(
+                            language = lang,
+                            undownloaded = undownloadedFiltered,
+                            freeSpaceBytes = freeSpaceBytes,
+                            multiSelectMode = multiSelectMode,
+                            selectedIds = selectedEpisodeIds,
+                            onQuickDownloadCount = { count ->
+                                val targets = if (count <= 0) undownloadedFiltered else undownloadedFiltered.take(count)
+                                viewModel.enqueuePodcastBatchDownload(targets.map { it.id })
+                            },
+                            onSelectAll = {
+                                multiSelectMode = true
+                                selectedEpisodeIds.clear()
+                                selectedEpisodeIds.addAll(undownloadedFiltered.map { it.id })
+                            },
+                            onClearSelection = {
+                                selectedEpisodeIds.clear()
+                            },
+                            onDownloadSelected = {
+                                viewModel.enqueuePodcastBatchDownload(selectedEpisodeIds.toList())
+                                selectedEpisodeIds.clear()
+                                multiSelectMode = false
+                            }
+                        )
+                    }
+                }
+
                 if (continueListening.isNotEmpty()) {
-                    item { Text("Continuer l'écoute", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+                    item {
+                        Text(
+                            pickLang(lang, "متابعة الاستماع", "Continuer l'écoute", "Continue listening"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     items(continueListening, key = { "cont_${it.id}" }) { ep ->
                         EpisodeCard(
                             ep = ep,
+                            language = lang,
                             isCurrent = audioState.activeEpisodeId == ep.id,
                             isPlaying = audioState.activeEpisodeId == ep.id && audioState.isPlaying,
+                            showCheckbox = false,
+                            isChecked = false,
+                            onCheckedChange = {},
                             onPlay = {
                                 viewModel.playPodcastEpisode(ep, continueListening)
                                 showPlayerSheet = true
@@ -262,26 +380,57 @@ fun PodcastsScreen(
                             border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Aucun faux catalogue affiché", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                 Text(
-                                    "Bismillah ne fabrique pas d'épisodes fictifs. Chargez des collections audio publiques depuis Archive.org ou ajoutez un flux RSS officiel (Muslim Central, SeekersGuidance, Yaqeen, histoires arabes الفصحى).",
+                                    pickLang(lang, "ابدأ بإضافة حلقات حقيقية", "Ajoutez vos premières émissions", "Add your first real shows"),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    pickLang(
+                                        lang,
+                                        "حمّل مجموعات صوتية مفتوحة من الأرشيف أو أضف رابط RSS رسمي لتستمع إليها وتنزّلها دفعة واحدة دون إنترنت.",
+                                        "Chargez des collections audio publiques depuis Archive.org ou ajoutez un flux RSS officiel pour écouter et télécharger par lots.",
+                                        "Load public audio collections from Archive.org or add an official RSS feed to listen and batch-download offline."
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(onClick = { selectedTab = 1 }) { Text("Explorer Archive.org") }
-                                    OutlinedButton(onClick = { selectedTab = 4 }) { Text("Ajouter un RSS") }
+                                    Button(onClick = { selectedTab = 1 }) {
+                                        Text(pickLang(lang, "استكشف الصوتيات", "Explorer Archive.org", "Explore Archive.org"))
+                                    }
+                                    OutlinedButton(onClick = { selectedTab = 4 }) {
+                                        Text(pickLang(lang, "إضافة RSS", "Ajouter RSS", "Add RSS"))
+                                    }
                                 }
                             }
                         }
                     }
                 } else {
-                    item { Text("Épisodes (${filteredEpisodes.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+                    item {
+                        Text(
+                            pickLang(lang, "الحلقات (${filteredEpisodes.size})", "Épisodes (${filteredEpisodes.size})", "Episodes (${filteredEpisodes.size})"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     items(filteredEpisodes, key = { it.id }) { ep ->
+                        val isChecked = ep.id in selectedEpisodeIds
                         EpisodeCard(
                             ep = ep,
+                            language = lang,
                             isCurrent = audioState.activeEpisodeId == ep.id,
                             isPlaying = audioState.activeEpisodeId == ep.id && audioState.isPlaying,
+                            showCheckbox = multiSelectMode && !ep.isDownloaded,
+                            isChecked = isChecked,
+                            onCheckedChange = { checked ->
+                                if (checked) {
+                                    if (!isChecked) selectedEpisodeIds.add(ep.id)
+                                } else {
+                                    selectedEpisodeIds.remove(ep.id)
+                                }
+                            },
                             onPlay = {
                                 viewModel.playPodcastEpisode(ep, filteredEpisodes)
                                 showPlayerSheet = true
@@ -303,7 +452,12 @@ fun PodcastsScreen(
             ) {
                 item {
                     Text(
-                        "Recherche officielle API Internet Archive (sans scraping). Vérifiez la licence affichée sur chaque collection.",
+                        pickLang(
+                            lang,
+                            "بحث رسمي مباشر في أرشيف الإنترنت للمقاطع الصوتية والقصص الإسلامية.",
+                            "Recherche officielle API Internet Archive. Vérifiez la licence de chaque collection.",
+                            "Official Internet Archive API search. Check each collection's license."
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -313,16 +467,20 @@ fun PodcastsScreen(
                         OutlinedTextField(
                             value = archiveQuery,
                             onValueChange = { archiveQuery = it },
-                            placeholder = { Text("Ex. قصص الأنبياء, Sira, Stories...") },
+                            placeholder = {
+                                Text(pickLang(lang, "مثال: قصص الأنبياء، السيرة…", "Ex. Sira, Histoires…", "e.g. Seerah, Stories…"))
+                            },
                             singleLine = true,
-                            modifier = Modifier.weight(1f).testTag("archive_search_input")
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("archive_search_input")
                         )
                         Button(
                             onClick = { viewModel.searchArchiveAudio(archiveQuery) },
                             enabled = !isArchiveLoading,
                             modifier = Modifier.testTag("archive_search_btn")
                         ) {
-                            Icon(Icons.Filled.Search, contentDescription = "Rechercher")
+                            Icon(Icons.Filled.Search, contentDescription = pickLang(lang, "بحث", "Rechercher", "Search"))
                         }
                     }
                 }
@@ -335,7 +493,7 @@ fun PodcastsScreen(
                                     archiveQuery = preset.query
                                     viewModel.searchArchiveAudio(preset.query)
                                 },
-                                label = { Text(if (settings.language.code == "ar") preset.labelAr else preset.labelFr) }
+                                label = { Text(if (lang == AppLanguage.AR) preset.labelAr else preset.labelFr) }
                             )
                         }
                     }
@@ -350,6 +508,7 @@ fun PodcastsScreen(
                 items(archiveResults, key = { it.identifier }) { item ->
                     ArchiveItemCard(
                         item = item,
+                        language = lang,
                         onImport = {
                             viewModel.importArchiveCollection(item)
                             selectedTab = 0
@@ -358,19 +517,48 @@ fun PodcastsScreen(
                 }
             }
 
-            // 2: Favoris
+            // 2: Favorites + quick download all favorites button
             2 -> LazyColumn(
                 contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 110.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                val undownloadedFavs = favoriteEpisodes.filter { !it.isDownloaded }
+                if (undownloadedFavs.isNotEmpty()) {
+                    item {
+                        Button(
+                            onClick = { viewModel.enqueuePodcastBatchDownload(undownloadedFavs.map { it.id }) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                pickLang(
+                                    lang,
+                                    "تحميل كل المفضلة (${undownloadedFavs.size})",
+                                    "Télécharger tous les favoris (${undownloadedFavs.size})",
+                                    "Download all favorites (${undownloadedFavs.size})"
+                                )
+                            )
+                        }
+                    }
+                }
                 if (favoriteEpisodes.isEmpty()) {
-                    item { Text("Aucun épisode favori pour le moment.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    item {
+                        Text(
+                            pickLang(lang, "لا توجد حلقات في المفضلة بعد.", "Aucun épisode favori pour le moment.", "No favorite episodes yet."),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 } else {
                     items(favoriteEpisodes, key = { it.id }) { ep ->
                         EpisodeCard(
                             ep = ep,
+                            language = lang,
                             isCurrent = audioState.activeEpisodeId == ep.id,
                             isPlaying = audioState.activeEpisodeId == ep.id && audioState.isPlaying,
+                            showCheckbox = false,
+                            isChecked = false,
+                            onCheckedChange = {},
                             onPlay = {
                                 viewModel.playPodcastEpisode(ep, favoriteEpisodes)
                                 showPlayerSheet = true
@@ -385,7 +573,7 @@ fun PodcastsScreen(
                 }
             }
 
-            // 3: Mes téléchargements / Hors ligne
+            // 3: Offline Downloads
             3 -> LazyColumn(
                 contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 110.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -402,21 +590,50 @@ fun PodcastsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column {
-                                Text("Mes téléchargements audio", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                Text("Espace utilisé : ${formatStorage(bytesUsed)}", style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    pickLang(lang, "التحميلات الصوتية", "Mes téléchargements audio", "My audio downloads"),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    pickLang(
+                                        lang,
+                                        "المستخدم: ${formatLocalizedSize(bytesUsed, lang)} · المتاح: ${formatLocalizedSize(freeSpaceBytes, lang)}",
+                                        "Utilisé : ${formatLocalizedSize(bytesUsed, lang)} · Libre : ${formatLocalizedSize(freeSpaceBytes, lang)}",
+                                        "Used: ${formatLocalizedSize(bytesUsed, lang)} · Free: ${formatLocalizedSize(freeSpaceBytes, lang)}"
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
                             }
-                            Text(if (settings.wifiOnlyDownloads) "Wi-Fi seul" else "Tous réseaux", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                if (settings.wifiOnlyDownloads) {
+                                    pickLang(lang, "واي فاي فقط", "Wi-Fi seul", "Wi-Fi only")
+                                } else {
+                                    pickLang(lang, "كل الشبكات", "Tous réseaux", "All networks")
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
                 }
                 if (downloadedEpisodes.isEmpty()) {
-                    item { Text("Aucun épisode téléchargé hors ligne.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    item {
+                        Text(
+                            pickLang(lang, "لا توجد حلقات محمّلة بعد.", "Aucun épisode téléchargé hors ligne.", "No offline episodes yet."),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 } else {
                     items(downloadedEpisodes, key = { it.id }) { ep ->
                         EpisodeCard(
                             ep = ep,
+                            language = lang,
                             isCurrent = audioState.activeEpisodeId == ep.id,
                             isPlaying = audioState.activeEpisodeId == ep.id && audioState.isPlaying,
+                            showCheckbox = false,
+                            isChecked = false,
+                            onCheckedChange = {},
                             onPlay = {
                                 viewModel.playPodcastEpisode(ep, downloadedEpisodes)
                                 showPlayerSheet = true
@@ -431,7 +648,7 @@ fun PodcastsScreen(
                 }
             }
 
-            // 4: Sources RSS officielles
+            // 4: Official RSS Sources
             4 -> LazyColumn(
                 contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 110.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -446,25 +663,43 @@ fun PodcastsScreen(
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Icon(Icons.Filled.RssFeed, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                Text("Ajouter un flux RSS officiel (HTTPS)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(
+                                    pickLang(lang, "إضافة مصدر RSS رسمي", "Ajouter un flux RSS officiel", "Add an official RSS feed"),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                             OutlinedTextField(
                                 value = rssUrlInput,
                                 onValueChange = { rssUrlInput = it },
-                                label = { Text("URL du flux RSS (.xml)") },
+                                label = { Text(pickLang(lang, "رابط RSS (.xml)", "URL du flux RSS (.xml)", "RSS feed URL (.xml)")) },
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth().testTag("rss_url_input")
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("rss_url_input")
                             )
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf("ar" to "AR", "fr" to "FR", "en" to "EN").forEach { (c, l) ->
+                                listOf(
+                                    "ar" to pickLang(lang, "عربي", "AR", "AR"),
+                                    "fr" to pickLang(lang, "فرنسي", "FR", "FR"),
+                                    "en" to pickLang(lang, "إنجليزي", "EN", "EN")
+                                ).forEach { (c, l) ->
                                     FilterChip(selected = rssLangInput == c, onClick = { rssLangInput = c }, label = { Text(l) })
                                 }
-                                listOf("podcast" to "Podcast", "documented" to "Historique", "educational" to "Éducatif").forEach { (k, l) ->
+                                listOf(
+                                    "podcast" to pickLang(lang, "بودكاست", "Podcast", "Podcast"),
+                                    "documented" to pickLang(lang, "تاريخي", "Historique", "Historical"),
+                                    "educational" to pickLang(lang, "تعليمي", "Éducatif", "Educational")
+                                ).forEach { (k, l) ->
                                     FilterChip(selected = rssKindInput == k, onClick = { rssKindInput = k }, label = { Text(l) })
                                 }
                             }
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Adapté aux enfants", style = MaterialTheme.typography.bodySmall)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(pickLang(lang, "مناسب للأطفال", "Adapté aux enfants", "Kids safe"), style = MaterialTheme.typography.bodySmall)
                                 Switch(checked = rssKidsInput, onCheckedChange = { rssKidsInput = it })
                             }
                             Button(
@@ -473,17 +708,23 @@ fun PodcastsScreen(
                                     rssUrlInput = ""
                                 },
                                 enabled = rssUrlInput.isNotBlank() && !isArchiveLoading,
-                                modifier = Modifier.fillMaxWidth().testTag("rss_add_btn")
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("rss_add_btn")
                             ) {
                                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Synchroniser le flux RSS")
+                                Text(pickLang(lang, "مزامنة المصدر", "Synchroniser le flux RSS", "Sync RSS feed"))
                             }
                         }
                     }
                 }
                 item {
-                    Text("Où trouver des flux RSS légaux ?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(
+                        pickLang(lang, "أمثلة لمصادر رسمية موثوقة", "Où trouver des flux RSS légaux ?", "Where to find official RSS feeds?"),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
                 items(PodcastCatalog.rssGuideSources, key = { it.first }) { (name, info) ->
                     Surface(
@@ -499,7 +740,13 @@ fun PodcastsScreen(
                     }
                 }
                 if (feeds.isNotEmpty()) {
-                    item { Text("Flux enregistrés (${feeds.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold) }
+                    item {
+                        Text(
+                            pickLang(lang, "المصادر المحفوظة (${feeds.size})", "Flux enregistrés (${feeds.size})", "Saved feeds (${feeds.size})"),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     items(feeds, key = { it.id }) { feed ->
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
@@ -510,10 +757,9 @@ fun PodcastsScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(feed.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                     Text("${feed.author} · ${feed.provenance}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(feed.license, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 IconButton(onClick = { viewModel.deletePodcastFeed(feed.id) }) {
-                                    Icon(Icons.Filled.Delete, contentDescription = "Supprimer ce flux")
+                                    Icon(Icons.Filled.Delete, contentDescription = pickLang(lang, "حذف المصدر", "Supprimer ce flux", "Delete feed"))
                                 }
                             }
                         }
@@ -523,20 +769,29 @@ fun PodcastsScreen(
         }
     }
 
-    // Confirmed local file deletion dialog (never deletes silently)
+    // Confirmed local file deletion dialog
     deleteConfirmEp?.let { ep ->
         AlertDialog(
             onDismissRequest = { deleteConfirmEp = null },
-            title = { Text("Supprimer le fichier hors ligne ?") },
-            text = { Text("« ${ep.title} » sera retiré du stockage local (${formatStorage(ep.localSizeBytes)}). Les favoris et la position de lecture sont conservés.") },
+            title = { Text(pickLang(lang, "حذف الملف المحمّل؟", "Supprimer le fichier hors ligne ?", "Delete offline file?")) },
+            text = {
+                Text(
+                    pickLang(
+                        lang,
+                        "سيتم حذف «${ep.title}» من التخزين المحلي (${formatLocalizedSize(ep.localSizeBytes, lang)}). ستبقى المفضلة وموضع الاستماع محفوظين.",
+                        "« ${ep.title} » sera retiré du stockage local (${formatLocalizedSize(ep.localSizeBytes, lang)}). Les favoris sont conservés.",
+                        "'${ep.title}' will be removed from local storage (${formatLocalizedSize(ep.localSizeBytes, lang)}). Favorites and progress are kept."
+                    )
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.deletePodcastLocalFile(ep.id)
                     deleteConfirmEp = null
-                }) { Text("Supprimer", color = MaterialTheme.colorScheme.error) }
+                }) { Text(pickLang(lang, "حذف", "Supprimer", "Delete"), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteConfirmEp = null }) { Text("Annuler") }
+                TextButton(onClick = { deleteConfirmEp = null }) { Text(pickLang(lang, "إلغاء", "Annuler", "Cancel")) }
             }
         )
     }
@@ -547,6 +802,7 @@ fun PodcastsScreen(
         ModalBottomSheet(onDismissRequest = { showPlayerSheet = false }) {
             PodcastPlayerSheetContent(
                 ep = activeEp,
+                language = lang,
                 audioState = audioState,
                 viewModel = viewModel,
                 onShare = { text ->
@@ -554,9 +810,127 @@ fun PodcastsScreen(
                         type = "text/plain"
                         putExtra(Intent.EXTRA_TEXT, text)
                     }
-                    runCatching { context.startActivity(Intent.createChooser(send, "Partager")) }
+                    runCatching {
+                        context.startActivity(
+                            Intent.createChooser(send, pickLang(lang, "مشاركة", "Partager", "Share"))
+                        )
+                    }
                 }
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BatchPodcastDownloadCard(
+    language: AppLanguage,
+    undownloaded: List<PodcastEpisodeEntity>,
+    freeSpaceBytes: Long,
+    multiSelectMode: Boolean,
+    selectedIds: List<String>,
+    onQuickDownloadCount: (Int) -> Unit,
+    onSelectAll: () -> Unit,
+    onClearSelection: () -> Unit,
+    onDownloadSelected: () -> Unit,
+) {
+    // Rough average estimate ~12 MB per episode when remote size isn't known upfront
+    val estMbPerEp = 12.0
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = pickLang(
+                        language,
+                        "تحميل سريع لعدة حلقات",
+                        "Téléchargement rapide par lot",
+                        "Quick batch download"
+                    ),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = pickLang(
+                        language,
+                        "المتاح: ${formatLocalizedSize(freeSpaceBytes, language)}",
+                        "Libre : ${formatLocalizedSize(freeSpaceBytes, language)}",
+                        "Free: ${formatLocalizedSize(freeSpaceBytes, language)}"
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+            Text(
+                text = pickLang(
+                    language,
+                    "اختر عدد الحلقات غير المحمّلة (${undownloaded.size} متوفرة):",
+                    "Choisissez combien télécharger (${undownloaded.size} disponibles) :",
+                    "Pick how many to download (${undownloaded.size} available):"
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val presets = listOf(1, 3, 5, 10, 25).filter { it <= undownloaded.size }
+                items(presets) { n ->
+                    AssistChip(
+                        onClick = { onQuickDownloadCount(n) },
+                        label = {
+                            Text(
+                                pickLang(
+                                    language,
+                                    "$n (${formatLocalizedMb(n * estMbPerEp, language)})",
+                                    "$n (~${formatLocalizedMb(n * estMbPerEp, language)})",
+                                    "$n (~${formatLocalizedMb(n * estMbPerEp, language)})"
+                                )
+                            )
+                        },
+                        modifier = Modifier.testTag("podcast_batch_$n")
+                    )
+                }
+                item {
+                    AssistChip(
+                        onClick = { onQuickDownloadCount(0) },
+                        label = {
+                            Text(pickLang(language, "الكل (${undownloaded.size})", "Tout (${undownloaded.size})", "All (${undownloaded.size})"))
+                        },
+                        modifier = Modifier.testTag("podcast_batch_all")
+                    )
+                }
+            }
+            if (multiSelectMode || selectedIds.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedButton(onClick = onSelectAll) {
+                        Text(pickLang(language, "تحديد الكل", "Tout cocher", "Select all"))
+                    }
+                    OutlinedButton(onClick = onClearSelection) {
+                        Text(pickLang(language, "إلغاء التحديد", "Aucun", "None"))
+                    }
+                    Button(
+                        onClick = onDownloadSelected,
+                        enabled = selectedIds.isNotEmpty(),
+                        modifier = Modifier.testTag("podcast_download_selected_btn")
+                    ) {
+                        Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(pickLang(language, "تحميل (${selectedIds.size})", "Télécharger (${selectedIds.size})", "Download (${selectedIds.size})"))
+                    }
+                }
+            }
         }
     }
 }
@@ -564,8 +938,12 @@ fun PodcastsScreen(
 @Composable
 private fun EpisodeCard(
     ep: PodcastEpisodeEntity,
+    language: AppLanguage,
     isCurrent: Boolean,
     isPlaying: Boolean,
+    showCheckbox: Boolean,
+    isChecked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
     onPlay: () -> Unit,
     onQueue: () -> Unit,
     onFavorite: () -> Unit,
@@ -576,28 +954,38 @@ private fun EpisodeCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { if (isCurrent) onOpenPlayer() else onPlay() },
+            .clickable {
+                if (showCheckbox) onCheckedChange(!isChecked)
+                else if (isCurrent) onOpenPlayer()
+                else onPlay()
+            },
         shape = RoundedCornerShape(16.dp),
         color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(if (isCurrent) 1.2.dp else 0.6.dp, if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (showCheckbox) {
+                    Checkbox(checked = isChecked, onCheckedChange = onCheckedChange)
+                }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(ep.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("${ep.author} · ${ep.language.uppercase()} · ${formatDuration(ep.durationSec)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${ep.author} · ${formatDuration(ep.durationSec)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = onPlay) {
-                    Icon(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (isPlaying) "Pause" else "Écouter", tint = MaterialTheme.colorScheme.primary)
+                    Icon(
+                        if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = if (isPlaying) pickLang(language, "إيقاف مؤقت", "Pause", "Pause") else pickLang(language, "تشغيل", "Écouter", "Listen"),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
             if (ep.description.isNotBlank()) {
                 Text(ep.description, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                ProvenancePill(text = PodcastCatalog.contentKindLabel(ep.contentKind))
-                if (ep.isKidsSafe) ProvenancePill(text = "Enfants")
-                if (ep.isDownloaded) ProvenancePill(text = "Hors ligne")
+                if (ep.isKidsSafe) ProvenancePill(text = pickLang(language, "للأطفال", "Enfants", "Kids"))
+                if (ep.isDownloaded) ProvenancePill(text = pickLang(language, "دون إنترنت", "Hors ligne", "Offline"))
             }
             if (ep.downloadStatus == "DOWNLOADING") {
                 LinearProgressIndicator(progress = { ep.downloadProgress / 100f }, modifier = Modifier.fillMaxWidth())
@@ -609,18 +997,18 @@ private fun EpisodeCard(
                 Text(ep.provenance, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row {
                     IconButton(onClick = onQueue) {
-                        Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "Ajouter à la file")
+                        Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = pickLang(language, "أضف للقائمة", "Ajouter à la file", "Add to queue"))
                     }
                     IconButton(onClick = onFavorite) {
-                        Icon(if (ep.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, contentDescription = "Favori")
+                        Icon(if (ep.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, contentDescription = pickLang(language, "مفضلة", "Favori", "Favorite"))
                     }
                     if (ep.isDownloaded) {
                         IconButton(onClick = onDeleteLocal) {
-                            Icon(Icons.Filled.DownloadDone, contentDescription = "Supprimer le fichier hors ligne", tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Filled.DownloadDone, contentDescription = pickLang(language, "حذف الملف", "Supprimer le fichier", "Delete file"), tint = MaterialTheme.colorScheme.primary)
                         }
                     } else {
                         IconButton(onClick = onDownload) {
-                            Icon(Icons.Filled.CloudDownload, contentDescription = "Télécharger hors ligne")
+                            Icon(Icons.Filled.CloudDownload, contentDescription = pickLang(language, "تحميل", "Télécharger", "Download"))
                         }
                     }
                 }
@@ -630,7 +1018,11 @@ private fun EpisodeCard(
 }
 
 @Composable
-private fun ArchiveItemCard(item: ArchiveAudioItem, onImport: () -> Unit) {
+private fun ArchiveItemCard(
+    item: ArchiveAudioItem,
+    language: AppLanguage,
+    onImport: () -> Unit,
+) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -639,13 +1031,14 @@ private fun ArchiveItemCard(item: ArchiveAudioItem, onImport: () -> Unit) {
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            Text("${item.creator} · ${item.language.uppercase()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            if (item.creator.isNotBlank()) {
+                Text(item.creator, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            }
             if (item.description.isNotBlank()) {
                 Text(item.description, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Text("Licence : ${item.licenseUrl}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             OutlinedButton(onClick = onImport, modifier = Modifier.align(Alignment.End)) {
-                Text("Charger les épisodes audio")
+                Text(pickLang(language, "تحميل الحلقات", "Charger les épisodes", "Load episodes"))
             }
         }
     }
@@ -655,6 +1048,7 @@ private fun ArchiveItemCard(item: ArchiveAudioItem, onImport: () -> Unit) {
 @Composable
 private fun PodcastPlayerSheetContent(
     ep: PodcastEpisodeEntity?,
+    language: AppLanguage,
     audioState: AudioPlaybackState,
     viewModel: RafiqViewModel,
     onShare: (String) -> Unit,
@@ -667,10 +1061,16 @@ private fun PodcastPlayerSheetContent(
     }
 
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(audioState.title.ifBlank { "Aucun épisode actif" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(
+            audioState.title.ifBlank { pickLang(language, "لا توجد حلقة نشطة", "Aucun épisode actif", "No active episode") },
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
         Text(audioState.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         val dur = audioState.durationMs.coerceAtLeast(1L).toFloat()
@@ -684,24 +1084,38 @@ private fun PodcastPlayerSheetContent(
             Text(formatDuration((audioState.durationMs / 1000L).toInt()), style = MaterialTheme.typography.labelSmall)
         }
 
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { viewModel.audio.skipPrevious() }) { Icon(Icons.Filled.SkipPrevious, contentDescription = "Précédent") }
-            IconButton(onClick = { viewModel.audio.seekBy(-15_000L) }) { Icon(Icons.Filled.Replay10, contentDescription = "Reculer 15s") }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = { viewModel.audio.skipPrevious() }) {
+                Icon(Icons.Filled.SkipPrevious, contentDescription = pickLang(language, "السابق", "Précédent", "Previous"))
+            }
+            IconButton(onClick = { viewModel.audio.seekBy(-15_000L) }) {
+                Icon(Icons.Filled.Replay10, contentDescription = pickLang(language, "رجوع 15 ثانية", "Reculer 15s", "Back 15s"))
+            }
             Surface(
                 shape = RoundedCornerShape(50),
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(56.dp).clickable { viewModel.audio.togglePlayPause() }
+                modifier = Modifier
+                    .size(56.dp)
+                    .clickable { viewModel.audio.togglePlayPause() }
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         if (audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (audioState.isPlaying) "Pause" else "Lecture",
+                        contentDescription = if (audioState.isPlaying) pickLang(language, "إيقاف مؤقت", "Pause", "Pause") else pickLang(language, "تشغيل", "Lecture", "Play"),
                         tint = MaterialTheme.colorScheme.onPrimary
                     )
                 }
             }
-            IconButton(onClick = { viewModel.audio.seekBy(15_000L) }) { Icon(Icons.Filled.Forward10, contentDescription = "Avancer 15s") }
-            IconButton(onClick = { viewModel.audio.skipNext() }) { Icon(Icons.Filled.SkipNext, contentDescription = "Suivant") }
+            IconButton(onClick = { viewModel.audio.seekBy(15_000L) }) {
+                Icon(Icons.Filled.Forward10, contentDescription = pickLang(language, "تقديم 15 ثانية", "Avancer 15s", "Forward 15s"))
+            }
+            IconButton(onClick = { viewModel.audio.skipNext() }) {
+                Icon(Icons.Filled.SkipNext, contentDescription = pickLang(language, "التالي", "Suivant", "Next"))
+            }
         }
 
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -709,10 +1123,15 @@ private fun PodcastPlayerSheetContent(
                 FilterChip(
                     selected = audioState.playbackSpeed == spd,
                     onClick = { viewModel.setPlaybackSpeed(spd) },
-                    label = { Text("${spd}x") }
+                    label = { Text("${spd}×") }
                 )
             }
-            listOf(0 to "Minuteur Off", 15 to "15m", 30 to "30m", 60 to "60m").forEach { (min, lbl) ->
+            listOf(
+                0 to pickLang(language, "إيقاف المؤقّت", "Minuteur Off", "Timer Off"),
+                15 to pickLang(language, "15 د", "15m", "15m"),
+                30 to pickLang(language, "30 د", "30m", "30m"),
+                60 to pickLang(language, "60 د", "60m", "60m")
+            ).forEach { (min, lbl) ->
                 FilterChip(
                     selected = (min == 0 && audioState.sleepTimerRemainingSec == 0) ||
                         (min > 0 && audioState.sleepTimerRemainingSec in ((min - 1) * 60)..(min * 60)),
@@ -726,18 +1145,18 @@ private fun PodcastPlayerSheetContent(
             OutlinedButton(onClick = { showTranscript = !showTranscript }) {
                 Icon(Icons.Filled.Subtitles, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Transcription")
+                Text(pickLang(language, "النص", "Transcription", "Transcript"))
             }
             OutlinedButton(onClick = {
-                val txt = "${audioState.title}\n${audioState.subtitle}\nSource : ${ep?.provenance.orEmpty()}"
+                val txt = "${audioState.title}\n${audioState.subtitle}"
                 onShare(txt)
             }) {
                 Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Partager")
+                Text(pickLang(language, "مشاركة", "Partager", "Share"))
             }
             IconButton(onClick = { viewModel.audio.stopAndClear() }) {
-                Icon(Icons.Filled.StopCircle, contentDescription = "Arrêter")
+                Icon(Icons.Filled.StopCircle, contentDescription = pickLang(language, "إيقاف", "Arrêter", "Stop"))
             }
         }
 
@@ -746,15 +1165,28 @@ private fun PodcastPlayerSheetContent(
                 OutlinedTextField(
                     value = bookmarkNote,
                     onValueChange = { bookmarkNote = it },
-                    placeholder = { Text("Marque-page à ${formatDuration((audioState.positionMs / 1000L).toInt())}") },
+                    placeholder = {
+                        Text(
+                            pickLang(
+                                language,
+                                "علامة عند ${formatDuration((audioState.positionMs / 1000L).toInt())}",
+                                "Repère à ${formatDuration((audioState.positionMs / 1000L).toInt())}",
+                                "Bookmark at ${formatDuration((audioState.positionMs / 1000L).toInt())}"
+                            )
+                        )
+                    },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = {
-                    viewModel.addPodcastBookmark(ep.id, audioState.positionMs, bookmarkNote.ifBlank { "Repère audio" })
+                    viewModel.addPodcastBookmark(
+                        ep.id,
+                        audioState.positionMs,
+                        bookmarkNote.ifBlank { pickLang(language, "علامة صوتية", "Repère audio", "Audio bookmark") }
+                    )
                     bookmarkNote = ""
                 }) {
-                    Icon(Icons.Filled.BookmarkAdd, contentDescription = "Ajouter marque-page")
+                    Icon(Icons.Filled.BookmarkAdd, contentDescription = pickLang(language, "حفظ العلامة", "Enregistrer repère", "Save bookmark"))
                 }
             }
         }
@@ -784,7 +1216,12 @@ private fun PodcastPlayerSheetContent(
                             style = MaterialTheme.typography.bodySmall
                         )
                         else -> Text(
-                            "Aucune transcription fournie par la source. Bismillah n'invente pas de transcription attribuée à l'auteur.",
+                            pickLang(
+                                language,
+                                "لا يوجد نص تفريغ مرفق مع هذه الحلقة.",
+                                "Aucune transcription fournie par la source.",
+                                "No transcript provided by the source."
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -803,10 +1240,4 @@ private fun formatDuration(totalSec: Int): String {
     val s = totalSec % 60
     return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
     else String.format(Locale.US, "%d:%02d", m, s)
-}
-
-private fun formatStorage(bytes: Long): String {
-    if (bytes <= 0L) return "0 Mo"
-    val mb = bytes / (1024.0 * 1024.0)
-    return if (mb < 1.0) "${bytes / 1024} Ko" else String.format(Locale.US, "%.1f Mo", mb)
 }

@@ -73,6 +73,7 @@ import com.example.R
 import com.example.data.catalog.AsbabAlNuzulCatalog
 import com.example.data.catalog.IslamicCatalog
 import com.example.data.catalog.QuranCatalog
+import com.example.i18n.pickLang
 import com.example.data.catalog.RiwayaCatalog
 import com.example.data.local.DownloadItemEntity
 import com.example.data.local.PodcastEpisodeEntity
@@ -144,20 +145,21 @@ fun HomeScreen(
 
     val activeRiwaya = remember(settings.activeRiwayaId) { RiwayaCatalog.byId(settings.activeRiwayaId) }
 
+    val lang = settings.language
     val quickTools = listOf(
-        QuickToolItem("calendar", s.hijriCalendar, Icons.Filled.CalendarMonth),
-        QuickToolItem("learning", "Apprendre", Icons.Filled.School),
+        QuickToolItem("radio", s.radio, Icons.Filled.Radio),
         QuickToolItem("library", s.navLibrary, Icons.AutoMirrored.Filled.MenuBook),
+        QuickToolItem("podcasts", pickLang(lang, "البودكاست", "Podcasts", "Podcasts"), Icons.Filled.GraphicEq),
         QuickToolItem("downloads", s.downloads, Icons.Filled.CloudDownload),
+        QuickToolItem("calendar", s.hijriCalendar, Icons.Filled.CalendarMonth),
+        QuickToolItem("learning", pickLang(lang, "التعلّم", "Apprendre", "Learn"), Icons.Filled.School),
         QuickToolItem("qibla", s.qibla, Icons.Filled.Explore),
         QuickToolItem("tasbih", s.tasbih, Icons.Filled.TouchApp),
         QuickToolItem("tafsir", s.tafsir, Icons.AutoMirrored.Filled.MenuBook),
         QuickToolItem("tajwid", s.tajwid, Icons.Filled.Palette),
         QuickToolItem("memorization", s.memorization, Icons.Filled.RecordVoiceOver),
-        QuickToolItem("podcasts", "Podcasts", Icons.Filled.Radio),
-        QuickToolItem("encyclopedia", "Encyclopédie", Icons.Filled.Star),
+        QuickToolItem("encyclopedia", pickLang(lang, "الموسوعة", "Encyclopédie", "Encyclopedia"), Icons.Filled.Star),
         QuickToolItem("asma", s.asmaUlHusna, Icons.Filled.Star),
-        QuickToolItem("radio", s.radio, Icons.Filled.Radio),
         QuickToolItem("zakat", s.zakat, Icons.Filled.Calculate),
         QuickToolItem("mosques", s.mosques, Icons.Filled.Mosque),
         QuickToolItem("prayer", s.prayerTimes, Icons.Filled.VolunteerActivism),
@@ -195,7 +197,7 @@ fun HomeScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Tune,
-                        contentDescription = "Personnaliser Ma journée",
+                        contentDescription = pickLang(lang, "تخصيص الصفحة الرئيسية", "Personnaliser Ma journée", "Customize Home"),
                         tint = MaterialTheme.colorScheme.onBackground
                     )
                 }
@@ -240,7 +242,12 @@ fun HomeScreen(
                 ) {
                     Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Text(
-                        text = if (settings.language == AppLanguage.AR) "ابحث في القرآن، الأنبياء، الصحابة، الكتب..." else "Rechercher : Coran, prophètes, compagnons, livres...",
+                        text = pickLang(
+                            lang,
+                            "ابحث في القرآن، الأنبياء، الصحابة، الكتب…",
+                            "Rechercher : Coran, prophètes, compagnons, livres…",
+                            "Search: Quran, prophets, companions, books…"
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -615,7 +622,7 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = reciter.nameLatin,
+                            text = if (lang == AppLanguage.AR) reciter.nameArabic else reciter.nameLatin,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -623,7 +630,11 @@ fun HomeScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${reciter.nameArabic} · ${reciter.style}",
+                            text = if (lang == AppLanguage.AR) {
+                                pickLang(lang, "تلاوة مرتّلة", "Récitation murattal", "Murattal recitation")
+                            } else {
+                                reciter.style
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1
@@ -711,15 +722,38 @@ fun HomeScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Découvrir aujourd'hui · كلمة اليوم", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        ProvenancePill(text = "Racine : ${wordOfDay.root}")
+                        Text(
+                            text = pickLang(lang, "كلمة اليوم من القرآن", "Découvrir aujourd'hui", "Word of the Day"),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        ProvenancePill(text = pickLang(lang, "الجذر: ${wordOfDay.root}", "Racine : ${wordOfDay.root}", "Root: ${wordOfDay.root}"))
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(wordOfDay.arabicWord, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        Text("${wordOfDay.transliteration} — ${if (settings.language == AppLanguage.EN) wordOfDay.meaningEn else wordOfDay.meaningFr}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        if (lang != AppLanguage.AR) {
+                            Text(
+                                "${wordOfDay.transliteration} — ${if (lang == AppLanguage.EN) wordOfDay.meaningEn else wordOfDay.meaningFr}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
-                    Text(wordOfDay.contextNoteFr, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Exemple vérifié : Coran ${wordOfDay.exampleRef} (toucher pour lire)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                    if (lang != AppLanguage.AR) {
+                        Text(wordOfDay.contextNoteFr, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(
+                        pickLang(
+                            lang,
+                            "مثال من القرآن: ${wordOfDay.exampleRef} (اضغط للقراءة)",
+                            "Exemple vérifié : Coran ${wordOfDay.exampleRef} (toucher pour lire)",
+                            "Verified example: Quran ${wordOfDay.exampleRef} (tap to read)"
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
                 }
             }
         }
@@ -750,14 +784,13 @@ fun HomeScreen(
                         text = hadithOfDay.arabic,
                         fontSizeOverrideSp = 21f
                     )
-                    Text(
-                        text = when (settings.language) {
-                            AppLanguage.EN -> hadithOfDay.en
-                            else -> hadithOfDay.fr
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (lang != AppLanguage.AR) {
+                        Text(
+                            text = if (lang == AppLanguage.EN) hadithOfDay.en else hadithOfDay.fr,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Text(
                         text = "${hadithOfDay.collection} · ${hadithOfDay.reference}",
                         style = MaterialTheme.typography.labelSmall,
@@ -787,14 +820,13 @@ fun HomeScreen(
                         text = duaOfMoment.arabic,
                         fontSizeOverrideSp = 20f
                     )
-                    Text(
-                        text = when (settings.language) {
-                            AppLanguage.EN -> duaOfMoment.en
-                            else -> duaOfMoment.fr
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    if (lang != AppLanguage.AR) {
+                        Text(
+                            text = if (lang == AppLanguage.EN) duaOfMoment.en else duaOfMoment.fr,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                     Text(
                         text = duaOfMoment.source,
                         style = MaterialTheme.typography.labelSmall,

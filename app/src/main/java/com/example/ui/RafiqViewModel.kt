@@ -35,6 +35,10 @@ import com.example.data.local.ReadingHistoryEntity
 import com.example.data.local.RiwayaAyahEntity
 import com.example.data.local.SurahEntity
 import com.example.data.preferences.UserSettings
+import com.example.data.catalog.IslamicRadioCatalog
+import com.example.data.catalog.WorldRadioStation
+import com.example.data.remote.OnlineBookResult
+import com.example.data.remote.OnlineBookSearchClient
 import com.example.data.remote.ShamelaHit
 import com.example.data.remote.ShamelaPage
 import com.example.domain.AsrJuristic
@@ -42,6 +46,7 @@ import com.example.domain.DailyPrayerTimes
 import com.example.domain.PrayerMethod
 import com.example.domain.PrayerTimeCalculator
 import com.example.i18n.AppLanguage
+import com.example.i18n.pickLang
 import com.example.service.AudioPlaybackState
 import com.example.service.DownloadWorker
 import com.example.service.PrayerAlarmScheduler
@@ -200,6 +205,43 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _activeShamelaPage = MutableStateFlow<ShamelaPage?>(null)
     val activeShamelaPage: StateFlow<ShamelaPage?> = _activeShamelaPage.asStateFlow()
+
+    private val _shamelaSaveProgress = MutableStateFlow<String?>(null)
+    val shamelaSaveProgress: StateFlow<String?> = _shamelaSaveProgress.asStateFlow()
+
+    private val _lastSavedShamelaBookId = MutableStateFlow<String?>(null)
+    val lastSavedShamelaBookId: StateFlow<String?> = _lastSavedShamelaBookId.asStateFlow()
+
+    private var shamelaSaveJob: kotlinx.coroutines.Job? = null
+
+    // World Islamic Radio state
+    private val _worldRadios = MutableStateFlow(IslamicRadioCatalog.bundledStations)
+    val worldRadios: StateFlow<List<WorldRadioStation>> = _worldRadios.asStateFlow()
+
+    private val _radioLoading = MutableStateFlow(false)
+    val radioLoading: StateFlow<Boolean> = _radioLoading.asStateFlow()
+
+    private val _radioError = MutableStateFlow<String?>(null)
+    val radioError: StateFlow<String?> = _radioError.asStateFlow()
+
+    // Online Archive Books search & download state
+    private val _onlineBooks = MutableStateFlow<List<OnlineBookResult>>(emptyList())
+    val onlineBooks: StateFlow<List<OnlineBookResult>> = _onlineBooks.asStateFlow()
+
+    private val _onlineBookLoading = MutableStateFlow(false)
+    val onlineBookLoading: StateFlow<Boolean> = _onlineBookLoading.asStateFlow()
+
+    private val _onlineBookError = MutableStateFlow<String?>(null)
+    val onlineBookError: StateFlow<String?> = _onlineBookError.asStateFlow()
+
+    private val _downloadingBookId = MutableStateFlow<String?>(null)
+    val downloadingBookId: StateFlow<String?> = _downloadingBookId.asStateFlow()
+
+    private val _downloadingBookProgress = MutableStateFlow(0)
+    val downloadingBookProgress: StateFlow<Int> = _downloadingBookProgress.asStateFlow()
+
+    private val _lastImportedOnlineBookId = MutableStateFlow<String?>(null)
+    val lastImportedOnlineBookId: StateFlow<String?> = _lastImportedOnlineBookId.asStateFlow()
 
     // AI Assistant state
     private val _chatMessages = MutableStateFlow<List<AiChatMessage>>(emptyList())
@@ -505,16 +547,35 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun enqueueFullReciterDownload(reciterId: String) {
+        enqueueSurahAudioRange(QuranCatalog.allSurahs.map { it.number }, reciterId)
+    }
+
+    fun enqueueSurahAudioRange(surahNumbers: List<Int>, reciterId: String) {
         val reciter = IslamicCatalog.reciters.find { it.id == reciterId } ?: IslamicCatalog.reciters.first()
+        val lang = settings.value.language
+        val targetNumbers = surahNumbers.distinct().filter { it in 1..114 }.sorted()
+        if (targetNumbers.isEmpty()) return
         viewModelScope.launch {
-            QuranCatalog.allSurahs.forEach { meta ->
+            var queued = 0
+            targetNumbers.forEach { num ->
+                val meta = QuranCatalog.allSurahs.find { it.number == num } ?: return@forEach
                 val id = "audio_${reciter.id}_${meta.number}"
                 val already = downloads.value.find { it.id == id && it.status == "COMPLETED" }
                 if (already == null || already.localPath?.let { File(it).exists() } != true) {
                     val item = DownloadItemEntity(
                         id = id,
-                        title = "${meta.number}. ${meta.nameLatin} · ${reciter.nameLatin}",
-                        subtitle = "${meta.nameArabic} · MP3 128 kbps",
+                        title = pickLang(
+                            lang,
+                            "${meta.number}. ${meta.nameArabic}",
+                            "${meta.number}. ${meta.nameLatin}",
+                            "${meta.number}. ${meta.nameLatin}"
+                        ),
+                        subtitle = pickLang(
+                            lang,
+                            "${reciter.nameArabic} · MP3",
+                            "${reciter.nameLatin} · MP3",
+                            "${reciter.nameLatin} · MP3"
+                        ),
                         contentType = "SURAH_AUDIO",
                         language = "ar",
                         reciterId = reciter.id,
@@ -525,9 +586,24 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                     )
                     repo.upsertDownload(item)
                     DownloadWorker.enqueue(app, id, settings.value.wifiOnlyDownloads)
+                    queued++
                 }
             }
-            _toastMessage.value = "Les 114 sourates audio (${reciter.nameLatin}) sont en file d'attente."
+            _toastMessage.value = if (queued == 0) {
+                pickLang(
+                    lang,
+                    "السور المختارة محمّلة مسبقاً.",
+                    "Les sourates sélectionnées sont déjà téléchargées.",
+                    "Selected surahs are already downloaded."
+                )
+            } else {
+                pickLang(
+                    lang,
+                    "تمت إضافة $queued سورة إلى قائمة التحميل.",
+                    "$queued sourate(s) ajoutée(s) à la file de téléchargement.",
+                    "Added $queued surah(s) to the download queue."
+                )
+            }
         }
     }
 
@@ -670,39 +746,245 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun saveShamelaPageOffline(page: ShamelaPage) {
+        saveShamelaPagesOffline(page, maxPages = 1)
+    }
+
+    fun cancelShamelaBatchSave() {
+        shamelaSaveJob?.cancel()
+        shamelaSaveJob = null
+        _shamelaSaveProgress.value = null
+    }
+
+    fun saveShamelaPagesOffline(startPage: ShamelaPage, maxPages: Int) {
+        val safeMax = maxPages.coerceIn(1, 10)
+        val lang = settings.value.language
+        shamelaSaveJob?.cancel()
+        shamelaSaveJob = viewModelScope.launch {
+            val collectedPages = ArrayList<ShamelaPage>()
+            var current: ShamelaPage? = startPage
+            var count = 0
+            while (current != null && count < safeMax) {
+                collectedPages += current
+                count++
+                _shamelaSaveProgress.value = pickLang(
+                    lang,
+                    "حفظ الصفحة $count من $safeMax…",
+                    "Enregistrement page $count sur $safeMax…",
+                    "Saving page $count of $safeMax…"
+                )
+                val nextId = current.nextPageId
+                if (count < safeMax && nextId != null) {
+                    kotlinx.coroutines.delay(250L)
+                    val nextRes = shamelaClient.openPage(startPage.bookId, nextId)
+                    current = nextRes.getOrNull()
+                    if (current == null) break
+                } else {
+                    break
+                }
+            }
+
+            if (collectedPages.isNotEmpty()) {
+                val bookId = if (collectedPages.size == 1) {
+                    "shamela_saved_${startPage.bookId}_${startPage.pageId}"
+                } else {
+                    "shamela_book_${startPage.bookId}_${startPage.pageId}_${collectedPages.size}"
+                }
+                val chapters = collectedPages.mapIndexed { idx, p ->
+                    LibraryChapterEntity(
+                        bookId = bookId,
+                        chapterIndex = idx,
+                        title = p.citationLabel,
+                        pageLabel = pickLang(lang, "ص ${p.pageId}", "p. ${p.pageId}", "p. ${p.pageId}"),
+                        content = p.text,
+                    )
+                }
+                val totalBytes = collectedPages.sumOf { it.text.toByteArray(Charsets.UTF_8).size.toLong() }
+                val book = LibraryBookEntity(
+                    id = bookId,
+                    titleAr = startPage.citationLabel,
+                    titleLatin = startPage.citationLabel,
+                    authorAr = "المكتبة الشاملة",
+                    authorLatin = "Al-Maktaba Al-Shamela",
+                    category = "sciences",
+                    language = "ar",
+                    sourceId = "shamela",
+                    sourceName = pickLang(lang, "المكتبة الشاملة", "Al-Maktaba Al-Shamela", "Al-Maktaba Al-Shamela"),
+                    edition = "shamela.ws/book/${startPage.bookId}/${startPage.pageId}",
+                    officialUrl = startPage.citationUrl,
+                    license = pickLang(lang, "نسخة شخصية للدراسة", "Copie personnelle d'étude", "Personal study copy"),
+                    rightsNote = pickLang(
+                        lang,
+                        "صفحات محفوظة للقراءة دون إنترنت من الخادم الرسمي للمكتبة الشاملة.",
+                        "Pages enregistrées hors ligne depuis le serveur MCP officiel en lecture seule.",
+                        "Pages saved offline from the official read-only Shamela MCP server."
+                    ),
+                    accessType = "LOCAL_IMPORT",
+                    format = "TXT",
+                    description = startPage.text.take(200),
+                    fileSizeBytes = totalBytes,
+                    totalChapters = chapters.size,
+                    isDownloaded = true,
+                    verificationStatus = "shamela_mcp_live",
+                )
+                libraryRepo.saveImportedBook(book, chapters)
+                _lastSavedShamelaBookId.value = bookId
+                _toastMessage.value = pickLang(
+                    lang,
+                    "تم حفظ ${chapters.size} صفحة في مكتبتك للقراءة دون إنترنت.",
+                    "${chapters.size} page(s) Shamela enregistrée(s) hors ligne dans la Bibliothèque.",
+                    "Saved ${chapters.size} Shamela page(s) offline to your Library."
+                )
+            }
+            _shamelaSaveProgress.value = null
+        }
+    }
+
+    // ---- World Islamic Radio ----
+
+    fun refreshLiveRadios() {
+        val lang = settings.value.language
         viewModelScope.launch {
-            val bookId = "shamela_saved_${page.bookId}_${page.pageId}"
-            val book = LibraryBookEntity(
-                id = bookId,
-                titleAr = page.citationLabel,
-                titleLatin = page.citationLabel,
-                authorAr = "المكتبة الشاملة",
-                authorLatin = "Al-Maktaba Al-Shamela (extrait MCP)",
-                category = "sciences",
-                language = "ar",
-                sourceId = "shamela",
-                sourceName = "Al-Maktaba Al-Shamela MCP",
-                edition = "shamela.ws/book/${page.bookId}/${page.pageId}",
-                officialUrl = page.citationUrl,
-                license = "Consultation / copie personnelle de travail",
-                rightsNote = "Page enregistrée par l'utilisateur depuis le serveur MCP officiel en lecture seule.",
-                accessType = "LOCAL_IMPORT",
-                format = "TXT",
-                description = page.text.take(200),
-                fileSizeBytes = page.text.toByteArray(Charsets.UTF_8).size.toLong(),
-                totalChapters = 1,
-                isDownloaded = true,
-                verificationStatus = "shamela_mcp_live",
+            _radioLoading.value = true
+            _radioError.value = null
+            IslamicRadioCatalog.fetchLiveRadios(lang)
+                .onSuccess { list ->
+                    _worldRadios.value = list
+                    _toastMessage.value = pickLang(
+                        lang,
+                        "تم تحديث الإذاعات: ${list.size} محطة مباشرة.",
+                        "Radios mises à jour : ${list.size} stations en direct.",
+                        "Radios refreshed: ${list.size} live stations."
+                    )
+                }
+                .onFailure { err ->
+                    _radioError.value = err.localizedMessage ?: pickLang(
+                        lang,
+                        "تعذّر تحديث قائمة الإذاعات.",
+                        "Impossible d'actualiser les stations.",
+                        "Could not refresh radio stations."
+                    )
+                }
+            _radioLoading.value = false
+        }
+    }
+
+    fun toggleFavoriteRadio(stationId: String) {
+        viewModelScope.launch { prefs.toggleFavoriteRadio(stationId) }
+    }
+
+    fun playWorldRadio(station: WorldRadioStation) {
+        val lang = settings.value.language
+        audio.playRadio(
+            title = station.name(lang),
+            subtitle = station.desc(lang),
+            url = station.streamUrl
+        )
+    }
+
+    // ---- Online Islamic Books Search & Direct Download (Internet Archive) ----
+
+    fun searchOnlineBooks(query: String, languageFilter: String = "all") {
+        val lang = settings.value.language
+        viewModelScope.launch {
+            _onlineBookLoading.value = true
+            _onlineBookError.value = null
+            OnlineBookSearchClient.searchBooks(query, languageFilter)
+                .onSuccess { items ->
+                    _onlineBooks.value = items
+                    if (items.isEmpty()) {
+                        _toastMessage.value = pickLang(
+                            lang,
+                            "لم يتم العثور على كتب مطابقة.",
+                            "Aucun livre correspondant trouvé.",
+                            "No matching books found."
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _onlineBookError.value = err.localizedMessage ?: pickLang(
+                        lang,
+                        "تعذّر البحث في الإنترنت.",
+                        "Erreur de recherche en ligne.",
+                        "Online search failed."
+                    )
+                }
+            _onlineBookLoading.value = false
+        }
+    }
+
+    fun downloadAndImportOnlineBook(item: OnlineBookResult) {
+        val lang = settings.value.language
+        if (_downloadingBookId.value != null) {
+            _toastMessage.value = pickLang(
+                lang,
+                "يوجد تحميل كتاب جارٍ حالياً.",
+                "Un téléchargement de livre est déjà en cours.",
+                "A book download is already in progress."
             )
-            val chapter = LibraryChapterEntity(
-                bookId = bookId,
-                chapterIndex = 0,
-                title = page.citationLabel,
-                pageLabel = "p. ${page.pageId}",
-                content = page.text,
-            )
-            libraryRepo.saveImportedBook(book, listOf(chapter))
-            _toastMessage.value = "Page Shamela enregistrée hors ligne dans la Bibliothèque."
+            return
+        }
+        viewModelScope.launch {
+            _downloadingBookId.value = item.identifier
+            _downloadingBookProgress.value = 0
+            try {
+                val filesRes = OnlineBookSearchClient.fetchDownloadableFiles(item.identifier)
+                val files = filesRes.getOrThrow()
+                val chosen = files.firstOrNull()
+                    ?: throw IllegalStateException(
+                        pickLang(
+                            lang,
+                            "لا يتوفر ملف نصي أو كتاب مناسب للتحميل.",
+                            "Aucun fichier téléchargeable léger (TXT/EPUB/PDF) disponible.",
+                            "No downloadable TXT/EPUB/PDF file available."
+                        )
+                    )
+                val downloadedFile = OnlineBookSearchClient.downloadBookToTempFile(
+                    context = app,
+                    item = item,
+                    file = chosen,
+                    onProgress = { pct -> _downloadingBookProgress.value = pct }
+                ).getOrThrow()
+
+                val imported = bookImporter.importFromUri(android.net.Uri.fromFile(downloadedFile))
+                    .getOrThrow()
+
+                val bookId = "archive_${item.identifier}"
+                val normalizedBook = imported.book.copy(
+                    id = bookId,
+                    titleAr = item.title,
+                    titleLatin = item.title,
+                    authorAr = item.creator.ifBlank { imported.book.authorAr },
+                    authorLatin = item.creator.ifBlank { imported.book.authorLatin },
+                    language = item.language.lowercase().take(2).ifBlank { imported.book.language },
+                    sourceId = "archive",
+                    sourceName = "Internet Archive",
+                    officialUrl = item.detailsUrl,
+                    license = item.licenseUrl.ifBlank { pickLang(lang, "متاح عام / راجع صفحة المصدر", "Accès ouvert / voir fiche source", "Open access / check source page") },
+                    description = item.description.ifBlank { imported.book.description },
+                    isDownloaded = true,
+                    verificationStatus = "archive_downloaded",
+                )
+                val normalizedChapters = imported.chapters.map { ch -> ch.copy(bookId = bookId) }
+                libraryRepo.saveImportedBook(normalizedBook, normalizedChapters)
+                runCatching { downloadedFile.delete() }
+                _lastImportedOnlineBookId.value = bookId
+                _toastMessage.value = pickLang(
+                    lang,
+                    "تم تحميل الكتاب وحفظه في مكتبتك: ${item.title}",
+                    "Livre téléchargé dans votre Bibliothèque : ${item.title}",
+                    "Book downloaded to your Library: ${item.title}"
+                )
+            } catch (e: Exception) {
+                _toastMessage.value = pickLang(
+                    lang,
+                    "تعذّر تحميل الكتاب: ${e.localizedMessage ?: "خطأ"}",
+                    "Échec du téléchargement : ${e.localizedMessage ?: "erreur"}",
+                    "Download failed: ${e.localizedMessage ?: "error"}"
+                )
+            } finally {
+                _downloadingBookId.value = null
+                _downloadingBookProgress.value = 0
+            }
         }
     }
 
@@ -1291,10 +1573,41 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun enqueuePodcastDownload(episodeId: String) = viewModelScope.launch {
+        val lang = settings.value.language
         val wifiOnly = settings.value.wifiOnlyDownloads
         podcastDao.updateDownloadState(episodeId, false, null, 0L, "QUEUED", 0, null)
         com.example.service.PodcastDownloadWorker.enqueue(getApplication(), episodeId, wifiOnly)
-        _toastMessage.value = if (wifiOnly) "Téléchargement planifié (Wi-Fi uniquement)" else "Téléchargement démarré"
+        _toastMessage.value = if (wifiOnly) {
+            pickLang(lang, "تمت جدولة التحميل (عبر واي فاي فقط)", "Téléchargement planifié (Wi-Fi uniquement)", "Download queued (Wi-Fi only)")
+        } else {
+            pickLang(lang, "بدأ تحميل الحلقة", "Téléchargement démarré", "Episode download started")
+        }
+    }
+
+    fun enqueuePodcastBatchDownload(episodeIds: List<String>) = viewModelScope.launch {
+        val lang = settings.value.language
+        val wifiOnly = settings.value.wifiOnlyDownloads
+        val unique = episodeIds.distinct()
+        var queued = 0
+        unique.forEach { epId ->
+            val ep = podcastDao.getEpisode(epId)
+            val alreadyDone = ep != null && ep.isDownloaded && !ep.localPath.isNullOrBlank() && File(ep.localPath).exists()
+            if (ep != null && !alreadyDone) {
+                podcastDao.updateDownloadState(epId, false, null, 0L, "QUEUED", 0, null)
+                com.example.service.PodcastDownloadWorker.enqueue(getApplication(), epId, wifiOnly)
+                queued++
+            }
+        }
+        _toastMessage.value = if (queued == 0) {
+            pickLang(lang, "الحلقات المختارة محمّلة مسبقاً.", "Les épisodes sélectionnés sont déjà téléchargés.", "Selected episodes are already downloaded.")
+        } else {
+            pickLang(
+                lang,
+                "تمت إضافة $queued حلقة إلى قائمة التحميل.",
+                "$queued épisode(s) ajouté(s) à la file de téléchargement.",
+                "Queued $queued episode(s) for download."
+            )
+        }
     }
 
     fun deletePodcastLocalFile(episodeId: String) = viewModelScope.launch {

@@ -71,6 +71,7 @@ import com.example.ui.screens.RadioScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TajwidGuideScreen
 import com.example.ui.screens.TasbihScreen
+import com.example.ui.screens.WorldRadioScreen
 import com.example.ui.screens.ZakatCalculatorScreen
 import com.example.ui.theme.RafiqIslamTheme
 import com.example.ui.theme.ReadingVisuals
@@ -435,7 +436,7 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
                             onOpenSurah = { s -> activeScreen = ActiveScreen.QuranReader(s, 1) },
                             onBack = { navigateToRootTab(activeTab) }
                         )
-                        is ActiveScreen.Radio -> RadioScreen(viewModel, settings) { navigateToRootTab(activeTab) }
+                        is ActiveScreen.Radio -> WorldRadioScreen(viewModel, settings) { navigateToRootTab(activeTab) }
                         is ActiveScreen.IslamicCalendar -> IslamicCalendarScreen(viewModel, settings) { navigateToRootTab(activeTab) }
                         is ActiveScreen.Learning -> LearningScreen(
                             viewModel = viewModel,

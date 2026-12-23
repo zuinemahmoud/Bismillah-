@@ -126,6 +126,7 @@ data class UserSettings(
     val backupAiConnectionId: String = "",
     val aiAutoFailover: Boolean = true,
     val aiExternalConsentAccepted: Boolean = false,
+    val favoriteRadioIds: Set<String> = emptySet(),
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -233,6 +234,7 @@ class UserPreferencesRepository(private val context: Context) {
         val AI_BACKUP_ID = stringPreferencesKey("ai_backup_id")
         val AI_AUTO_FAILOVER = booleanPreferencesKey("ai_auto_failover")
         val AI_EXTERNAL_CONSENT = booleanPreferencesKey("ai_external_consent")
+        val FAVORITE_RADIO_IDS = stringPreferencesKey("favorite_radio_ids")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { p ->
@@ -337,10 +339,28 @@ class UserPreferencesRepository(private val context: Context) {
             backupAiConnectionId = p[Keys.AI_BACKUP_ID] ?: "",
             aiAutoFailover = p[Keys.AI_AUTO_FAILOVER] ?: true,
             aiExternalConsentAccepted = p[Keys.AI_EXTERNAL_CONSENT] ?: false,
+            favoriteRadioIds = p[Keys.FAVORITE_RADIO_IDS]
+                ?.split(",")
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.toSet()
+                ?: emptySet(),
         )
     }
 
     suspend fun setLanguage(lang: AppLanguage) = context.dataStore.edit { it[Keys.LANGUAGE] = lang.code }
+    suspend fun toggleFavoriteRadio(stationId: String) = context.dataStore.edit { p ->
+        val current = p[Keys.FAVORITE_RADIO_IDS]
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.toMutableSet()
+            ?: mutableSetOf()
+        if (!current.add(stationId)) {
+            current.remove(stationId)
+        }
+        p[Keys.FAVORITE_RADIO_IDS] = current.joinToString(",")
+    }
     suspend fun setThemeMode(mode: ThemeMode) = context.dataStore.edit { it[Keys.THEME_MODE] = mode.key }
     suspend fun setThemePalette(palette: ThemePalette) = context.dataStore.edit { it[Keys.THEME_PALETTE] = palette.key }
     suspend fun setAsrJuristic(juristicId: String) = context.dataStore.edit { it[Keys.ASR_JURISTIC] = juristicId }
