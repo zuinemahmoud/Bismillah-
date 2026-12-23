@@ -11,9 +11,9 @@
         android:id="@+id/widget_brand"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="BISMILLAH · بسم الله"
+        android:text="@string/widget_brand_title"
         android:textColor="#9FD6C5"
-        android:textSize="9.5sp"
+        android:textSize="11sp"
         android:textStyle="bold"
         android:letterSpacing="0.08"
         android:layout_marginBottom="4dp" />
@@ -29,7 +29,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Rabat · المغرب"
+            android:text="@string/widget_city_placeholder"
             android:textColor="#DFB753"
             android:textSize="12sp"
             android:textStyle="bold" />
@@ -55,7 +55,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Dhuhr · 12:30"
+            android:text="@string/widget_next_prayer_placeholder"
             android:textColor="#FFFFFF"
             android:textSize="20sp"
             android:textStyle="bold" />
@@ -75,9 +75,9 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="Fajr --:-- · Dhuhr --:-- · Asr --:-- · Maghrib --:-- · Isha --:--"
+        android:text="@string/widget_all_prayers_placeholder"
         android:textColor="#E2F1EC"
-        android:textSize="10.5sp"
+        android:textSize="11sp"
         android:maxLines="2" />
 
 </LinearLayout>

@@ -60,6 +60,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -118,7 +119,7 @@ fun BookReaderScreen(
 
     var searchQuery by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<LibraryChapterEntity>>(emptyList()) }
-    var sessionStartMs by remember(bookId) { mutableStateOf(System.currentTimeMillis()) }
+    var sessionStartMs by remember(bookId) { mutableLongStateOf(System.currentTimeMillis()) }
 
     val bookmarks by viewModel.observeLibraryBookmarks(bookId).collectAsStateWithLifecycle(emptyList())
 

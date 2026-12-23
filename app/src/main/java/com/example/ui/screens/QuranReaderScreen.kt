@@ -79,6 +79,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -153,7 +154,7 @@ fun QuranReaderScreen(
 
     var mushafMode by remember(settings.mushafModeEnabled) { mutableStateOf(settings.mushafModeEnabled) }
     var activeMushafPage by remember(surahNumber, initialAyah, settings.lastPage) {
-        mutableStateOf(
+        mutableIntStateOf(
             if (surahNumber == settings.lastSurah && settings.lastPage in 1..604) settings.lastPage
             else surah.startPage.coerceIn(1, 604)
         )
@@ -167,7 +168,7 @@ fun QuranReaderScreen(
     var showReportFor by remember { mutableStateOf<AyahEntity?>(null) }
     var showCollectionPickerFor by remember { mutableStateOf<AyahEntity?>(null) }
     // 0 = full text, 1 = progressive word masking (first 2 words visible), 2 = fully hidden
-    var hifzMaskLevel by remember { mutableStateOf(0) }
+    var hifzMaskLevel by remember { mutableIntStateOf(0) }
     val revealedInteractive = remember { androidx.compose.runtime.mutableStateMapOf<Int, Boolean>() }
     val hideTextForMemorization = hifzMaskLevel > 0
 
