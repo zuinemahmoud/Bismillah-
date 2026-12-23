@@ -1,7 +1,7 @@
 package com.example.ui.screens
 
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -345,7 +345,7 @@ fun ShamelaTabContent(
                             }
                             OutlinedButton(
                                 onClick = {
-                                    val parsed = Uri.parse(page.citationUrl)
+                                    val parsed = page.citationUrl.toUri()
                                     if (parsed.scheme.equals("https", true) || parsed.scheme.equals("http", true)) {
                                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, parsed)) }
                                     }

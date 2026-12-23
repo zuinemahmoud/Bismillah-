@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -189,7 +190,7 @@ class AudioPlayerController(private val context: Context) {
         val uri = if (offlineFile.exists() && offlineFile.length() > 10_000L) {
             Uri.fromFile(offlineFile)
         } else {
-            Uri.parse(reciter.surahUrl(surahNumber))
+            reciter.surahUrl(surahNumber).toUri()
         }
         val label = "${surah.nameLatin} · ${surah.nameArabic}"
         val subtitle = "${reciter.nameLatin}${if (offlineFile.exists()) " · Offline" else ""}"
@@ -253,7 +254,7 @@ class AudioPlayerController(private val context: Context) {
                 putInt("global", global)
             }
             MediaItem.Builder()
-                .setUri(Uri.parse(reciter.ayahUrl(global)))
+                .setUri(reciter.ayahUrl(global).toUri())
                 .setMediaId("ayah_${reciter.id}_$global")
                 .setMediaMetadata(
                     MediaMetadata.Builder()
@@ -305,7 +306,7 @@ class AudioPlayerController(private val context: Context) {
             return
         }
         val item = MediaItem.Builder()
-            .setUri(Uri.parse(url))
+            .setUri(url.toUri())
             .setMediaId("radio_${stationId ?: title}")
             .setMediaMetadata(
                 MediaMetadata.Builder()
@@ -353,7 +354,7 @@ class AudioPlayerController(private val context: Context) {
             val uri = if (ep.isDownloaded && localFile != null && localFile.exists() && localFile.length() > 4_096L) {
                 Uri.fromFile(localFile)
             } else {
-                Uri.parse(ep.audioUrl)
+                ep.audioUrl.toUri()
             }
             val extras = Bundle().apply {
                 putString("episode_id", ep.id)
@@ -403,7 +404,7 @@ class AudioPlayerController(private val context: Context) {
         val uri = if (ep.isDownloaded && localFile != null && localFile.exists() && localFile.length() > 4_096L) {
             Uri.fromFile(localFile)
         } else {
-            Uri.parse(ep.audioUrl)
+            ep.audioUrl.toUri()
         }
         val item = MediaItem.Builder()
             .setUri(uri)

@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Intent
 import android.net.Uri
+import androidx.core.net.toUri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -187,11 +188,20 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
             "assistant" -> navigateToRootTab(4)
             "audio" -> activeScreen = if (audioState.isPodcast) ActiveScreen.Podcasts(openPlayer = true) else ActiveScreen.AudioPlayer
             "mosques" -> {
-                val geoIntent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=mosquee")).apply {
+                val geoIntent = Intent(Intent.ACTION_VIEW, "geo:0,0?q=mosquee".toUri()).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 runCatching { context.startActivity(geoIntent) }
-                    .onFailure { viewModel.showMessage("No map app available on this device.") }
+                    .onFailure {
+                        viewModel.showMessage(
+                            com.example.i18n.pickLang(
+                                settings.language,
+                                "لا يوجد تطبيق خرائط متاح على هذا الجهاز.",
+                                "Aucune application de cartes disponible sur cet appareil.",
+                                "No map app available on this device."
+                            )
+                        )
+                    }
             }
         }
     }

@@ -3,8 +3,9 @@ package com.example.ui.screens
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
-import android.net.Uri
 import android.os.ParcelFileDescriptor
+import androidx.core.graphics.createBitmap
+import androidx.core.net.toUri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -262,7 +263,7 @@ fun BookReaderScreen(
                     if (b.officialUrl.isNotBlank()) {
                         Button(
                             onClick = {
-                                val parsed = Uri.parse(b.officialUrl)
+                                val parsed = b.officialUrl.toUri()
                                 if (parsed.scheme.equals("https", true) || parsed.scheme.equals("http", true)) {
                                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, parsed)) }
                                 }
@@ -596,7 +597,7 @@ private fun PdfPageReader(
                             // Scale width modestly to stay memory-safe on 4 GB RAM devices
                             val targetW = 1080
                             val targetH = ((page.height.toFloat() / page.width.coerceAtLeast(1)) * targetW).toInt().coerceIn(200, 2200)
-                            val bmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+                            val bmp = createBitmap(targetW, targetH)
                             bmp.eraseColor(android.graphics.Color.WHITE)
                             page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                             bmp

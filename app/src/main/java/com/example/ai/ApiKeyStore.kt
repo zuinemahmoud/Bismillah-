@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.core.content.edit
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -29,7 +30,7 @@ class ApiKeyStore(context: Context) {
         val iv = cipher.iv
         val ciphertext = cipher.doFinal(trimmed.toByteArray(Charsets.UTF_8))
         val encoded = Base64.encodeToString(iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(ciphertext, Base64.NO_WRAP)
-        prefs.edit().putString(keyForSlot(slot), encoded).apply()
+        prefs.edit { putString(keyForSlot(slot), encoded) }
     }
 
     fun getApiKey(slot: String): String {
@@ -64,7 +65,7 @@ class ApiKeyStore(context: Context) {
     }
 
     fun deleteApiKey(slot: String) {
-        prefs.edit().remove(keyForSlot(slot)).apply()
+        prefs.edit { remove(keyForSlot(slot)) }
     }
 
     private fun keyForSlot(slot: String): String = "enc_api_key_${slot.lowercase()}"

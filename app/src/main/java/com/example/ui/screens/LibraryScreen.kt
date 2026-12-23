@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -283,7 +284,7 @@ fun LibraryScreen(
                                     onOpen = { onOpenBook(b.id) },
                                     onToggleFavorite = { onToggleBookFavorite(b.id, !b.isFavorite) },
                                     onOpenOfficialUrl = { url ->
-                                        val parsed = Uri.parse(url)
+                                        val parsed = url.toUri()
                                         if (parsed.scheme.equals("https", true) || parsed.scheme.equals("http", true)) {
                                             runCatching {
                                                 context.startActivity(Intent(Intent.ACTION_VIEW, parsed))
@@ -469,7 +470,7 @@ fun LibraryScreen(
                                             modifier = Modifier.weight(1f)
                                         )
                                         IconButton(onClick = {
-                                            val parsed = Uri.parse(src.officialUrl)
+                                            val parsed = src.officialUrl.toUri()
                                             if (parsed.scheme.equals("https", true) || parsed.scheme.equals("http", true)) {
                                                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, parsed)) }
                                             }
