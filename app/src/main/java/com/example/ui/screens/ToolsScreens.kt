@@ -63,7 +63,7 @@ import com.example.i18n.LocalStrings
 import com.example.ui.RafiqViewModel
 import com.example.ui.components.ArabicQuranText
 import com.example.ui.theme.AmiriFontFamily
-import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.LocalReadingVisuals
 
 @Composable
 fun TasbihScreen(viewModel: RafiqViewModel, settings: UserSettings, onBack: () -> Unit) {
@@ -138,8 +138,8 @@ fun TasbihScreen(viewModel: RafiqViewModel, settings: UserSettings, onBack: () -
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("$count", style = MaterialTheme.typography.displayLarge, fontSize = 62.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                    Text("/ $target", style = MaterialTheme.typography.titleMedium, color = GoldAccent)
+                    Text("$count", style = MaterialTheme.typography.displayLarge, fontSize = 62.sp, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
+                    Text("/ $target", style = MaterialTheme.typography.titleMedium, color = LocalReadingVisuals.current.mushafBorder)
                 }
             }
         }
@@ -262,13 +262,13 @@ fun ZakatCalculatorScreen(onBack: () -> Unit) {
             color = MaterialTheme.colorScheme.primary
         ) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Nisab (85 g d'or) : %.0f $currency".format(nisabGold), style = MaterialTheme.typography.labelLarge, color = GoldAccent)
-                Text("Patrimoine net : %.0f $currency".format(netWealth), style = MaterialTheme.typography.bodyMedium, color = Color.White)
+                Text("Nisab (85 g d'or) : %.0f $currency".format(nisabGold), style = MaterialTheme.typography.labelLarge, color = LocalReadingVisuals.current.mushafBorder)
+                Text("Patrimoine net : %.0f $currency".format(netWealth), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimary)
                 Text(
                     text = if (zakatDue > 0) "Zakat due (2,5 %) : %.2f $currency".format(zakatDue) else "En dessous du seuil du Nisab (0 $currency)",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = MaterialTheme.colorScheme.onPrimary
                 )
             }
         }
@@ -289,6 +289,20 @@ fun TajwidGuideScreen(settings: UserSettings, onBack: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 Text(s.tajwid, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(6.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
+            ) {
+                Text(
+                    text = "Transparence pédagogique : la coloration automatique du lecteur applique des heuristiques visuelles indicatives (Ghunna نّ/مّ, Qalqala avec sukûn, signes de Madd). Elle ne remplace pas un moteur Tajwid complet ni l'apprentissage auprès d'un enseignant qualifié.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(12.dp)
+                )
             }
         }
         items(IslamicCatalog.tajwidRules, key = { it.id }) { rule ->

@@ -87,7 +87,7 @@ import com.example.i18n.LocalStrings
 import com.example.ui.components.ArabicQuranText
 import com.example.ui.components.ProvenancePill
 import com.example.ui.components.SectionTitleRow
-import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.LocalReadingVisuals
 import kotlinx.coroutines.delay
 import java.util.Calendar
 
@@ -269,15 +269,16 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxSize(),
                         alpha = 0.85f
                     )
+                    val visuals = LocalReadingVisuals.current
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(
                                 Brush.horizontalGradient(
                                     colors = listOf(
-                                        Color(0xF0083D30),
-                                        Color(0xD90B4F3F),
-                                        Color(0x450B4F3F),
+                                        visuals.heroScrimStart,
+                                        visuals.heroScrimMid,
+                                        visuals.heroScrimEnd,
                                     )
                                 )
                             )
@@ -297,7 +298,7 @@ fun HomeScreen(
                                 Text(
                                     text = hijri.format(settings.language.code),
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = GoldAccent
+                                    color = LocalReadingVisuals.current.mushafBorder
                                 )
                                 Text(
                                     text = "${if (settings.language == AppLanguage.AR) city.nameAr else city.nameLatin} · ${
@@ -335,13 +336,13 @@ fun HomeScreen(
                             }
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = GoldAccent.copy(alpha = 0.22f),
-                                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.55f))
+                                color = Color.Black.copy(alpha = 0.28f),
+                                border = BorderStroke(1.dp, LocalReadingVisuals.current.mushafBorder.copy(alpha = 0.75f))
                             ) {
                                 Text(
                                     text = "${s.remaining}: $countdownText",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = GoldAccent,
+                                    color = Color.White,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )

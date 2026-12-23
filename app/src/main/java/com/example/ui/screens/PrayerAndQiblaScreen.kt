@@ -73,6 +73,11 @@ import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.data.catalog.IslamicCatalog
 import com.example.data.preferences.UserSettings
+import android.hardware.display.DisplayManager
+import android.view.Display
+import android.view.Surface as AndroidSurface
+import androidx.compose.ui.platform.LocalView
+import com.example.domain.AsrJuristic
 import com.example.domain.DailyPrayerTimes
 import com.example.domain.PrayerMethod
 import com.example.domain.PrayerName
@@ -80,7 +85,8 @@ import com.example.domain.PrayerTimeCalculator
 import com.example.i18n.AppLanguage
 import com.example.i18n.LocalStrings
 import com.example.ui.RafiqViewModel
-import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.AlignedGreen
+import com.example.ui.theme.LocalReadingVisuals
 import kotlin.math.abs
 
 @Composable
@@ -138,17 +144,17 @@ fun PrayerAndQiblaScreen(
                         color = MaterialTheme.colorScheme.primary
                     ) {
                         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(hijri.format(settings.language.code), style = MaterialTheme.typography.labelLarge, color = GoldAccent)
+                            Text(hijri.format(settings.language.code), style = MaterialTheme.typography.labelLarge, color = LocalReadingVisuals.current.mushafBorder)
                             Text(
                                 "${if (settings.language == AppLanguage.AR) city.nameAr else city.nameLatin} · ${city.country}",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = MaterialTheme.colorScheme.onPrimary
                             )
                             Text(
                                 "${s.imsak}: ${prayerTimes.formatTime(prayerTimes.imsakMillis)}  ·  ${s.sunrise}: ${prayerTimes.formatTime(prayerTimes.sunriseMillis)}  ·  ${s.iftar}: ${prayerTimes.formatTime(prayerTimes.iftarMillis)}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.85f)
+                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                             )
                         }
                     }
@@ -218,6 +224,28 @@ fun PrayerAndQiblaScreen(
                                         }
                                     )
                                 }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text("École juridique pour Asr", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AsrJuristic.entries.forEach { school ->
+                            FilterChip(
+                                selected = settings.asrJuristic.equals(school.id, ignoreCase = true),
+                                onClick = { viewModel.setAsrJuristic(school.id) },
+                                label = {
+                                    Text(
+                                        when (settings.language) {
+                                            AppLanguage.AR -> school.labelAr
+                                            AppLanguage.EN -> school.labelEn
+                                            AppLanguage.FR -> school.labelFr
+                                        },
+                                        maxLines = 1
+                                    )
+                                },
+                                modifier = Modifier.testTag("asr_school_${school.id.lowercase()}")
                             )
                         }
                     }
@@ -375,31 +403,68 @@ private fun QiblaCompassView(cityLat: Double, cityLng: Double, cityName: String)
 
     var azimuth by remember { mutableFloatStateOf(0f) }
     var lowAccuracy by remember { mutableIntStateOf(SensorManager.SENSOR_STATUS_ACCURACY_HIGH) }
+    var hasSensor by remember { androidx.compose.runtime.mutableStateOf(true) }
     val animatedAzimuth by animateFloatAsState(targetValue = -azimuth, animationSpec = spring(), label = "azimuth")
+    val view = LocalView.current
 
     DisposableEffect(context) {
         val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val dm = context.getSystemService(DisplayManager::class.java)
         val rotSensor = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         val mag = sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+        hasSensor = rotSensor != null || (accel != null && mag != null)
         val gValues = FloatArray(3)
         val mValues = FloatArray(3)
         val rMat = FloatArray(9)
+        val remapMat = FloatArray(9)
         val orient = FloatArray(3)
+        var hasLast = false
+        var smoothedDeg = 0f
+
+        fun updateSmoothed(rawDeg: Float) {
+            val normalized = (rawDeg + 360f) % 360f
+            if (!hasLast) {
+                smoothedDeg = normalized
+                hasLast = true
+            } else {
+                // Shortest angular delta + low-pass damping against magnetic jitter
+                var delta = normalized - smoothedDeg
+                while (delta > 180f) delta -= 360f
+                while (delta < -180f) delta += 360f
+                smoothedDeg = (smoothedDeg + delta * 0.18f + 360f) % 360f
+            }
+            azimuth = smoothedDeg
+        }
+
+        fun applyDisplayRemap(src: FloatArray, dst: FloatArray): FloatArray {
+            val rotation = dm?.getDisplay(Display.DEFAULT_DISPLAY)?.rotation
+                ?: view.display?.rotation
+                ?: AndroidSurface.ROTATION_0
+            val (axisX, axisY) = when (rotation) {
+                AndroidSurface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X
+                AndroidSurface.ROTATION_180 -> SensorManager.AXIS_MINUS_X to SensorManager.AXIS_MINUS_Y
+                AndroidSurface.ROTATION_270 -> SensorManager.AXIS_MINUS_Y to SensorManager.AXIS_X
+                else -> SensorManager.AXIS_X to SensorManager.AXIS_Y
+            }
+            return if (SensorManager.remapCoordinateSystem(src, axisX, axisY, dst)) dst else src
+        }
 
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
                 when (event.sensor.type) {
                     Sensor.TYPE_ROTATION_VECTOR -> {
                         SensorManager.getRotationMatrixFromVector(rMat, event.values)
-                        SensorManager.getOrientation(rMat, orient)
-                        azimuth = ((Math.toDegrees(orient[0].toDouble()) + 360.0) % 360.0).toFloat()
+                        val mapped = applyDisplayRemap(rMat, remapMat)
+                        SensorManager.getOrientation(mapped, orient)
+                        updateSmoothed(Math.toDegrees(orient[0].toDouble()).toFloat())
                     }
                     Sensor.TYPE_ACCELEROMETER -> {
                         System.arraycopy(event.values, 0, gValues, 0, 3)
                         if (SensorManager.getRotationMatrix(rMat, null, gValues, mValues)) {
-                            SensorManager.getOrientation(rMat, orient)
-                            azimuth = ((Math.toDegrees(orient[0].toDouble()) + 360.0) % 360.0).toFloat()
+                            val mapped = applyDisplayRemap(rMat, remapMat)
+                            SensorManager.getOrientation(mapped, orient)
+                            updateSmoothed(Math.toDegrees(orient[0].toDouble()).toFloat())
                         }
                     }
                     Sensor.TYPE_MAGNETIC_FIELD -> {
@@ -413,15 +478,16 @@ private fun QiblaCompassView(cityLat: Double, cityLng: Double, cityName: String)
         }
         if (rotSensor != null) {
             sm.registerListener(listener, rotSensor, SensorManager.SENSOR_DELAY_UI)
-        } else {
-            accel?.let { sm.registerListener(listener, it, SensorManager.SENSOR_DELAY_UI) }
-            mag?.let { sm.registerListener(listener, it, SensorManager.SENSOR_DELAY_UI) }
+        } else if (accel != null && mag != null) {
+            sm.registerListener(listener, accel, SensorManager.SENSOR_DELAY_UI)
+            sm.registerListener(listener, mag, SensorManager.SENSOR_DELAY_UI)
         }
         onDispose { sm.unregisterListener(listener) }
     }
 
     val diffToQibla = abs(((azimuth - qiblaBearing + 540f) % 360f) - 180f)
-    val aligned = diffToQibla < 8f
+    val aligned = hasSensor && diffToQibla < 8f
+    val accentColor = LocalReadingVisuals.current.mushafBorder
 
     Column(
         modifier = Modifier
@@ -444,7 +510,12 @@ private fun QiblaCompassView(cityLat: Double, cityLng: Double, cityName: String)
                 )
                 Box(
                     modifier = Modifier.fillMaxSize().background(
-                        Brush.verticalGradient(listOf(Color(0x55000000), Color(0xBB071B17)))
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Black.copy(alpha = 0.35f),
+                                LocalReadingVisuals.current.heroScrimStart,
+                            )
+                        )
                     )
                 )
                 Column(
@@ -454,7 +525,29 @@ private fun QiblaCompassView(cityLat: Double, cityLng: Double, cityName: String)
                     Text(
                         "Qibla: ${qiblaBearing.toInt()}° · $distanceKm km → Kaaba",
                         style = MaterialTheme.typography.labelLarge,
-                        color = GoldAccent
+                        color = accentColor
+                    )
+                }
+            }
+        }
+
+        if (!hasSensor) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Filled.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                    Text(
+                        "Capteur boussole / magnétomètre absent sur cet appareil. Utilisez le relèvement géographique calculé : ${qiblaBearing.toInt()}° depuis le Nord vrai ($distanceKm km vers la Kaaba).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                 }
             }
@@ -467,23 +560,24 @@ private fun QiblaCompassView(cityLat: Double, cityLng: Double, cityName: String)
         ) {
             val primaryColor = MaterialTheme.colorScheme.primary
             val outlineColor = MaterialTheme.colorScheme.outline
+            val northColor = MaterialTheme.colorScheme.error
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val radius = size.minDimension / 2f - 12f
                 val cx = size.width / 2f
                 val cy = size.height / 2f
                 drawCircle(
-                    color = if (aligned) Color(0xFF1E8449).copy(alpha = 0.14f) else primaryColor.copy(alpha = 0.06f),
+                    color = if (aligned) AlignedGreen.copy(alpha = 0.14f) else primaryColor.copy(alpha = 0.06f),
                     radius = radius
                 )
                 drawCircle(
-                    color = if (aligned) Color(0xFF1E8449) else outlineColor.copy(alpha = 0.5f),
+                    color = if (aligned) AlignedGreen else outlineColor.copy(alpha = 0.5f),
                     radius = radius,
                     style = Stroke(width = 4f)
                 )
-                rotate(degrees = animatedAzimuth, pivot = Offset(cx, cy)) {
+                rotate(degrees = if (hasSensor) animatedAzimuth else 0f, pivot = Offset(cx, cy)) {
                     // North tick
                     drawLine(
-                        color = Color(0xFFC0392B),
+                        color = northColor,
                         start = Offset(cx, cy - radius),
                         end = Offset(cx, cy - radius + 24f),
                         strokeWidth = 8f
@@ -491,12 +585,12 @@ private fun QiblaCompassView(cityLat: Double, cityLng: Double, cityName: String)
                     // Qibla needle
                     rotate(degrees = qiblaBearing, pivot = Offset(cx, cy)) {
                         drawLine(
-                            color = GoldAccent,
+                            color = accentColor,
                             start = Offset(cx, cy),
                             end = Offset(cx, cy - radius + 28f),
                             strokeWidth = 10f
                         )
-                        drawCircle(color = GoldAccent, radius = 16f, center = Offset(cx, cy - radius + 30f))
+                        drawCircle(color = accentColor, radius = 16f, center = Offset(cx, cy - radius + 30f))
                     }
                 }
                 drawCircle(color = primaryColor, radius = 12f, center = Offset(cx, cy))
@@ -505,12 +599,12 @@ private fun QiblaCompassView(cityLat: Double, cityLng: Double, cityName: String)
                 text = if (aligned) "✓ QIBLA" else "${qiblaBearing.toInt()}°",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                color = if (aligned) Color(0xFF1E8449) else MaterialTheme.colorScheme.primary,
+                color = if (aligned) AlignedGreen else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)
             )
         }
 
-        if (lowAccuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW) {
+        if (hasSensor && lowAccuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.secondaryContainer

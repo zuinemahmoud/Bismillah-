@@ -165,10 +165,7 @@ fun BookReaderScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                if (readingVisuals.nightComfortWarmth && readingVisuals.isDark) Color(0xFF1A1610)
-                else MaterialTheme.colorScheme.background
-            )
+            .background(MaterialTheme.colorScheme.background)
     ) {
         // Top reader bar
         Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 2.dp) {
@@ -627,7 +624,7 @@ private fun PdfPageReader(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(Color(0xFFEEEEEE)),
+                .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {
             val bmp = bitmap

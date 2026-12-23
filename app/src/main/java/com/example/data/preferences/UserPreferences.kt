@@ -12,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.i18n.AppLanguage
 import com.example.ui.theme.ArabicFontChoice
 import com.example.ui.theme.ThemeMode
+import com.example.ui.theme.ThemePalette
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -20,6 +21,7 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 data class UserSettings(
     val language: AppLanguage = AppLanguage.FR,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themePalette: ThemePalette = ThemePalette.SAGE_GREEN,
     val arabicFont: ArabicFontChoice = ArabicFontChoice.AMIRI,
     val arabicFontSizeSp: Float = 28f,
     val latinFontScale: Float = 1.0f,
@@ -46,6 +48,8 @@ data class UserSettings(
     val asrOffsetMin: Int = 0,
     val maghribOffsetMin: Int = 0,
     val ishaOffsetMin: Int = 0,
+    val asrJuristic: String = "STANDARD", // "STANDARD" (Shafi'i/Maliki/Hanbali 1x) or "HANAFI" (2x)
+    val mushafModeEnabled: Boolean = false,
     val adhanEnabled: Boolean = true,
     val adhanFajr: Boolean = true,
     val adhanDhuhr: Boolean = true,
@@ -129,6 +133,7 @@ class UserPreferencesRepository(private val context: Context) {
     private object Keys {
         val LANGUAGE = stringPreferencesKey("language")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val THEME_PALETTE = stringPreferencesKey("theme_palette")
         val ARABIC_FONT = stringPreferencesKey("arabic_font")
         val ARABIC_SIZE = floatPreferencesKey("arabic_size")
         val LATIN_SCALE = floatPreferencesKey("latin_scale")
@@ -155,6 +160,8 @@ class UserPreferencesRepository(private val context: Context) {
         val ASR_OFFSET = intPreferencesKey("asr_offset")
         val MAGHRIB_OFFSET = intPreferencesKey("maghrib_offset")
         val ISHA_OFFSET = intPreferencesKey("isha_offset")
+        val ASR_JURISTIC = stringPreferencesKey("asr_juristic")
+        val MUSHAF_MODE = booleanPreferencesKey("mushaf_mode")
         val ADHAN_ENABLED = booleanPreferencesKey("adhan_enabled")
         val ADHAN_FAJR = booleanPreferencesKey("adhan_fajr")
         val ADHAN_DHUHR = booleanPreferencesKey("adhan_dhuhr")
@@ -232,6 +239,7 @@ class UserPreferencesRepository(private val context: Context) {
         UserSettings(
             language = AppLanguage.fromCode(p[Keys.LANGUAGE] ?: "fr"),
             themeMode = ThemeMode.fromKey(p[Keys.THEME_MODE] ?: "system"),
+            themePalette = ThemePalette.fromKey(p[Keys.THEME_PALETTE] ?: ThemePalette.SAGE_GREEN.key),
             arabicFont = ArabicFontChoice.fromKey(p[Keys.ARABIC_FONT] ?: "amiri"),
             arabicFontSizeSp = p[Keys.ARABIC_SIZE] ?: 28f,
             latinFontScale = p[Keys.LATIN_SCALE] ?: 1.0f,
@@ -258,6 +266,8 @@ class UserPreferencesRepository(private val context: Context) {
             asrOffsetMin = p[Keys.ASR_OFFSET] ?: 0,
             maghribOffsetMin = p[Keys.MAGHRIB_OFFSET] ?: 0,
             ishaOffsetMin = p[Keys.ISHA_OFFSET] ?: 0,
+            asrJuristic = p[Keys.ASR_JURISTIC] ?: "STANDARD",
+            mushafModeEnabled = p[Keys.MUSHAF_MODE] ?: false,
             adhanEnabled = p[Keys.ADHAN_ENABLED] ?: true,
             adhanFajr = p[Keys.ADHAN_FAJR] ?: true,
             adhanDhuhr = p[Keys.ADHAN_DHUHR] ?: true,
@@ -332,6 +342,9 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setLanguage(lang: AppLanguage) = context.dataStore.edit { it[Keys.LANGUAGE] = lang.code }
     suspend fun setThemeMode(mode: ThemeMode) = context.dataStore.edit { it[Keys.THEME_MODE] = mode.key }
+    suspend fun setThemePalette(palette: ThemePalette) = context.dataStore.edit { it[Keys.THEME_PALETTE] = palette.key }
+    suspend fun setAsrJuristic(juristicId: String) = context.dataStore.edit { it[Keys.ASR_JURISTIC] = juristicId }
+    suspend fun setMushafModeEnabled(enabled: Boolean) = context.dataStore.edit { it[Keys.MUSHAF_MODE] = enabled }
     suspend fun setArabicFont(font: ArabicFontChoice) = context.dataStore.edit { it[Keys.ARABIC_FONT] = font.key }
     suspend fun setArabicFontSize(sp: Float) = context.dataStore.edit { it[Keys.ARABIC_SIZE] = sp.coerceIn(18f, 44f) }
     suspend fun setLatinFontScale(scale: Float) = context.dataStore.edit { it[Keys.LATIN_SCALE] = scale.coerceIn(0.85f, 1.3f) }
@@ -535,6 +548,11 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun restoreBackupPreferences(p: org.json.JSONObject) = context.dataStore.edit { prefs ->
         if (p.has("language")) prefs[Keys.LANGUAGE] = AppLanguage.fromCode(p.optString("language", "fr")).code
         if (p.has("themeMode")) prefs[Keys.THEME_MODE] = ThemeMode.fromKey(p.optString("themeMode", "system")).key
+        if (p.has("themePalette")) prefs[Keys.THEME_PALETTE] = ThemePalette.fromKey(p.optString("themePalette", ThemePalette.SAGE_GREEN.key)).key
+        if (p.has("highContrast")) prefs[Keys.HIGH_CONTRAST] = p.optBoolean("highContrast", false)
+        if (p.has("nightComfortWarmth")) prefs[Keys.NIGHT_COMFORT] = p.optBoolean("nightComfortWarmth", false)
+        if (p.has("mushafModeEnabled")) prefs[Keys.MUSHAF_MODE] = p.optBoolean("mushafModeEnabled", false)
+        if (p.has("asrJuristic")) prefs[Keys.ASR_JURISTIC] = p.optString("asrJuristic", "STANDARD")
         if (p.has("arabicFont")) prefs[Keys.ARABIC_FONT] = ArabicFontChoice.fromKey(p.optString("arabicFont", "amiri")).key
         if (p.has("arabicFontSizeSp")) prefs[Keys.ARABIC_SIZE] = p.optDouble("arabicFontSizeSp", 28.0).toFloat().coerceIn(18f, 44f)
         if (p.has("latinFontScale")) prefs[Keys.LATIN_SCALE] = p.optDouble("latinFontScale", 1.0).toFloat().coerceIn(0.85f, 1.3f)

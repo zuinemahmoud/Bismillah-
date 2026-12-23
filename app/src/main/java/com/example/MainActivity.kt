@@ -144,7 +144,7 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
     val strings = remember(settings.language) { stringsFor(settings.language) }
     val layoutDir = if (settings.language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     val prayerTimes = remember(
-        settings.selectedCityId, settings.calculationMethodId,
+        settings.selectedCityId, settings.calculationMethodId, settings.asrJuristic,
         settings.fajrOffsetMin, settings.dhuhrOffsetMin, settings.asrOffsetMin, settings.maghribOffsetMin, settings.ishaOffsetMin
     ) {
         viewModel.computeTodayPrayers(settings)
@@ -207,6 +207,7 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
     ) {
         RafiqIslamTheme(
             themeMode = settings.themeMode,
+            themePalette = settings.themePalette,
             isArabicUi = settings.language.isRtl,
             latinScale = settings.latinFontScale,
             highContrast = settings.highContrast,

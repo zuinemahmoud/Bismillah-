@@ -37,6 +37,7 @@ import com.example.data.local.SurahEntity
 import com.example.data.preferences.UserSettings
 import com.example.data.remote.ShamelaHit
 import com.example.data.remote.ShamelaPage
+import com.example.domain.AsrJuristic
 import com.example.domain.DailyPrayerTimes
 import com.example.domain.PrayerMethod
 import com.example.domain.PrayerTimeCalculator
@@ -46,6 +47,7 @@ import com.example.service.DownloadWorker
 import com.example.service.PrayerAlarmScheduler
 import com.example.ui.theme.ArabicFontChoice
 import com.example.ui.theme.ThemeMode
+import com.example.ui.theme.ThemePalette
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
@@ -258,6 +260,15 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
 
     fun observeAyahsForPage(page: Int): Flow<List<AyahEntity>> =
         repo.observeAyahsForPage(page)
+
+    suspend fun getPageForAyah(surahNumber: Int, ayahNumber: Int): Int? =
+        repo.getPageForAyah(surahNumber, ayahNumber)
+
+    suspend fun getFirstPageForJuz(juz: Int): Int? =
+        repo.getFirstPageForJuz(juz)
+
+    suspend fun getFirstPageForHizb(hizb: Int): Int? =
+        repo.getFirstPageForHizb(hizb)
 
     fun clearSurahError() {
         _surahFetchError.value = null
@@ -710,6 +721,7 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
             asrOffsetMin = s.asrOffsetMin,
             maghribOffsetMin = s.maghribOffsetMin,
             ishaOffsetMin = s.ishaOffsetMin,
+            asrJuristic = AsrJuristic.fromId(s.asrJuristic),
         )
     }
 
@@ -1097,6 +1109,18 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setLanguage(lang: AppLanguage) = viewModelScope.launch { prefs.setLanguage(lang) }
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { prefs.setThemeMode(mode) }
+    fun setThemePalette(palette: ThemePalette) = viewModelScope.launch { prefs.setThemePalette(palette) }
+    fun setAsrJuristic(juristicId: String) = viewModelScope.launch {
+        prefs.setAsrJuristic(juristicId)
+        scheduleAdhanNotifications()
+    }
+    fun setMushafModeEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setMushafModeEnabled(enabled) }
+    fun resetThemeToSystem() = viewModelScope.launch {
+        prefs.setThemeMode(ThemeMode.SYSTEM)
+        prefs.setThemePalette(ThemePalette.SAGE_GREEN)
+        prefs.setHighContrast(false)
+        prefs.setNightComfort(false)
+    }
     fun setArabicFont(font: ArabicFontChoice) = viewModelScope.launch { prefs.setArabicFont(font) }
     fun setArabicFontSize(sp: Float) = viewModelScope.launch { prefs.setArabicFontSize(sp) }
     fun setLatinFontScale(scale: Float) = viewModelScope.launch { prefs.setLatinFontScale(scale) }

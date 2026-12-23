@@ -15,10 +15,14 @@ import com.example.R
 import com.example.data.catalog.IslamicCatalog
 import com.example.data.preferences.UserPreferencesRepository
 import com.example.data.preferences.UserSettings
+import com.example.domain.AsrJuristic
 import com.example.domain.PrayerMethod
 import com.example.domain.PrayerName
 import com.example.domain.PrayerTimeCalculator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.util.Calendar
 
@@ -218,6 +222,7 @@ object PrayerAlarmScheduler {
 
         val city = IslamicCatalog.cities.find { it.id == settings.selectedCityId } ?: IslamicCatalog.cities.first()
         val method = PrayerMethod.fromId(settings.calculationMethodId)
+        val juristic = AsrJuristic.fromId(settings.asrJuristic)
         val times = PrayerTimeCalculator.calculate(
             latitude = city.latitude,
             longitude = city.longitude,
@@ -228,6 +233,7 @@ object PrayerAlarmScheduler {
             asrOffsetMin = settings.asrOffsetMin,
             maghribOffsetMin = settings.maghribOffsetMin,
             ishaOffsetMin = settings.ishaOffsetMin,
+            asrJuristic = juristic,
         )
         val tomorrowCal = Calendar.getInstance(java.util.TimeZone.getTimeZone(city.timeZoneId)).apply {
             add(Calendar.DAY_OF_MONTH, 1)
@@ -244,6 +250,7 @@ object PrayerAlarmScheduler {
             ishaOffsetMin = settings.ishaOffsetMin,
             dateCalendar = tomorrowCal,
             computeTomorrow = false,
+            asrJuristic = juristic,
         )
         val tomorrowByName = tomorrowTimes.listOfFive().toMap()
         val now = System.currentTimeMillis()
@@ -447,7 +454,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 title = title,
                 body = body,
                 isFajrSpecial = false,
-                notificationId = title.hashCode() + 3000,
+                notificationId = 7300 + (title.hashCode() and 0x0FFF),
                 alertKind = "event",
                 soundMode = soundMode,
                 vibrate = vibrate,
@@ -478,7 +485,15 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 vibrate = vibrate,
             )
         }
-        PrayerAlarmScheduler.scheduleDailyPrayers(context)
+        val pending = goAsync()
+        val appCtx = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                PrayerAlarmScheduler.scheduleDailyPrayers(appCtx)
+            } finally {
+                pending.finish()
+            }
+        }
     }
 }
 
@@ -490,16 +505,24 @@ class BootReceiver : BroadcastReceiver() {
             action == Intent.ACTION_TIMEZONE_CHANGED ||
             action == Intent.ACTION_DATE_CHANGED
         ) {
-            PrayerAlarmScheduler.scheduleDailyPrayers(context)
-            val appWidgetManager = android.appwidget.AppWidgetManager.getInstance(context)
-            val component = android.content.ComponentName(context, com.example.widget.PrayerWidgetProvider::class.java)
-            val ids = appWidgetManager.getAppWidgetIds(component)
-            if (ids.isNotEmpty()) {
-                val updateIntent = Intent(context, com.example.widget.PrayerWidgetProvider::class.java).apply {
-                    this.action = android.appwidget.AppWidgetManager.ACTION_APPWIDGET_UPDATE
-                    putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+            val pending = goAsync()
+            val appCtx = context.applicationContext
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    PrayerAlarmScheduler.scheduleDailyPrayers(appCtx)
+                    val appWidgetManager = android.appwidget.AppWidgetManager.getInstance(appCtx)
+                    val component = android.content.ComponentName(appCtx, com.example.widget.PrayerWidgetProvider::class.java)
+                    val ids = appWidgetManager.getAppWidgetIds(component)
+                    if (ids.isNotEmpty()) {
+                        val updateIntent = Intent(appCtx, com.example.widget.PrayerWidgetProvider::class.java).apply {
+                            this.action = android.appwidget.AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                            putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+                        }
+                        appCtx.sendBroadcast(updateIntent)
+                    }
+                } finally {
+                    pending.finish()
                 }
-                context.sendBroadcast(updateIntent)
             }
         }
     }

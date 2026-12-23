@@ -53,7 +53,7 @@ import com.example.service.AudioPlaybackState
 import com.example.service.AudioRepeatMode
 import com.example.ui.RafiqViewModel
 import com.example.ui.components.formatMillisMmSs
-import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.LocalReadingVisuals
 
 @Composable
 fun AudioPlayerScreen(
@@ -95,17 +95,18 @@ fun AudioPlayerScreen(
                     modifier = Modifier.padding(22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    val accent = LocalReadingVisuals.current.mushafBorder
                     Box(
                         modifier = Modifier
                             .size(72.dp)
                             .clip(CircleShape)
-                            .background(GoldAccent.copy(alpha = 0.2f)),
+                            .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Filled.GraphicEq,
                             contentDescription = null,
-                            tint = GoldAccent,
+                            tint = accent,
                             modifier = Modifier.size(38.dp)
                         )
                     }
@@ -125,7 +126,7 @@ fun AudioPlayerScreen(
                     Text(
                         text = s.backgroundPlayingNote,
                         style = MaterialTheme.typography.labelSmall,
-                        color = GoldAccent
+                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f)
                     )
 
                     if (audioState.errorMessage != null) {
@@ -164,7 +165,7 @@ fun AudioPlayerScreen(
                             Icon(
                                 imageVector = if (audioState.repeatMode == AudioRepeatMode.REPEAT_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                                 contentDescription = s.repeatMode,
-                                tint = if (audioState.repeatMode == AudioRepeatMode.OFF) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.5f) else GoldAccent
+                                tint = if (audioState.repeatMode == AudioRepeatMode.OFF) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.55f) else LocalReadingVisuals.current.mushafBorder
                             )
                         }
                         IconButton(onClick = { viewModel.audio.skipPrevious() }) {
@@ -172,7 +173,7 @@ fun AudioPlayerScreen(
                         }
                         Surface(
                             shape = CircleShape,
-                            color = GoldAccent,
+                            color = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier
                                 .size(62.dp)
                                 .clickable {

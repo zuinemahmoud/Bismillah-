@@ -29,6 +29,18 @@ interface QuranDao {
     @Query("SELECT * FROM ayahs WHERE page = :page ORDER BY globalNumber ASC")
     fun observeAyahsForPage(page: Int): Flow<List<AyahEntity>>
 
+    @Query("SELECT * FROM ayahs WHERE page = :page ORDER BY globalNumber ASC")
+    suspend fun getAyahsForPage(page: Int): List<AyahEntity>
+
+    @Query("SELECT page FROM ayahs WHERE surahNumber = :surahNumber AND ayahNumber = :ayahNumber LIMIT 1")
+    suspend fun getPageForAyah(surahNumber: Int, ayahNumber: Int): Int?
+
+    @Query("SELECT MIN(page) FROM ayahs WHERE juz = :juz")
+    suspend fun getFirstPageForJuz(juz: Int): Int?
+
+    @Query("SELECT MIN(page) FROM ayahs WHERE hizb = :hizb")
+    suspend fun getFirstPageForHizb(hizb: Int): Int?
+
     @Query("SELECT * FROM ayahs WHERE surahNumber = :surahNumber AND ayahNumber = :ayahNumber LIMIT 1")
     suspend fun getAyah(surahNumber: Int, ayahNumber: Int): AyahEntity?
 

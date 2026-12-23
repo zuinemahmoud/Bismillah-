@@ -28,6 +28,8 @@ ASSETS_DIR = Path(
     or (Path(__file__).resolve().parent.parent / "app" / "src" / "main" / "assets")
 )
 
+FAWAZ_QURAN_API_COMMIT = "93e6f64925ae76273520d636fcaaf061129f2316"
+
 EXPECTED_SURAH_COUNTS = [
     7, 286, 200, 176, 120, 165, 206, 75, 129, 109, 123, 111, 43, 52, 99, 128, 111, 110, 98, 135,
     112, 78, 118, 64, 77, 227, 93, 88, 69, 60, 34, 30, 73, 54, 45, 83, 182, 88, 75, 85, 54, 53,
@@ -64,8 +66,9 @@ def write_gzip_json(dest: Path, payload: dict) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_suffix(dest.suffix + ".tmp")
     raw_bytes = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    with gzip.GzipFile(filename="", mode="wb", fileobj=open(tmp, "wb"), mtime=0) as gz:
-        gz.write(raw_bytes)
+    with open(tmp, "wb") as raw_file:
+        with gzip.GzipFile(filename="", mode="wb", fileobj=raw_file, mtime=0) as gz:
+            gz.write(raw_bytes)
     os.replace(tmp, dest)
 
 
@@ -91,9 +94,9 @@ def restore_hafs(dest: Path) -> None:
         "riwaya": "hafs",
         "nameAr": "حفص عن عاصم",
         "nameLatin": "Hafs 'an 'Asim",
-        "source": "Al-Quran Cloud / Tanzil Uthmani (King Fahd Complex reference)",
+        "source": "Al-Quran Cloud / Tanzil Project (quran-uthmani, King Fahd Complex Madani pagination)",
         "edition": "quran-uthmani",
-        "license": "CC-BY Tanzil / Public Religious Reference",
+        "license": "CC BY 3.0 — Tanzil Project (https://tanzil.net), verbatim copying only with attribution",
         "totalSurahs": TOTAL_SURAHS,
         "totalAyahs": TOTAL_AYAHS,
         "ayahs": rows,
@@ -104,8 +107,8 @@ def restore_hafs(dest: Path) -> None:
 def restore_warsh(dest: Path) -> None:
     doc = fetch_json_with_retry(
         [
-            "https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1/editions/ara-quranwarsh.json",
-            "https://raw.githubusercontent.com/fawazahmed0/quran-api/1/editions/ara-quranwarsh.json",
+            f"https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@{FAWAZ_QURAN_API_COMMIT}/editions/ara-quranwarsh.json",
+            f"https://raw.githubusercontent.com/fawazahmed0/quran-api/{FAWAZ_QURAN_API_COMMIT}/editions/ara-quranwarsh.json",
         ],
         "Warsh (ara-quranwarsh)",
     )
@@ -118,9 +121,9 @@ def restore_warsh(dest: Path) -> None:
         "riwaya": "warsh",
         "nameAr": "ورش عن نافع",
         "nameLatin": "Warsh 'an Nafi'",
-        "source": "King Fahd Complex via fawazahmed0/quran-api",
+        "source": f"King Fahd Complex via fawazahmed0/quran-api@{FAWAZ_QURAN_API_COMMIT}",
         "edition": "ara-quranwarsh",
-        "license": "Public Religious Reference / Open Quran API",
+        "license": "Repo: Unlicense; upstream text: King Fahd Glorious Quran Printing Complex (no official Warsh Mushaf page numbers included)",
         "totalSurahs": TOTAL_SURAHS,
         "totalAyahs": TOTAL_AYAHS,
         "ayahs": rows,
@@ -128,7 +131,7 @@ def restore_warsh(dest: Path) -> None:
     write_gzip_json(dest, payload)
 
 
-def restore_translation(dest: Path, edition: str, source: str) -> None:
+def restore_translation(dest: Path, edition: str, source: str, license_note: str) -> None:
     doc = fetch_json_with_retry(
         [f"https://api.alquran.cloud/v1/quran/{edition}"],
         f"Translation ({edition})",
@@ -137,6 +140,7 @@ def restore_translation(dest: Path, edition: str, source: str) -> None:
     payload = {
         "edition": edition,
         "source": source,
+        "license": license_note,
         "texts": texts,
     }
     write_gzip_json(dest, payload)
@@ -151,6 +155,14 @@ def validate_gzip_json(path: Path) -> dict:
             raise AssertionError(f"Invalid GZIP header in {path}: {magic!r}")
     with gzip.open(path, "rt", encoding="utf-8") as gz:
         return json.load(gz)
+
+
+PINNED_GZIP_SHA256: dict[str, str] = {
+    "quran_hafs.json.gz": "f9f30ad7da8b74adccc99b5a28b942880749110faa3aaf3cb30ad6aec1da4132",
+    "quran_warsh.json.gz": "873b423e40c1a52b2ef258a27e1e5b563350b51904fb32aff97e518290fff095",
+    "quran_fr_hamidullah.json.gz": "eb4c9b356d98203ed2748dbf211a6498cfad7031579c676335b93e1f3f578e6e",
+    "quran_en_sahih.json.gz": "60ea398a4099d63975f2e85363ac622672e4a2c528f15b53b05cc9d5271047bc",
+}
 
 
 def validate_riwaya_rows(path: Path, text_index: int, name: str) -> None:
@@ -182,6 +194,9 @@ def validate_riwaya_rows(path: Path, text_index: int, name: str) -> None:
         if act != exp:
             raise AssertionError(f"{name}: surah {s} count mismatch: {act} != {exp}")
     sha = hashlib.sha256(path.read_bytes()).hexdigest()
+    pinned = PINNED_GZIP_SHA256.get(name)
+    if pinned and sha != pinned:
+        raise AssertionError(f"{name}: SHA-256 mismatch! expected {pinned}, got {sha}")
     print(f"[ok] {path.name}: {path.stat().st_size} bytes, 114 surahs, 6236 ayahs, sha256={sha}")
 
 
@@ -194,6 +209,9 @@ def validate_translation_texts(path: Path, name: str) -> None:
         if not isinstance(txt, str) or not txt.strip():
             raise AssertionError(f"{name}: blank translation at index {idx}")
     sha = hashlib.sha256(path.read_bytes()).hexdigest()
+    pinned = PINNED_GZIP_SHA256.get(name)
+    if pinned and sha != pinned:
+        raise AssertionError(f"{name}: SHA-256 mismatch! expected {pinned}, got {sha}")
     print(f"[ok] {path.name}: {path.stat().st_size} bytes, 6236 texts, sha256={sha}")
 
 
@@ -206,11 +224,21 @@ def main() -> int:
         (ASSETS_DIR / "quran_warsh.json.gz", restore_warsh),
         (
             ASSETS_DIR / "quran_fr_hamidullah.json.gz",
-            lambda p: restore_translation(p, "fr.hamidullah", "Al-Quran Cloud (Muhammad Hamidullah)"),
+            lambda p: restore_translation(
+                p,
+                "fr.hamidullah",
+                "Al-Quran Cloud (Dr. Muhammad Hamidullah)",
+                "Distinct editorial rights (1959 Leturmy / revised King Fahd Complex editions); personal/educational attribution only, no unrestricted commercial redistribution",
+            ),
         ),
         (
             ASSETS_DIR / "quran_en_sahih.json.gz",
-            lambda p: restore_translation(p, "en.sahih", "Al-Quran Cloud (Saheeh International)"),
+            lambda p: restore_translation(
+                p,
+                "en.sahih",
+                "Al-Quran Cloud (Saheeh International)",
+                "Dar Abul-Qasim (1997): verbatim copying only with attribution and publisher notification per printed terms; no unrestricted redistribution claimed",
+            ),
         ),
     ]
 

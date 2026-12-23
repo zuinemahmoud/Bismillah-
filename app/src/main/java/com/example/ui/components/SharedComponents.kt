@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.service.AudioPlaybackState
-import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.LocalReadingVisuals
 import com.example.ui.theme.TajwidGhunna
 import com.example.ui.theme.TajwidMadd
@@ -172,6 +171,7 @@ fun MiniAudioPlayerBar(
         (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
+    val accent = LocalReadingVisuals.current.mushafBorder
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -194,20 +194,20 @@ fun MiniAudioPlayerBar(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(CircleShape)
-                        .background(GoldAccent.copy(alpha = 0.22f)),
+                        .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center
                 ) {
                     if (state.isBuffering) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
-                            color = GoldAccent,
+                            color = MaterialTheme.colorScheme.onPrimary,
                             strokeWidth = 2.dp
                         )
                     } else {
                         Icon(
                             imageVector = Icons.Rounded.GraphicEq,
                             contentDescription = null,
-                            tint = GoldAccent,
+                            tint = accent,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -259,7 +259,7 @@ fun MiniAudioPlayerBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(2.5.dp),
-                    color = GoldAccent,
+                    color = accent,
                     trackColor = Color.Transparent,
                 )
             }

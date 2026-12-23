@@ -54,6 +54,18 @@ class QuranRepository(
     fun observeAyahsForPage(page: Int): Flow<List<AyahEntity>> =
         quranDao.observeAyahsForPage(page)
 
+    suspend fun getAyahsForPage(page: Int): List<AyahEntity> =
+        quranDao.getAyahsForPage(page)
+
+    suspend fun getPageForAyah(surahNumber: Int, ayahNumber: Int): Int? =
+        quranDao.getPageForAyah(surahNumber, ayahNumber)
+
+    suspend fun getFirstPageForJuz(juz: Int): Int? =
+        quranDao.getFirstPageForJuz(juz)
+
+    suspend fun getFirstPageForHizb(hizb: Int): Int? =
+        quranDao.getFirstPageForHizb(hizb)
+
     suspend fun getSurah(surahNumber: Int): SurahEntity? =
         quranDao.getSurah(surahNumber) ?: QuranCatalog.surahByNumber(surahNumber)
 

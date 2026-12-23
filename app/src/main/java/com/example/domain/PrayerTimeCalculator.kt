@@ -36,6 +36,21 @@ enum class PrayerMethod(
     }
 }
 
+enum class AsrJuristic(
+    val id: String,
+    val labelFr: String,
+    val labelEn: String,
+    val labelAr: String,
+    val shadowFactor: Double,
+) {
+    STANDARD("STANDARD", "Majorité (Maliki / Chafi'i / Hanbali)", "Standard (Shafi'i / Maliki / Hanbali)", "الجمهور (مالكي / شافعي / حنبلي)", 1.0),
+    HANAFI("HANAFI", "Hanafi (ombre ×2)", "Hanafi (2× shadow)", "الحنفي (ضعف الظل)", 2.0);
+
+    companion object {
+        fun fromId(id: String): AsrJuristic = entries.find { it.id.equals(id, ignoreCase = true) } ?: STANDARD
+    }
+}
+
 enum class PrayerName { FAJR, SUNRISE, DHUHR, ASR, MAGHRIB, ISHA }
 
 data class DailyPrayerTimes(
@@ -176,6 +191,7 @@ object PrayerTimeCalculator {
         ishaOffsetMin: Int = 0,
         dateCalendar: Calendar? = null,
         computeTomorrow: Boolean = true,
+        asrJuristic: AsrJuristic = AsrJuristic.STANDARD,
     ): DailyPrayerTimes {
         val tz = TimeZone.getTimeZone(timeZoneId)
         val cal = (dateCalendar?.clone() as? Calendar) ?: Calendar.getInstance(tz)
@@ -204,7 +220,7 @@ object PrayerTimeCalculator {
         val sunriseBase = dhuhrBase - hourAngle(latitude, decl, -0.833) / 15.0
         val sunsetBase = dhuhrBase + hourAngle(latitude, decl, -0.833) / 15.0
         val fajrBase = dhuhrBase - hourAngle(latitude, decl, -method.fajrAngle) / 15.0
-        val asrAlt = Math.toDegrees(atan(1.0 / (1.0 + tanDeg(abs(latitude - decl)))))
+        val asrAlt = Math.toDegrees(atan(1.0 / (asrJuristic.shadowFactor + tanDeg(abs(latitude - decl)))))
         val asrBase = dhuhrBase + hourAngle(latitude, decl, asrAlt) / 15.0
         val ishaBase = if (method.ishaIntervalMin != null) {
             sunsetBase + method.ishaIntervalMin / 60.0
@@ -212,15 +228,21 @@ object PrayerTimeCalculator {
             dhuhrBase + hourAngle(latitude, decl, -method.ishaAngle) / 15.0
         }
 
-        val dayStartCal = Calendar.getInstance(tz).apply {
-            set(year, month - 1, day, 0, 0, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        val dayStartMs = dayStartCal.timeInMillis
-
+        // Compute wall-clock timestamps relative to local solar noon so DST transitions
+        // at 02:00/03:00 never shift Dhuhr, Asr, Maghrib, or Isha by one full hour.
+        val noonMs = noonCal.timeInMillis
         fun toMs(hours: Double, extraMin: Int): Long {
             val totalMin = (hours * 60.0).toLong() + extraMin
-            return dayStartMs + totalMin * 60_000L
+            val targetCal = Calendar.getInstance(tz).apply {
+                set(year, month - 1, day, 0, 0, 0)
+                set(Calendar.MILLISECOND, 0)
+                val modMin = totalMin % 1440L
+                val extraDays = (totalMin / 1440L).toInt()
+                if (extraDays > 0) add(Calendar.DAY_OF_MONTH, extraDays)
+                set(Calendar.HOUR_OF_DAY, (modMin / 60L).toInt())
+                set(Calendar.MINUTE, (modMin % 60L).toInt())
+            }
+            return if (totalMin < 0L) noonMs + (totalMin - 720L) * 60_000L else targetCal.timeInMillis
         }
 
         val fajrMs = toMs(fajrBase, fajrOffsetMin)
@@ -239,6 +261,7 @@ object PrayerTimeCalculator {
                 ishaOffsetMin = ishaOffsetMin,
                 dateCalendar = tomorrowCal,
                 computeTomorrow = false,
+                asrJuristic = asrJuristic,
             ).fajrMillis
         } else {
             fajrMs + 86_400_000L

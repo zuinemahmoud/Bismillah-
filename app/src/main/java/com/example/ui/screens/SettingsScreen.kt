@@ -3,7 +3,9 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -14,10 +16,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -34,19 +41,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.local.CorrectionReportEntity
 import com.example.data.preferences.UserSettings
 import com.example.i18n.AppLanguage
 import com.example.i18n.LocalStrings
 import com.example.ui.RafiqViewModel
 import com.example.ui.components.ArabicQuranText
+import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.ArabicFontChoice
 import com.example.ui.theme.ThemeMode
+import com.example.ui.theme.ThemePalette
+import com.example.ui.theme.resolveThemePalette
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -88,8 +101,9 @@ fun SettingsScreen(
             }
         }
 
-        // Theme Mode (System / Light / Dark / OLED / High Contrast / Warm Night)
+        // Theme Mode + 4 Soft Color Palettes with visual preview cards
         item {
+            val systemDark = isSystemInDarkTheme()
             SettingsCard(title = s.appearance) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -109,9 +123,120 @@ fun SettingsScreen(
                         )
                     }
                 }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "Palettes douces (aperçu en direct)",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.height(6.dp))
+                val rows = ThemePalette.entries.chunked(2)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rows.forEach { rowPalettes ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowPalettes.forEach { pal ->
+                                val preview = remember(pal, settings.themeMode, systemDark, settings.highContrast, settings.nightComfortWarmth) {
+                                    resolveThemePalette(
+                                        themeMode = settings.themeMode,
+                                        systemDark = systemDark,
+                                        highContrast = settings.highContrast,
+                                        nightComfortWarmth = settings.nightComfortWarmth,
+                                        palette = pal,
+                                    )
+                                }
+                                val isSelected = settings.themePalette == pal
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { viewModel.setThemePalette(pal) }
+                                        .testTag("palette_${pal.key}"),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = preview.colorScheme.background,
+                                    border = BorderStroke(
+                                        width = if (isSelected) 2.2.dp else 1.dp,
+                                        color = if (isSelected) preview.colorScheme.primary else preview.colorScheme.outlineVariant
+                                    )
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Box(Modifier.size(14.dp).clip(CircleShape).background(preview.colorScheme.primary))
+                                                Box(Modifier.size(14.dp).clip(CircleShape).background(preview.colorScheme.secondary))
+                                                Box(Modifier.size(14.dp).clip(CircleShape).background(preview.mushafBorder))
+                                            }
+                                            if (isSelected) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Check,
+                                                    contentDescription = "Palette sélectionnée",
+                                                    tint = preview.colorScheme.primary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = preview.mushafPaper,
+                                            border = BorderStroke(0.6.dp, preview.mushafBorder.copy(alpha = 0.65f)),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = "بِسْمِ اللَّهِ",
+                                                fontFamily = AmiriFontFamily,
+                                                fontSize = 15.sp,
+                                                color = preview.colorScheme.onSurface,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = when (settings.language) {
+                                                AppLanguage.AR -> pal.labelAr
+                                                AppLanguage.EN -> pal.labelEn
+                                                AppLanguage.FR -> pal.labelFr
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = preview.colorScheme.onBackground
+                                        )
+                                        Text(
+                                            text = pal.descriptionFr,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = preview.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 ToggleRow(s.highContrast, settings.highContrast) { viewModel.setHighContrast(it) }
                 ToggleRow(s.nightComfort, settings.nightComfortWarmth) { viewModel.setNightComfort(it) }
+                Spacer(Modifier.height(4.dp))
+                OutlinedButton(
+                    onClick = {
+                        viewModel.resetThemeToSystem()
+                        viewModel.showMessage("Thème système rétabli (Vert doux).")
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("reset_theme_system_btn"),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Revenir au thème système")
+                }
             }
         }
 

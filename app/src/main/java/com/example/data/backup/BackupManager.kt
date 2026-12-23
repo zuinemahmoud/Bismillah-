@@ -488,6 +488,11 @@ class BackupManager(
             put("preferences", JSONObject().apply {
                 put("language", settings.language.code)
                 put("themeMode", settings.themeMode.key)
+                put("themePalette", settings.themePalette.key)
+                put("highContrast", settings.highContrast)
+                put("nightComfortWarmth", settings.nightComfortWarmth)
+                put("mushafModeEnabled", settings.mushafModeEnabled)
+                put("asrJuristic", settings.asrJuristic)
                 put("arabicFont", settings.arabicFont.key)
                 put("arabicFontSizeSp", settings.arabicFontSizeSp.toDouble())
                 put("latinFontScale", settings.latinFontScale.toDouble())

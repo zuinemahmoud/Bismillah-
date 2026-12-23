@@ -5,8 +5,10 @@ Source de vérité dans le code : `app/src/main/java/com/example/data/catalog/So
 
 | ID | Nom | URL officielle | Catégorie d'accès | Statut | Licence / Droits | Cache hors ligne | Redistribution |
 |---|---|---|---|---|---|---|---|
-| `tanzil` | Tanzil Quran Text | https://tanzil.net/ | Redistribuable | **VALIDÉ** | CC BY 3.0 (attribution, texte intact) | Oui | Oui |
-| `fawazahmed0_quran` | fawazahmed0/quran-api | https://github.com/fawazahmed0/quran-api | Téléchargeable libre | **VALIDÉ** | API ouverte / éditions coraniques publiques | Oui (Warsh + Riwayat) | Non |
+| `tanzil` | Tanzil Quran Text (Hafs Uthmani) | https://tanzil.net/ | Redistribuable | **VALIDÉ** | CC BY 3.0 (copie verbatim sans altération, attribution + lien) | Oui | Oui |
+| `fawazahmed0_quran` | fawazahmed0/quran-api (commit `93e6f649...`) | https://github.com/fawazahmed0/quran-api | Téléchargeable libre | **VALIDÉ** | Dépôt Unlicense ; texte amont Complexe du Roi Fahd | Oui (Warsh sans pages officielles) | Oui |
+| `translation_fr_hamidullah` | Traduction FR — Dr. M. Hamidullah | https://alquran.cloud/ | Droits distincts | **LIMITÉ** | Droits éditoriaux réservés (1959 Léturmy / éditions révisées Roi Fahd) — usage perso/éducatif uniquement | Oui | **Non** |
+| `translation_en_sahih` | Traduction EN — Saheeh International | https://alquran.cloud/ | Droits distincts | **LIMITÉ** | Dar Abul-Qasim (1997) : copie verbatim, attribution + notification éditeur | Oui | **Non** |
 | `quran_com` | Quran.com / Foundation API v4 | https://quran.com/ | API gratuite | **VALIDÉ** | ToS Quran Foundation (droits distincts par édition) | Oui | Non (dataset brut) |
 | `quranenc` | QuranEnc | https://quranenc.com/ | API gratuite | **VALIDÉ** | Ouverte avec attribution obligatoire | Oui | Non |
 | `alquran_cloud` | AlQuran Cloud & AlAdhan API | https://alquran.cloud/ | API gratuite | **VALIDÉ** | API publique gratuite | Oui | Non |
@@ -35,13 +37,14 @@ Source de vérité dans le code : `app/src/main/java/com/example/data/catalog/So
 1. Aucun scraping non autorisé.
 2. Aucune clé API ni secret codé en dur.
 3. Aucune attribution inventée : les circonstances de révélation (`أسباب النزول`) non authentifiées affichent explicitement *« Aucune circonstance spécifique authentifiée identifiée dans les sources consultées »*.
-4. Distinction explicite entre Tanzil (`CC BY 3.0`), Al-Quran Cloud (`fr.hamidullah` / `en.sahih`) et `fawazahmed0/quran-api` (Warsh / Qira'at).
+4. Séparation stricte Hafs / Warsh : aucune pagination Hafs (604 pages Médine) n'est appliquée au corpus Warsh tant qu'une source officielle paginée Warsh n'est pas intégrée.
+5. Vérification déterministe (`mtime=0`) et SHA-256 épinglés dans `scripts/ensure_quran_assets.py`.
 
 ## Corpus coraniques embarqués (`app/src/main/assets/`)
 
-| Fichier | Édition & Source officielle | Licence / Attribution | Couverture vérifiée | SHA-256 (`.json.gz` local) |
-|---|---|---|---|---|
-| `quran_hafs.json.gz` | Tanzil `quran-uthmani` via Al-Quran Cloud (`https://api.alquran.cloud/v1/quran/quran-uthmani`) | CC BY 3.0 (Tanzil Project / référence Complexe du Roi Fahd) | **114 sourates / 6 236 versets** | `582033ce45114ce1cc1207a712ee1bbe3760071375729591dddc4f6f3a6b063f` |
-| `quran_warsh.json.gz` | Complexe du Roi Fahd `ara-quranwarsh` via `fawazahmed0/quran-api` | Édition publique ouverte avec attribution | **114 sourates / 6 236 versets** | `f336398a14a6e22b45eeb6b6f8773b5796bbb9fa2643a6f7b017965243e8cb48` |
-| `quran_fr_hamidullah.json.gz` | Traduction Muhammad Hamidullah (`fr.hamidullah` via Al-Quran Cloud) | Édition publique avec attribution | **6 236 versets** (1:1 → 114:6) | `d11ff416e627920b85d6c3332585ce8c62ace63670fa499376508b3b0127156d` |
-| `quran_en_sahih.json.gz` | Traduction Saheeh International (`en.sahih` via Al-Quran Cloud) | Édition publique avec attribution | **6 236 versets** (1:1 → 114:6) | `14b87a954fab1366d2ac434edbe13fbbe480ec8514208a675f916f5bf2ee1f45` |
+| Fichier | Édition & Source officielle | Licence / Attribution | Couverture vérifiée | Taille `.json.gz` | SHA-256 épinglé (`.json.gz`, `mtime=0`) |
+|---|---|---|---|---|---|
+| `quran_hafs.json.gz` | Tanzil `quran-uthmani` via Al-Quran Cloud (`https://api.alquran.cloud/v1/quran/quran-uthmani`) | CC BY 3.0 (Tanzil Project, verbatim, attribution + lien `https://tanzil.net`) | **114 sourates / 6 236 versets / 604 pages Médine** | `320 664` o | `f9f30ad7da8b74adccc99b5a28b942880749110faa3aaf3cb30ad6aec1da4132` |
+| `quran_warsh.json.gz` | Complexe du Roi Fahd `ara-quranwarsh` via `fawazahmed0/quran-api@93e6f64925ae76273520d636fcaaf061129f2316` | Dépôt Unlicense ; texte amont Complexe du Roi Fahd (sans pages Warsh) | **114 sourates / 6 236 versets** | `319 593` o | `873b423e40c1a52b2ef258a27e1e5b563350b51904fb32aff97e518290fff095` |
+| `quran_fr_hamidullah.json.gz` | Traduction Dr. Muhammad Hamidullah (`fr.hamidullah` via Al-Quran Cloud) | Droits distincts (usage perso/éducatif, pas de redistribution commerciale) | **6 236 versets** (1:1 → 114:6) | `299 097` o | `eb4c9b356d98203ed2748dbf211a6498cfad7031579c676335b93e1f3f578e6e` |
+| `quran_en_sahih.json.gz` | Traduction Saheeh International (`en.sahih` via Al-Quran Cloud) | Dar Abul-Qasim (1997), verbatim + attribution + notification éditeur | **6 236 versets** (1:1 → 114:6) | `263 606` o | `60ea398a4099d63975f2e85363ac622672e4a2c528f15b53b05cc9d5271047bc` |
