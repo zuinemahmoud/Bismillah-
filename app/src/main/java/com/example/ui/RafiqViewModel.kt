@@ -1190,14 +1190,26 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-    fun detectModelsForForm(baseUrl: String, typedApiKey: String, existingConnectionId: String?) {
+    private val geminiNativeClient = com.example.ai.GeminiNativeClient()
+
+    fun detectModelsForForm(
+        baseUrl: String,
+        typedApiKey: String,
+        existingConnectionId: String?,
+        providerType: AiProviderType = AiProviderType.OPENAI_COMPATIBLE,
+    ) {
         val effectiveKey = typedApiKey.trim().ifBlank {
             existingConnectionId?.let { apiKeyStore.getApiKey(it) }.orEmpty()
         }
         viewModelScope.launch {
             _aiDiscoveryState.value = AiDiscoveryUiState.Loading
-            openAiClient.discoverModels(baseUrl = baseUrl, apiKey = effectiveKey)
-                .onSuccess { res -> _aiDiscoveryState.value = AiDiscoveryUiState.Done(res) }
+            val res = if (providerType == AiProviderType.GEMINI_NATIVE || baseUrl.contains("generativelanguage.googleapis.com", ignoreCase = true)) {
+                geminiNativeClient.discoverModels(baseUrl = baseUrl, apiKey = effectiveKey)
+            } else {
+                openAiClient.discoverModels(baseUrl = baseUrl, apiKey = effectiveKey)
+            }
+            res
+                .onSuccess { out -> _aiDiscoveryState.value = AiDiscoveryUiState.Done(out) }
                 .onFailure { err ->
                     _aiDiscoveryState.value = AiDiscoveryUiState.Error(
                         err.localizedMessage ?: "Impossible de détecter les modèles."
@@ -1295,8 +1307,8 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
             _aiTestResult.value = profile.slot to "Test en cours..."
             val effectiveKey = rawKeyOverride?.trim().takeIf { !it.isNullOrBlank() }
                 ?: apiKeyStore.getApiKey(profile.slot)
-            val res = if (profile.type == AiProviderType.FIREBASE_GEMINI) {
-                runCatching {
+            val res = when (profile.type) {
+                AiProviderType.FIREBASE_GEMINI -> runCatching {
                     aiAssistant.askWithDualProviders(
                         question = "Réponds uniquement OK.",
                         history = emptyList(),
@@ -1309,8 +1321,8 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                         onChunk = {}
                     ).text.take(40)
                 }.map { "Connexion Firebase OK : $it" }
-            } else {
-                openAiClient.testConnection(profile, effectiveKey)
+                AiProviderType.GEMINI_NATIVE -> geminiNativeClient.testConnection(profile, effectiveKey)
+                AiProviderType.OPENAI_COMPATIBLE -> openAiClient.testConnection(profile, effectiveKey)
             }
             _aiTestResult.value = profile.slot to res.fold(
                 onSuccess = { "✓ $it" },
@@ -1318,6 +1330,32 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
     }
+
+    // ---- Mission Globale setters (Onboarding, Quiet Mode, Automations, Hifz, Repeat, TTS) ----
+    fun setOnboardingCompleted(done: Boolean) = viewModelScope.launch { prefs.setOnboardingCompleted(done) }
+    fun setFloatingMenuEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setFloatingMenuEnabled(enabled) }
+    fun setFloatingMenuShortcuts(keys: Set<String>) = viewModelScope.launch { prefs.setFloatingMenuShortcuts(keys) }
+    fun updateQuietMode(enabled: Boolean? = null, durationMin: Int? = null, useDnd: Boolean? = null) = viewModelScope.launch {
+        prefs.setQuietModeConfig(enabled = enabled, durationMin = durationMin, useDnd = useDnd)
+    }
+    fun setAutomationEnabled(key: String, enabled: Boolean) = viewModelScope.launch {
+        prefs.setAutomationEnabled(key, enabled)
+        val updated = settings.value.let { s ->
+            when (key) {
+                "morning_adhkar" -> s.copy(autoAdhkarMorning = enabled)
+                "evening_adhkar" -> s.copy(autoAdhkarEvening = enabled)
+                "quran_daily" -> s.copy(autoQuranDaily = enabled)
+                "hifz_review" -> s.copy(autoHifzReminder = enabled)
+                "friday_kahf" -> s.copy(autoFridayKahf = enabled)
+                "sleep_reminder" -> s.copy(autoSleepReminder = enabled)
+                else -> s
+            }
+        }
+        com.example.domain.AutomationScheduler.syncAll(getApplication(), updated)
+    }
+    fun saveHifzReviewJson(json: String) = viewModelScope.launch { prefs.saveHifzReviewJson(json) }
+    fun setQuranRepeat(target: Int, pauseSec: Int) = viewModelScope.launch { prefs.setQuranRepeat(target, pauseSec) }
+    fun setTtsPreferences(voiceName: String, rate: Float) = viewModelScope.launch { prefs.setTtsPreferences(voiceName, rate) }
 
     // ---- Dual Independent Backups ----
 

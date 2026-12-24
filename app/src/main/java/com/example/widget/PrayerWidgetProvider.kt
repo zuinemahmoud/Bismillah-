@@ -26,7 +26,8 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                 runCatching {
                     val settings = runBlocking { UserPreferencesRepository(appCtx).settingsFlow.first() }
                     val lang = settings.language
-                    val city = IslamicCatalog.cities.find { it.id == settings.selectedCityId } ?: IslamicCatalog.cities.first()
+                    val allCities = com.example.data.catalog.IslamicCatalogExtras.allCities
+                    val city = allCities.find { it.id == settings.selectedCityId } ?: allCities.first()
                     val method = PrayerMethod.fromId(settings.calculationMethodId)
                     val juristic = AsrJuristic.fromId(settings.asrJuristic)
                     val times = PrayerTimeCalculator.calculate(

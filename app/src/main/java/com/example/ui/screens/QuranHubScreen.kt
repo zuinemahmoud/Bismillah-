@@ -81,6 +81,8 @@ fun QuranHubScreen(
     onCreateCollection: (title: String, desc: String) -> Unit,
     onDeleteCollection: (Long) -> Unit,
     onRemoveBookmark: (Int, Int) -> Unit,
+    onUpdateRepeat: (target: Int, pauseSec: Int) -> Unit = { _, _ -> },
+    onSaveHifzReviews: (String) -> Unit = {},
 ) {
     val s = LocalStrings.current
     var query by remember { mutableStateOf("") }
@@ -105,6 +107,17 @@ fun QuranHubScreen(
         }
     }
 
+    var selectedSpace by remember { mutableIntStateOf(0) } // 0=Reading, 1=Listening, 2=Hifz, 3=Review, 4=Reflection
+    val reviewEntries = remember(settings.hifzReviewJson) {
+        com.example.domain.QuranReviewScheduler.decode(settings.hifzReviewJson)
+    }
+    val spaces = remember(settings.language) {
+        when (settings.language) {
+            AppLanguage.AR -> listOf("القراءة", "الاستماع", "الحفظ", "المراجعة", "التدبر")
+            AppLanguage.EN -> listOf("Reading", "Listening", "Hifz", "Review", "Tafsir")
+            AppLanguage.FR -> listOf("Lecture", "Écoute", "Hifz", "Révision", "Tadabbur")
+        }
+    }
     val tabs = listOf(s.tabSurahs, s.tabJuz, s.tabBookmarks, s.tabCollections)
 
     Column(
@@ -140,14 +153,29 @@ fun QuranHubScreen(
         }
 
         if (query.isBlank()) {
-            PrimaryTabRow(selectedTabIndex = selectedTab) {
-                tabs.forEachIndexed { idx, title ->
-                    Tab(
-                        selected = selectedTab == idx,
-                        onClick = { selectedTab = idx },
-                        text = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        modifier = Modifier.testTag("quran_tab_$idx")
+            androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(spaces.size) { idx ->
+                    FilterChip(
+                        selected = selectedSpace == idx,
+                        onClick = { selectedSpace = idx },
+                        label = { Text(spaces[idx], maxLines = 1) },
+                        modifier = Modifier.testTag("quran_space_$idx")
                     )
+                }
+            }
+            if (selectedSpace == 0) {
+                PrimaryTabRow(selectedTabIndex = selectedTab) {
+                    tabs.forEachIndexed { idx, title ->
+                        Tab(
+                            selected = selectedTab == idx,
+                            onClick = { selectedTab = idx },
+                            text = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            modifier = Modifier.testTag("quran_tab_$idx")
+                        )
+                    }
                 }
             }
         }
@@ -222,6 +250,97 @@ fun QuranHubScreen(
                             modifier = Modifier.padding(24.dp)
                         )
                     }
+                }
+            } else if (selectedSpace == 1) {
+                // Listening space: quick audio playback + reciters + repeat settings
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = when (settings.language) {
+                                    AppLanguage.AR -> "الاستماع والتلاوات"
+                                    AppLanguage.EN -> "Audio Listening"
+                                    AppLanguage.FR -> "Écoute & Récitateurs"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = when (settings.language) {
+                                    AppLanguage.AR -> "التكرار: ${if (settings.quranRepeatTarget == 0) "∞" else "${settings.quranRepeatTarget}×"} · الوقفة: ${settings.quranRepeatPauseSec}ث"
+                                    AppLanguage.EN -> "Repeat: ${if (settings.quranRepeatTarget == 0) "∞" else "${settings.quranRepeatTarget}×"} · Pause: ${settings.quranRepeatPauseSec}s"
+                                    AppLanguage.FR -> "Répétition : ${if (settings.quranRepeatTarget == 0) "∞" else "${settings.quranRepeatTarget}×"} · Pause : ${settings.quranRepeatPauseSec}s"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Button(onClick = { onPlaySurah(settings.lastSurah) }) {
+                                Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    when (settings.language) {
+                                        AppLanguage.AR -> "تشغيل آخر سورة"
+                                        AppLanguage.EN -> "Play last Surah"
+                                        AppLanguage.FR -> "Lire la dernière sourate"
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+                items(surahs, key = { "listen_${it.number}" }) { surah ->
+                    SurahListRow(
+                        surah = surah,
+                        lang = settings.language,
+                        onClick = { onPlaySurah(surah.number) },
+                        onPlay = { onPlaySurah(surah.number) },
+                        onDownload = { onDownloadSurah(surah.number) }
+                    )
+                }
+            } else if (selectedSpace == 2) {
+                item {
+                    QuranHifzStudioPanel(
+                        surahs = surahs,
+                        activeSurahNumber = settings.lastSurah,
+                        sampleVerseArabic = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ الرَّحْمَٰنِ الرَّحِيمِ",
+                        lang = settings.language,
+                        reviewEntries = reviewEntries,
+                        repeatTarget = settings.quranRepeatTarget,
+                        repeatPauseSec = settings.quranRepeatPauseSec,
+                        onPlaySurah = onPlaySurah,
+                        onOpenSurah = onOpenSurah,
+                        onUpdateRepeat = onUpdateRepeat,
+                        onSaveReviewEntries = { list ->
+                            onSaveHifzReviews(com.example.domain.QuranReviewScheduler.encode(list))
+                        }
+                    )
+                }
+            } else if (selectedSpace == 3) {
+                item {
+                    QuranReviewDashboardPanel(
+                        reviewEntries = reviewEntries,
+                        pagesReadToday = settings.pagesReadToday,
+                        totalPagesRead = settings.totalPagesRead,
+                        lang = settings.language,
+                        onOpenSurah = onOpenSurah,
+                        onGradeEntry = { entry, quality ->
+                            val updated = com.example.domain.QuranReviewScheduler.scheduleNext(entry, quality)
+                            val nextList = reviewEntries.filterNot { it.key == entry.key } + updated
+                            onSaveHifzReviews(com.example.domain.QuranReviewScheduler.encode(nextList))
+                        }
+                    )
+                }
+            } else if (selectedSpace == 4) {
+                item {
+                    QuranReflectionAndTajwidPanel(
+                        lang = settings.language,
+                        activeRiwayaId = settings.activeRiwayaId
+                    )
                 }
             } else {
                 when (selectedTab) {

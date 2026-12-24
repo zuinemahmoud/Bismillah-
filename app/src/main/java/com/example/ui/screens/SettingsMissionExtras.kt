@@ -1,0 +1,381 @@
+package com.example.ui.screens
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DoNotDisturbOn
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.example.data.preferences.UserSettings
+import com.example.i18n.AppLanguage
+import com.example.service.PrayerQuietModeManager
+import com.example.ui.theme.ArabicFontChoice
+import com.example.ui.theme.ThemePalette
+
+private fun sTr(lang: AppLanguage, ar: String, fr: String, en: String) = when (lang) {
+    AppLanguage.AR -> ar
+    AppLanguage.EN -> en
+    AppLanguage.FR -> fr
+}
+
+/**
+ * Modular rich Theme Gallery (14 curated themes + revert previous) and Authentic Arabic Font Studio
+ * (10 local bundled TTF fonts including Amiri Quran & Maghrebi-inspired scripts with live preview).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ThemeAndFontGalleryCard(
+    settings: UserSettings,
+    onSelectPalette: (ThemePalette) -> Unit,
+    onSelectFont: (ArabicFontChoice) -> Unit,
+    onOpenWidgets: () -> Unit,
+    onReplayOnboarding: () -> Unit,
+) {
+    val lang = settings.language
+    val prevPalette = remember(settings.previousThemePaletteKey) {
+        ThemePalette.fromKey(settings.previousThemePaletteKey)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // 14-Theme Gallery
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = sTr(lang, "معرض المظاهر (14 مظهرًا)", "Galerie de thèmes (14 palettes)", "Theme Gallery (14 palettes)"),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    if (prevPalette != settings.themePalette) {
+                        OutlinedButton(onClick = { onSelectPalette(prevPalette) }) {
+                            Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(sTr(lang, "تراجع", "Précédent", "Revert"), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ThemePalette.entries.forEach { p ->
+                        val selected = settings.themePalette == p
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                if (selected) 1.5.dp else 0.7.dp,
+                                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier
+                                .clickable { onSelectPalette(p) }
+                                .testTag("theme_gallery_${p.key}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(p.swatchHex)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (selected) {
+                                        Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(p.accentHex))
+                                )
+                                Text(p.label(lang.code), style = MaterialTheme.typography.labelSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Authentic Arabic & Moroccan/Quranic Font Studio (10 bundled TTF scripts)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = sTr(lang, "خطوط المصحف والخط المغربي الأصيل (10 خطوط)", "Écritures coraniques & style maghrébin (10 polices)", "Authentic Quranic & Maghrebi-style scripts (10 fonts)"),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ ۝ الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ",
+                            fontFamily = settings.arabicFont.toFontFamily(),
+                            fontSize = 24.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "${settings.arabicFont.localizedLabel(lang.code)} · ${settings.arabicFont.localizedTag(lang.code)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ArabicFontChoice.entries.forEach { font ->
+                        FilterChip(
+                            selected = settings.arabicFont == font,
+                            onClick = { onSelectFont(font) },
+                            label = { Text(font.localizedLabel(lang.code), style = MaterialTheme.typography.labelSmall) },
+                            modifier = Modifier.testTag("font_choice_${font.key}")
+                        )
+                    }
+                }
+            }
+        }
+
+        // Quick navigation to Widget Gallery & Replay Onboarding
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onOpenWidgets, modifier = Modifier.weight(1f).testTag("settings_open_widgets_btn")) {
+                Icon(Icons.Filled.Widgets, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(sTr(lang, "الودجات (5)", "Widgets (5)", "Widgets (5)"))
+            }
+            OutlinedButton(onClick = onReplayOnboarding, modifier = Modifier.weight(1f).testTag("settings_replay_onboarding_btn")) {
+                Text(sTr(lang, "إعادة الدليل", "Revoir le guide", "Replay Guide"))
+            }
+        }
+    }
+}
+
+/**
+ * Modular opt-in Prayer Quiet Mode (وضع الهدوء للصلاة) & Daily Automations card.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun QuietModeAndAutomationsCard(
+    settings: UserSettings,
+    onUpdateQuietMode: (enabled: Boolean?, durationMin: Int?, useDnd: Boolean?) -> Unit,
+    onToggleAutomation: (key: String, enabled: Boolean) -> Unit,
+    onToggleFloatingMenu: (Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    val lang = settings.language
+    var hasDndAccess by remember { mutableStateOf(PrayerQuietModeManager.hasPolicyAccess(context)) }
+    val notifPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+
+    fun ensureNotifPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Prayer Quiet Mode
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Filled.DoNotDisturbOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(
+                            sTr(lang, "وضع الهدوء للصلاة (DND)", "Mode calme prière (DND)", "Prayer Quiet Mode (DND)"),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Switch(
+                        checked = settings.quietModeEnabled,
+                        onCheckedChange = { want ->
+                            hasDndAccess = PrayerQuietModeManager.hasPolicyAccess(context)
+                            if (want && !hasDndAccess) {
+                                context.startActivity(PrayerQuietModeManager.openPolicyAccessSettings(context))
+                            } else {
+                                onUpdateQuietMode(want, null, null)
+                            }
+                        },
+                        modifier = Modifier.testTag("quiet_mode_switch")
+                    )
+                }
+                Text(
+                    text = sTr(
+                        lang,
+                        "يُفعّل الوضع الصامت/عدم الإزعاج مؤقتًا عند الصلاة ثم يعيد وضع هاتفك السابق تلقائيًا دون المساس بتغييراتك اليدوية.",
+                        "Active le mode silencieux / Ne pas déranger pendant la prière puis restaure votre profil précédent automatiquement.",
+                        "Temporarily activates silent / DND during prayer and safely restores your previous sound profile afterwards."
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (!hasDndAccess) {
+                    OutlinedButton(onClick = {
+                        context.startActivity(PrayerQuietModeManager.openPolicyAccessSettings(context))
+                    }) {
+                        Text(sTr(lang, "منح إذن عدم الإزعاج من النظام", "Autoriser l'accès Ne pas déranger", "Grant DND Access in Settings"))
+                    }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(10, 15, 20, 30, 45).forEach { min ->
+                        FilterChip(
+                            selected = settings.quietModeDurationMin == min,
+                            onClick = { onUpdateQuietMode(null, min, null) },
+                            label = { Text("$min min") }
+                        )
+                    }
+                }
+                if (PrayerQuietModeManager.isQuietWindowActive(context)) {
+                    OutlinedButton(onClick = { PrayerQuietModeManager.restorePreviousMode(context, force = true) }) {
+                        Text(sTr(lang, "إنهاء وضع الهدوء الآن", "Restaurer le son maintenant", "Restore sound now"))
+                    }
+                }
+            }
+        }
+
+        // Daily Spiritual Automations
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Filled.Schedule, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text(
+                        sTr(lang, "المهام والتذكيرات التلقائية", "Tâches & rappels automatiques", "Daily Automations"),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                val items = listOf(
+                    Triple("morning_adhkar", settings.autoAdhkarMorning, sTr(lang, "أذكار الصباح (07:15)", "Adhkar du matin (07:15)", "Morning Adhkar (07:15)")),
+                    Triple("quran_daily", settings.autoQuranDaily, sTr(lang, "ورد القرآن اليومي (08:00)", "Lecture Coran (08:00)", "Daily Quran (08:00)")),
+                    Triple("evening_adhkar", settings.autoAdhkarEvening, sTr(lang, "أذكار المساء (18:00)", "Adhkar du soir (18:00)", "Evening Adhkar (18:00)")),
+                    Triple("hifz_review", settings.autoHifzReminder, sTr(lang, "مراجعة الحفظ (20:00)", "Révision Hifz (20:00)", "Hifz Review (20:00)")),
+                    Triple("friday_kahf", settings.autoFridayKahf, sTr(lang, "سورة الكهف الجمعة (10:00)", "Sourate Al-Kahf vendredi (10:00)", "Friday Al-Kahf (10:00)")),
+                    Triple("sleep_reminder", settings.autoSleepReminder, sTr(lang, "أذكار النوم (22:30)", "Invocations du sommeil (22:30)", "Sleep Adhkar (22:30)")),
+                )
+                items.forEach { (key, checked, label) ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(label, style = MaterialTheme.typography.bodySmall)
+                        Switch(
+                            checked = checked,
+                            onCheckedChange = {
+                                if (it) ensureNotifPermission()
+                                onToggleAutomation(key, it)
+                            },
+                            modifier = Modifier.testTag("auto_toggle_$key")
+                        )
+                    }
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        sTr(lang, "القائمة العائمة للوصول السريع", "Menu flottant d'accès rapide", "Floating quick-access menu"),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Switch(
+                        checked = settings.floatingMenuEnabled,
+                        onCheckedChange = onToggleFloatingMenu,
+                        modifier = Modifier.testTag("floating_menu_toggle")
+                    )
+                }
+            }
+        }
+    }
+}

@@ -54,6 +54,7 @@ data class AiReplyResult(
  */
 class IslamicAiAssistant(
     private val openAiClient: OpenAiCompatibleClient = OpenAiCompatibleClient(),
+    private val geminiClient: GeminiNativeClient = GeminiNativeClient(),
 ) {
     private val systemPromptText: String = """
         You are the documentary research assistant of Bismillah (بسم الله).
@@ -170,6 +171,14 @@ class IslamicAiAssistant(
     ): String {
         return when (profile.type) {
             AiProviderType.OPENAI_COMPATIBLE -> openAiClient.chat(
+                profile = profile,
+                apiKey = apiKey,
+                systemPrompt = systemPromptText,
+                history = history,
+                userPrompt = userPrompt,
+                onChunk = onChunk,
+            )
+            AiProviderType.GEMINI_NATIVE -> geminiClient.chat(
                 profile = profile,
                 apiKey = apiKey,
                 systemPrompt = systemPromptText,

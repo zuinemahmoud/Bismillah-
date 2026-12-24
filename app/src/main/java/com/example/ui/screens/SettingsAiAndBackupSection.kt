@@ -315,8 +315,8 @@ fun DualAiSettingsSection(
             discoveryState = discoveryState,
             testStatus = editingConnection?.let { ed -> testResult?.takeIf { it.first == ed.slot }?.second }
                 ?: testResult?.takeIf { it.first == "DRAFT_PROBE" }?.second,
-            onDetectModels = { baseUrl, rawKey ->
-                viewModel.detectModelsForForm(baseUrl, rawKey, editingConnection?.slot)
+            onDetectModels = { baseUrl, rawKey, pType ->
+                viewModel.detectModelsForForm(baseUrl, rawKey, editingConnection?.slot, pType)
             },
             onTest = { draft, rawKey ->
                 val probeSlot = editingConnection?.slot ?: "DRAFT_PROBE"
@@ -488,7 +488,7 @@ private fun AddOrEditAiConnectionDialog(
     isKeyUnreadable: Boolean,
     discoveryState: AiDiscoveryUiState,
     testStatus: String?,
-    onDetectModels: (baseUrl: String, rawKey: String) -> Unit,
+    onDetectModels: (baseUrl: String, rawKey: String, type: AiProviderType) -> Unit,
     onTest: (draft: AiProviderProfile, rawKey: String) -> Unit,
     onSave: (draft: AiProviderProfile, rawKey: String?, makeActive: Boolean, makeBackup: Boolean) -> Unit,
     onDismiss: () -> Unit,
@@ -497,6 +497,7 @@ private fun AddOrEditAiConnectionDialog(
     var name by remember(initial) { mutableStateOf(initial?.name.orEmpty()) }
     var apiKey by remember(initial) { mutableStateOf("") }
     var showKey by remember { mutableStateOf(false) }
+    var providerType by remember(initial) { mutableStateOf(initial?.type ?: AiProviderType.OPENAI_COMPATIBLE) }
     var baseUrl by remember(initial) { mutableStateOf(initial?.baseUrl.orEmpty()) }
     var modelId by remember(initial) { mutableStateOf(initial?.modelId.orEmpty()) }
     var manualModelMode by remember(initial) { mutableStateOf(false) }
@@ -524,9 +525,11 @@ private fun AddOrEditAiConnectionDialog(
     fun buildDraft() = AiProviderProfile(
         slot = connectionId,
         enabled = true,
-        type = AiProviderType.OPENAI_COMPATIBLE,
-        name = name.trim().ifBlank { modelId.trim().ifBlank { "API IA" } },
-        baseUrl = baseUrl.trim(),
+        type = providerType,
+        name = name.trim().ifBlank { modelId.trim().ifBlank { if (providerType == AiProviderType.GEMINI_NATIVE) "Gemini API" else "API IA" } },
+        baseUrl = baseUrl.trim().ifBlank {
+            if (providerType == AiProviderType.GEMINI_NATIVE) com.example.ai.GeminiNativeClient.DEFAULT_GEMINI_BASE_URL else ""
+        },
         endpointPath = endpointPath.trim().ifBlank { "/chat/completions" },
         modelId = modelId.trim(),
         timeoutSeconds = timeoutText.toIntOrNull()?.coerceIn(5, 120) ?: 30,
@@ -534,7 +537,9 @@ private fun AddOrEditAiConnectionDialog(
         maxTokens = maxTokensText.toIntOrNull()?.coerceIn(64, 8192) ?: 1024,
     )
 
-    val canSave = baseUrl.isNotBlank() && modelId.isNotBlank() && (apiKey.isNotBlank() || existingMaskedKey.isNotBlank() || baseUrl.contains("localhost", true) || baseUrl.contains("127.0.0.1"))
+    val canSave = (baseUrl.isNotBlank() || providerType == AiProviderType.GEMINI_NATIVE) &&
+        modelId.isNotBlank() &&
+        (apiKey.isNotBlank() || existingMaskedKey.isNotBlank() || baseUrl.contains("localhost", true) || baseUrl.contains("127.0.0.1"))
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -549,11 +554,29 @@ private fun AddOrEditAiConnectionDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    FilterChip(
+                        selected = providerType == AiProviderType.GEMINI_NATIVE,
+                        onClick = {
+                            providerType = AiProviderType.GEMINI_NATIVE
+                            if (baseUrl.isBlank()) baseUrl = com.example.ai.GeminiNativeClient.DEFAULT_GEMINI_BASE_URL
+                        },
+                        label = { Text("Gemini API") },
+                        modifier = Modifier.testTag("ai_type_gemini_native")
+                    )
+                    FilterChip(
+                        selected = providerType == AiProviderType.OPENAI_COMPATIBLE,
+                        onClick = { providerType = AiProviderType.OPENAI_COMPATIBLE },
+                        label = { Text("OpenAI / Local") },
+                        modifier = Modifier.testTag("ai_type_openai")
+                    )
+                }
+
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Nom de la connexion (facultatif)") },
-                    placeholder = { Text("Ex : Mon serveur IA, LLM local...") },
+                    placeholder = { Text("Ex : Gemini Principal, Gemini Secours...") },
                     modifier = Modifier.fillMaxWidth().testTag("ai_form_name"),
                     singleLine = true
                 )
@@ -596,7 +619,7 @@ private fun AddOrEditAiConnectionDialog(
                 OutlinedButton(
                     onClick = {
                         manualModelMode = false
-                        onDetectModels(baseUrl, apiKey)
+                        onDetectModels(baseUrl, apiKey, providerType)
                     },
                     enabled = baseUrl.isNotBlank() && discoveryState !is AiDiscoveryUiState.Loading,
                     shape = RoundedCornerShape(12.dp),

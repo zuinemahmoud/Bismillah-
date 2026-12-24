@@ -127,6 +127,28 @@ data class UserSettings(
     val aiAutoFailover: Boolean = true,
     val aiExternalConsentAccepted: Boolean = false,
     val favoriteRadioIds: Set<String> = emptySet(),
+    // Mission Globale: Onboarding, theme revert, floating menu, quiet mode, automations, Hifz, TTS
+    val onboardingCompleted: Boolean = false,
+    val previousThemePaletteKey: String = "sage_green",
+    val floatingMenuEnabled: Boolean = true,
+    val floatingMenuShortcuts: Set<String> = setOf("faqih", "search", "quran", "adhkar", "tasbih", "qibla", "prayers", "settings"),
+    val quietModeEnabled: Boolean = false,
+    val quietModeDurationMin: Int = 20,
+    val quietModeUseDnd: Boolean = true,
+    val quietModePrayers: Set<String> = setOf("FAJR", "DHUHR", "ASR", "MAGHRIB", "ISHA"),
+    val autoAdhkarMorning: Boolean = false,
+    val autoAdhkarEvening: Boolean = false,
+    val autoQuranDaily: Boolean = false,
+    val autoHifzReminder: Boolean = false,
+    val autoFridayKahf: Boolean = false,
+    val autoSleepReminder: Boolean = false,
+    val hifzReviewJson: String = "",
+    val hifzDailyGoalAyahs: Int = 5,
+    val quranRepeatTarget: Int = 1,
+    val quranRepeatPauseSec: Int = 0,
+    val ttsArabicVoiceName: String = "",
+    val ttsSpeechRate: Float = 0.95f,
+    val seenTutorials: Set<String> = emptySet(),
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -235,6 +257,27 @@ class UserPreferencesRepository(private val context: Context) {
         val AI_AUTO_FAILOVER = booleanPreferencesKey("ai_auto_failover")
         val AI_EXTERNAL_CONSENT = booleanPreferencesKey("ai_external_consent")
         val FAVORITE_RADIO_IDS = stringPreferencesKey("favorite_radio_ids")
+        val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
+        val PREV_THEME_PALETTE = stringPreferencesKey("prev_theme_palette")
+        val FLOATING_MENU_ENABLED = booleanPreferencesKey("floating_menu_enabled")
+        val FLOATING_MENU_SHORTCUTS = stringPreferencesKey("floating_menu_shortcuts")
+        val QUIET_MODE_ENABLED = booleanPreferencesKey("quiet_mode_enabled")
+        val QUIET_MODE_DURATION = intPreferencesKey("quiet_mode_duration_min")
+        val QUIET_MODE_DND = booleanPreferencesKey("quiet_mode_use_dnd")
+        val QUIET_MODE_PRAYERS = stringPreferencesKey("quiet_mode_prayers")
+        val AUTO_ADHKAR_MORNING = booleanPreferencesKey("auto_adhkar_morning")
+        val AUTO_ADHKAR_EVENING = booleanPreferencesKey("auto_adhkar_evening")
+        val AUTO_QURAN_DAILY = booleanPreferencesKey("auto_quran_daily")
+        val AUTO_HIFZ_REMINDER = booleanPreferencesKey("auto_hifz_reminder")
+        val AUTO_FRIDAY_KAHF = booleanPreferencesKey("auto_friday_kahf")
+        val AUTO_SLEEP_REMINDER = booleanPreferencesKey("auto_sleep_reminder")
+        val HIFZ_REVIEW_JSON = stringPreferencesKey("hifz_review_json")
+        val HIFZ_DAILY_GOAL = intPreferencesKey("hifz_daily_goal_ayahs")
+        val QURAN_REPEAT_TARGET = intPreferencesKey("quran_repeat_target")
+        val QURAN_REPEAT_PAUSE = intPreferencesKey("quran_repeat_pause_sec")
+        val TTS_ARABIC_VOICE = stringPreferencesKey("tts_arabic_voice")
+        val TTS_SPEECH_RATE = floatPreferencesKey("tts_speech_rate")
+        val SEEN_TUTORIALS = stringPreferencesKey("seen_tutorials")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { p ->
@@ -345,6 +388,34 @@ class UserPreferencesRepository(private val context: Context) {
                 ?.filter { it.isNotEmpty() }
                 ?.toSet()
                 ?: emptySet(),
+            onboardingCompleted = p[Keys.ONBOARDING_DONE] ?: false,
+            previousThemePaletteKey = p[Keys.PREV_THEME_PALETTE] ?: ThemePalette.SAGE_GREEN.key,
+            floatingMenuEnabled = p[Keys.FLOATING_MENU_ENABLED] ?: true,
+            floatingMenuShortcuts = p[Keys.FLOATING_MENU_SHORTCUTS]
+                ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
+                ?.takeIf { it.isNotEmpty() }
+                ?: setOf("faqih", "search", "quran", "adhkar", "tasbih", "qibla", "prayers", "settings"),
+            quietModeEnabled = p[Keys.QUIET_MODE_ENABLED] ?: false,
+            quietModeDurationMin = (p[Keys.QUIET_MODE_DURATION] ?: 20).coerceIn(5, 60),
+            quietModeUseDnd = p[Keys.QUIET_MODE_DND] ?: true,
+            quietModePrayers = p[Keys.QUIET_MODE_PRAYERS]
+                ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
+                ?: setOf("FAJR", "DHUHR", "ASR", "MAGHRIB", "ISHA"),
+            autoAdhkarMorning = p[Keys.AUTO_ADHKAR_MORNING] ?: false,
+            autoAdhkarEvening = p[Keys.AUTO_ADHKAR_EVENING] ?: false,
+            autoQuranDaily = p[Keys.AUTO_QURAN_DAILY] ?: false,
+            autoHifzReminder = p[Keys.AUTO_HIFZ_REMINDER] ?: false,
+            autoFridayKahf = p[Keys.AUTO_FRIDAY_KAHF] ?: false,
+            autoSleepReminder = p[Keys.AUTO_SLEEP_REMINDER] ?: false,
+            hifzReviewJson = p[Keys.HIFZ_REVIEW_JSON] ?: "",
+            hifzDailyGoalAyahs = (p[Keys.HIFZ_DAILY_GOAL] ?: 5).coerceIn(1, 50),
+            quranRepeatTarget = (p[Keys.QURAN_REPEAT_TARGET] ?: 1).coerceIn(0, 100), // 0 = infinite
+            quranRepeatPauseSec = (p[Keys.QURAN_REPEAT_PAUSE] ?: 0).coerceIn(0, 15),
+            ttsArabicVoiceName = p[Keys.TTS_ARABIC_VOICE] ?: "",
+            ttsSpeechRate = (p[Keys.TTS_SPEECH_RATE] ?: 0.95f).coerceIn(0.6f, 1.5f),
+            seenTutorials = p[Keys.SEEN_TUTORIALS]
+                ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
+                ?: emptySet(),
         )
     }
 
@@ -362,7 +433,53 @@ class UserPreferencesRepository(private val context: Context) {
         p[Keys.FAVORITE_RADIO_IDS] = current.joinToString(",")
     }
     suspend fun setThemeMode(mode: ThemeMode) = context.dataStore.edit { it[Keys.THEME_MODE] = mode.key }
-    suspend fun setThemePalette(palette: ThemePalette) = context.dataStore.edit { it[Keys.THEME_PALETTE] = palette.key }
+    suspend fun setThemePalette(palette: ThemePalette) = context.dataStore.edit { p ->
+        val current = p[Keys.THEME_PALETTE] ?: ThemePalette.SAGE_GREEN.key
+        if (current != palette.key) p[Keys.PREV_THEME_PALETTE] = current
+        p[Keys.THEME_PALETTE] = palette.key
+    }
+    suspend fun setOnboardingCompleted(done: Boolean) = context.dataStore.edit { it[Keys.ONBOARDING_DONE] = done }
+    suspend fun setFloatingMenuEnabled(enabled: Boolean) = context.dataStore.edit { it[Keys.FLOATING_MENU_ENABLED] = enabled }
+    suspend fun setFloatingMenuShortcuts(keys: Set<String>) = context.dataStore.edit {
+        it[Keys.FLOATING_MENU_SHORTCUTS] = keys.joinToString(",")
+    }
+    suspend fun setQuietModeConfig(
+        enabled: Boolean? = null,
+        durationMin: Int? = null,
+        useDnd: Boolean? = null,
+        prayers: Set<String>? = null,
+    ) = context.dataStore.edit { p ->
+        enabled?.let { p[Keys.QUIET_MODE_ENABLED] = it }
+        durationMin?.let { p[Keys.QUIET_MODE_DURATION] = it.coerceIn(5, 60) }
+        useDnd?.let { p[Keys.QUIET_MODE_DND] = it }
+        prayers?.let { p[Keys.QUIET_MODE_PRAYERS] = it.joinToString(",") }
+    }
+    suspend fun setAutomationEnabled(key: String, enabled: Boolean) = context.dataStore.edit { p ->
+        when (key) {
+            "morning_adhkar" -> p[Keys.AUTO_ADHKAR_MORNING] = enabled
+            "evening_adhkar" -> p[Keys.AUTO_ADHKAR_EVENING] = enabled
+            "quran_daily" -> p[Keys.AUTO_QURAN_DAILY] = enabled
+            "hifz_review" -> p[Keys.AUTO_HIFZ_REMINDER] = enabled
+            "friday_kahf" -> p[Keys.AUTO_FRIDAY_KAHF] = enabled
+            "sleep_reminder" -> p[Keys.AUTO_SLEEP_REMINDER] = enabled
+        }
+    }
+    suspend fun saveHifzReviewJson(json: String) = context.dataStore.edit { it[Keys.HIFZ_REVIEW_JSON] = json }
+    suspend fun setHifzDailyGoalAyahs(goal: Int) = context.dataStore.edit { it[Keys.HIFZ_DAILY_GOAL] = goal.coerceIn(1, 50) }
+    suspend fun setQuranRepeat(target: Int, pauseSec: Int) = context.dataStore.edit { p ->
+        p[Keys.QURAN_REPEAT_TARGET] = target.coerceIn(0, 100)
+        p[Keys.QURAN_REPEAT_PAUSE] = pauseSec.coerceIn(0, 15)
+    }
+    suspend fun setTtsPreferences(voiceName: String, rate: Float) = context.dataStore.edit { p ->
+        p[Keys.TTS_ARABIC_VOICE] = voiceName
+        p[Keys.TTS_SPEECH_RATE] = rate.coerceIn(0.6f, 1.5f)
+    }
+    suspend fun markTutorialSeen(moduleId: String) = context.dataStore.edit { p ->
+        val current = p[Keys.SEEN_TUTORIALS]?.split(",")?.filter { it.isNotBlank() }?.toMutableSet() ?: mutableSetOf()
+        current.add(moduleId)
+        p[Keys.SEEN_TUTORIALS] = current.joinToString(",")
+    }
+    suspend fun resetSeenTutorials() = context.dataStore.edit { it[Keys.SEEN_TUTORIALS] = "" }
     suspend fun setAsrJuristic(juristicId: String) = context.dataStore.edit { it[Keys.ASR_JURISTIC] = juristicId }
     suspend fun setMushafModeEnabled(enabled: Boolean) = context.dataStore.edit { it[Keys.MUSHAF_MODE] = enabled }
     suspend fun setArabicFont(font: ArabicFontChoice) = context.dataStore.edit { it[Keys.ARABIC_FONT] = font.key }

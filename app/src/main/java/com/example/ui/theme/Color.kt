@@ -187,7 +187,7 @@ val OledBackground = Color(0xFF000000)
 val OledSurface = Color(0xFF060707)
 val OledSurfaceVariant = Color(0xFF121312)
 
-// Semantic Tajwid Colors (documented standard Mushaf color coding)
+// Semantic Tajwid Colors (documented standard Mushaf pedagogical color coding)
 val TajwidGhunna = Color(0xFF1E8449)
 val TajwidIkhfa = Color(0xFF2874A6)
 val TajwidIdgham = Color(0xFF7D3C98)
@@ -196,7 +196,7 @@ val TajwidMadd = Color(0xFFD48806)
 val TajwidIqlab = Color(0xFF117A65)
 val TajwidTafkheem = Color(0xFF6E2C00)
 
-// Backward-compatible semantic aliases (resolved via theme palette when possible)
+// Backward-compatible semantic aliases
 val GoldAccent = Color(0xFFDFB753)
 val MushafPaperWarm = SageMushafPaperLight
 val MushafPaperNight = SageMushafPaperDark

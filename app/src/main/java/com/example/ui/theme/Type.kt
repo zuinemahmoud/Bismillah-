@@ -15,6 +15,10 @@ val PlusJakartaSansFamily = FontFamily(
     Font(R.font.plus_jakarta_sans, FontWeight.Bold),
 )
 
+val AmiriQuranFamily = FontFamily(
+    Font(R.font.amiri_quran, FontWeight.Normal),
+)
+
 val AmiriFontFamily = FontFamily(
     Font(R.font.amiri, FontWeight.Normal),
     Font(R.font.amiri, FontWeight.Bold),
@@ -31,15 +35,125 @@ val ScheherazadeNewFamily = FontFamily(
     Font(R.font.scheherazade_new, FontWeight.Bold),
 )
 
-enum class ArabicFontChoice(val key: String, val label: String) {
-    AMIRI("amiri", "Amiri (Mushaf)"),
-    SCHEHERAZADE("scheherazade", "Scheherazade New"),
-    NOTO_NASKH("noto_naskh", "Noto Naskh Arabic");
+val HarmattanFontFamily = FontFamily(
+    Font(R.font.harmattan, FontWeight.Normal),
+    Font(R.font.harmattan, FontWeight.Bold),
+)
+
+val LateefFontFamily = FontFamily(
+    Font(R.font.lateef, FontWeight.Normal),
+    Font(R.font.lateef, FontWeight.Bold),
+)
+
+val MirzaFontFamily = FontFamily(
+    Font(R.font.mirza, FontWeight.Normal),
+    Font(R.font.mirza, FontWeight.Bold),
+)
+
+val KatibehFontFamily = FontFamily(
+    Font(R.font.katibeh, FontWeight.Normal),
+)
+
+val ArefRuqaaFontFamily = FontFamily(
+    Font(R.font.aref_ruqaa, FontWeight.Normal),
+    Font(R.font.aref_ruqaa, FontWeight.Bold),
+)
+
+val ReemKufiFontFamily = FontFamily(
+    Font(R.font.reem_kufi, FontWeight.Normal),
+    Font(R.font.reem_kufi, FontWeight.Bold),
+)
+
+/**
+ * Curated authentic Arabic & Quranic bundled fonts (10 local TTF scripts via Google Fonts / font-util).
+ * Note: Clearly distinguishes authentic Uthmani Mushaf typography (Amiri Quran) from traditional Maghrebi-inspired
+ * Naskh scripts (Harmattan, Lateef) and decorative/calligraphic styles (Katibeh, Aref Ruqaa, Reem Kufi).
+ */
+enum class ArabicFontChoice(
+    val key: String,
+    val label: String,
+    val labelAr: String,
+    val labelFr: String,
+    val labelEn: String,
+    val styleTagFr: String,
+    val styleTagEn: String,
+    val styleTagAr: String,
+    val isQuranRecommended: Boolean = true,
+) {
+    AMIRI_QURAN(
+        "amiri_quran", "Amiri Quran (Uthmani)",
+        "أميري قرآن (عثماني أصيل)", "Amiri Quran (Mushaf authentique)", "Amiri Quran (Authentic Mushaf)",
+        "Recommandée Coran", "Quran recommended", "موصى به للمصحف", true
+    ),
+    AMIRI(
+        "amiri", "Amiri (Mushaf)",
+        "أميري (نسخ كلاسيكي)", "Amiri (Naskh classique)", "Amiri (Classic Naskh)",
+        "Recommandée Coran", "Quran recommended", "موصى به للمصحف", true
+    ),
+    HARMATTAN(
+        "harmattan", "Harmattan (Maghrebi-style)",
+        "هرمتان (بطابع مغربي وشمال إفريقي)", "Harmattan (Inspiration maghrébine)", "Harmattan (Maghrebi-inspired)",
+        "Style maghrébin clair", "Clear Maghrebi style", "طابع مغربي واضح", true
+    ),
+    LATEEF(
+        "lateef", "Lateef (Soft Maghrebi)",
+        "لطيف (خط سلس وواضح)", "Lateef (Calligraphie fluide)", "Lateef (Fluid calligraphy)",
+        "Lecture longue", "Long reading", "قراءة مريحة", true
+    ),
+    SCHEHERAZADE(
+        "scheherazade", "Scheherazade New",
+        "شهرزاد (تشكيل دقيق)", "Scheherazade New (Voyelles nettes)", "Scheherazade New (Clear harakat)",
+        "Voyelles précises", "Crisp diacritics", "تشكيل واضح", true
+    ),
+    NOTO_NASKH(
+        "noto_naskh", "Noto Naskh Arabic",
+        "نوتو نسخ (معاصر)", "Noto Naskh Arabic (Moderne)", "Noto Naskh Arabic (Modern)",
+        "Clarté maximale", "High clarity", "وضوح عالٍ", true
+    ),
+    MIRZA(
+        "mirza", "Mirza (Calligraphic Naskh)",
+        "ميرزا (نسخ فني)", "Mirza (Naskh calligraphié)", "Mirza (Calligraphic Naskh)",
+        "Élégant", "Elegant", "أنيق", true
+    ),
+    KATIBEH(
+        "katibeh", "Katibeh (Traditional)",
+        "كاتبة (تقليدي مزخرف)", "Katibeh (Traditionnel)", "Katibeh (Traditional)",
+        "Ornemental", "Ornamental", "زخرفي", false
+    ),
+    AREF_RUQAA(
+        "aref_ruqaa", "Aref Ruqaa (Ruqaa)",
+        "عارف رقعة (خط الرقعة)", "Aref Ruqaa (Style Ruq'ah)", "Aref Ruqaa (Ruqaa script)",
+        "Titres & invocations", "Headers & Duas", "عناوين وأدعية", false
+    ),
+    REEM_KUFI(
+        "reem_kufi", "Reem Kufi (Kufi)",
+        "ريم كوفي (خط كوفي)", "Reem Kufi (Calligraphie Koufique)", "Reem Kufi (Kufic script)",
+        "En-têtes & sourates", "Surah headers", "ترويسات السور", false
+    );
 
     fun toFontFamily(): FontFamily = when (this) {
+        AMIRI_QURAN -> AmiriQuranFamily
         AMIRI -> AmiriFontFamily
+        HARMATTAN -> HarmattanFontFamily
+        LATEEF -> LateefFontFamily
         SCHEHERAZADE -> ScheherazadeNewFamily
         NOTO_NASKH -> NotoNaskhArabicFamily
+        MIRZA -> MirzaFontFamily
+        KATIBEH -> KatibehFontFamily
+        AREF_RUQAA -> ArefRuqaaFontFamily
+        REEM_KUFI -> ReemKufiFontFamily
+    }
+
+    fun localizedLabel(lang: String): String = when (lang) {
+        "ar" -> labelAr
+        "en" -> labelEn
+        else -> labelFr
+    }
+
+    fun localizedTag(lang: String): String = when (lang) {
+        "ar" -> styleTagAr
+        "en" -> styleTagEn
+        else -> styleTagFr
     }
 
     companion object {

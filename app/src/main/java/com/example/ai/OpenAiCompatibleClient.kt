@@ -23,6 +23,7 @@ import kotlin.coroutines.resumeWithException
 
 enum class AiProviderType(val key: String) {
     OPENAI_COMPATIBLE("openai"),
+    GEMINI_NATIVE("gemini_native"),
     FIREBASE_GEMINI("firebase");
 
     companion object {

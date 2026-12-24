@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ai.configureAppCheck
@@ -99,6 +100,8 @@ private sealed class ActiveScreen {
     data object Learning : ActiveScreen()
     data class Podcasts(val openPlayer: Boolean = false) : ActiveScreen()
     data object Encyclopedia : ActiveScreen()
+    data object Widgets : ActiveScreen()
+    data object Onboarding : ActiveScreen()
 }
 
 class MainActivity : ComponentActivity() {
@@ -184,8 +187,14 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
             "learning" -> activeScreen = ActiveScreen.Learning
             "podcasts" -> activeScreen = ActiveScreen.Podcasts(openPlayer = false)
             "encyclopedia" -> activeScreen = ActiveScreen.Encyclopedia
+            "widgets" -> activeScreen = ActiveScreen.Widgets
+            "onboarding" -> activeScreen = ActiveScreen.Onboarding
             "settings" -> activeScreen = ActiveScreen.Settings
-            "assistant" -> navigateToRootTab(4)
+            "assistant", "faqih" -> navigateToRootTab(4)
+            "quran" -> navigateToRootTab(1)
+            "search" -> navigateToRootTab(1)
+            "adhkar" -> navigateToRootTab(3)
+            "prayers" -> activeScreen = ActiveScreen.Prayer(startOnQibla = false)
             "audio" -> activeScreen = if (audioState.isPodcast) ActiveScreen.Podcasts(openPlayer = true) else ActiveScreen.AudioPlayer
             "mosques" -> {
                 val geoIntent = Intent(Intent.ACTION_VIEW, "geo:0,0?q=mosquee".toUri()).apply {
@@ -339,7 +348,9 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
                             },
                             onCreateCollection = { t, d -> viewModel.createCollection(t, d) },
                             onDeleteCollection = { id -> viewModel.deleteCollection(id) },
-                            onRemoveBookmark = { s, a -> viewModel.toggleBookmark(s, a, "", true) }
+                            onRemoveBookmark = { s, a -> viewModel.toggleBookmark(s, a, "", true) },
+                            onUpdateRepeat = { target, pauseSec -> viewModel.setQuranRepeat(target, pauseSec) },
+                            onSaveHifzReviews = { json -> viewModel.saveHifzReviewJson(json) }
                         )
 
                         is ActiveScreen.QuranReader -> QuranReaderScreen(
@@ -433,7 +444,27 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
                             viewModel = viewModel,
                             settings = settings,
                             reports = reports,
+                            onOpenWidgets = { activeScreen = ActiveScreen.Widgets },
+                            onReplayOnboarding = { activeScreen = ActiveScreen.Onboarding },
                             onBack = { navigateToRootTab(activeTab) }
+                        )
+
+                        is ActiveScreen.Widgets -> com.example.ui.screens.WidgetGalleryScreen(
+                            lang = settings.language,
+                            onBack = { activeScreen = ActiveScreen.Settings }
+                        )
+
+                        is ActiveScreen.Onboarding -> com.example.ui.screens.OnboardingScreen(
+                            settings = settings,
+                            onSelectLanguage = { viewModel.setLanguage(it) },
+                            onSelectRiwaya = { viewModel.setActiveRiwaya(it) },
+                            onSelectFont = { viewModel.setArabicFont(it) },
+                            onSelectCity = { viewModel.setCity(it) },
+                            onSelectPalette = { viewModel.setThemePalette(it) },
+                            onFinish = {
+                                viewModel.setOnboardingCompleted(true)
+                                navigateToRootTab(0)
+                            }
                         )
 
                         is ActiveScreen.Tasbih -> TasbihScreen(viewModel, settings) { navigateToRootTab(activeTab) }
@@ -471,6 +502,18 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
                                 navigateToRootTab(4)
                             },
                             onBack = { navigateToRootTab(activeTab) }
+                        )
+                    }
+
+                    // Customizable Quick Floating Menu (toggled in Settings, hidden in fullscreen & Assistant)
+                    if (settings.floatingMenuEnabled && isMainTabScreen && !suppressChrome && activeScreen !is ActiveScreen.Assistant) {
+                        com.example.ui.components.FloatingQuickMenu(
+                            lang = settings.language,
+                            enabledKeys = settings.floatingMenuShortcuts,
+                            onSelect = ::navigateRoute,
+                            modifier = Modifier
+                                .align(androidx.compose.ui.Alignment.BottomEnd)
+                                .padding(16.dp)
                         )
                     }
                 }

@@ -67,6 +67,8 @@ fun SettingsScreen(
     viewModel: RafiqViewModel,
     settings: UserSettings,
     reports: List<CorrectionReportEntity>,
+    onOpenWidgets: () -> Unit = {},
+    onReplayOnboarding: () -> Unit = {},
     onBack: () -> Unit,
 ) {
     BackHandler { onBack() }
@@ -123,138 +125,41 @@ fun SettingsScreen(
                         )
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "Palettes douces (aperçu en direct)",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(Modifier.height(6.dp))
-                val rows = ThemePalette.entries.chunked(2)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    rows.forEach { rowPalettes ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            rowPalettes.forEach { pal ->
-                                val preview = remember(pal, settings.themeMode, systemDark, settings.highContrast, settings.nightComfortWarmth) {
-                                    resolveThemePalette(
-                                        themeMode = settings.themeMode,
-                                        systemDark = systemDark,
-                                        highContrast = settings.highContrast,
-                                        nightComfortWarmth = settings.nightComfortWarmth,
-                                        palette = pal,
-                                    )
-                                }
-                                val isSelected = settings.themePalette == pal
-                                Surface(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .clickable { viewModel.setThemePalette(pal) }
-                                        .testTag("palette_${pal.key}"),
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = preview.colorScheme.background,
-                                    border = BorderStroke(
-                                        width = if (isSelected) 2.2.dp else 1.dp,
-                                        color = if (isSelected) preview.colorScheme.primary else preview.colorScheme.outlineVariant
-                                    )
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                Box(Modifier.size(14.dp).clip(CircleShape).background(preview.colorScheme.primary))
-                                                Box(Modifier.size(14.dp).clip(CircleShape).background(preview.colorScheme.secondary))
-                                                Box(Modifier.size(14.dp).clip(CircleShape).background(preview.mushafBorder))
-                                            }
-                                            if (isSelected) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Check,
-                                                    contentDescription = "Palette sélectionnée",
-                                                    tint = preview.colorScheme.primary,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                            }
-                                        }
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = preview.mushafPaper,
-                                            border = BorderStroke(0.6.dp, preview.mushafBorder.copy(alpha = 0.65f)),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Text(
-                                                text = "بِسْمِ اللَّهِ",
-                                                fontFamily = AmiriFontFamily,
-                                                fontSize = 15.sp,
-                                                color = preview.colorScheme.onSurface,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                            )
-                                        }
-                                        Text(
-                                            text = when (settings.language) {
-                                                AppLanguage.AR -> pal.labelAr
-                                                AppLanguage.EN -> pal.labelEn
-                                                AppLanguage.FR -> pal.labelFr
-                                            },
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = preview.colorScheme.onBackground
-                                        )
-                                        Text(
-                                            text = pal.descriptionFr,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = preview.colorScheme.onSurfaceVariant,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
                 Spacer(Modifier.height(8.dp))
                 ToggleRow(s.highContrast, settings.highContrast) { viewModel.setHighContrast(it) }
                 ToggleRow(s.nightComfort, settings.nightComfortWarmth) { viewModel.setNightComfort(it) }
-                Spacer(Modifier.height(4.dp))
-                OutlinedButton(
-                    onClick = {
-                        viewModel.resetThemeToSystem()
-                        viewModel.showMessage("Thème système rétabli (Vert doux).")
-                    },
-                    modifier = Modifier.fillMaxWidth().testTag("reset_theme_system_btn"),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Revenir au thème système")
-                }
             }
         }
 
-        // Arabic Typography & Mushaf Readability
+        // 14-Theme Gallery + 10 Authentic Quranic/Maghrebi Fonts + Widgets + Replay Guide
         item {
-            SettingsCard(title = s.arabicFont) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ArabicFontChoice.entries.forEach { font ->
-                        FilterChip(
-                            selected = settings.arabicFont == font,
-                            onClick = { viewModel.setArabicFont(font) },
-                            label = { Text(font.label.substringBefore(" ")) }
-                        )
-                    }
+            ThemeAndFontGalleryCard(
+                settings = settings,
+                onSelectPalette = { viewModel.setThemePalette(it) },
+                onSelectFont = { viewModel.setArabicFont(it) },
+                onOpenWidgets = onOpenWidgets,
+                onReplayOnboarding = {
+                    viewModel.setOnboardingCompleted(false)
+                    onReplayOnboarding()
                 }
-                Spacer(Modifier.height(8.dp))
-                ArabicQuranText(text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", fontSizeOverrideSp = settings.arabicFontSizeSp)
-                Spacer(Modifier.height(8.dp))
+            )
+        }
+
+        // Opt-in Prayer Quiet Mode (DND) + Daily Automations + Floating Quick Menu
+        item {
+            QuietModeAndAutomationsCard(
+                settings = settings,
+                onUpdateQuietMode = { enabled, duration, useDnd ->
+                    viewModel.updateQuietMode(enabled, duration, useDnd)
+                },
+                onToggleAutomation = { key, enabled -> viewModel.setAutomationEnabled(key, enabled) },
+                onToggleFloatingMenu = { viewModel.setFloatingMenuEnabled(it) }
+            )
+        }
+
+        // Legacy appearance sliders kept cleanly inside Quran reading typography card
+        item {
+            SettingsCard(title = s.arabicSize) {
                 Text("${s.arabicSize}: ${settings.arabicFontSizeSp.toInt()} sp", style = MaterialTheme.typography.labelLarge)
                 Slider(
                     value = settings.arabicFontSizeSp,

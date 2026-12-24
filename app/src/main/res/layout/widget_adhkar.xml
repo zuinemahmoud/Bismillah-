@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/widget_adhkar_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="14dp"
+    android:background="#F8F3EA"
+    tools:ignore="Overdraw">
+
+    <TextView
+        android:id="@+id/widget_adhkar_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="الأذكار"
+        android:textColor="#6B4C35"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/widget_adhkar_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="سُبْحَانَ اللَّهِ وَبِحَمْدِهِ"
+        android:textColor="#241D16"
+        android:textSize="16sp"
+        android:maxLines="2"
+        android:ellipsize="end" />
+
+    <TextView
+        android:id="@+id/widget_adhkar_source"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="Sahih Muslim 2692"
+        android:textColor="#846B4F"
+        android:textSize="11sp" />
+</LinearLayout>

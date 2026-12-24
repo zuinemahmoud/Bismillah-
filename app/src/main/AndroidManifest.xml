@@ -24,8 +24,11 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
-    <!-- Optional microphone for memorization recitation check -->
+    <!-- Optional microphone for memorization recitation check & Al-Faqih voice dictation -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Optional Do Not Disturb access for Prayer Quiet Mode (user must explicitly grant in system settings) -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 
     <uses-feature android:name="android.hardware.sensor.compass" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
@@ -82,6 +85,16 @@
             </intent-filter>
         </receiver>
 
+        <!-- Opt-in Prayer Quiet Mode (DND / Silent) receiver -->
+        <receiver
+            android:name=".service.PrayerQuietModeReceiver"
+            android:exported="false" />
+
+        <!-- Daily spiritual automations receiver -->
+        <receiver
+            android:name=".domain.AutomationReminderReceiver"
+            android:exported="false" />
+
         <!-- Home screen Next Prayer widget -->
         <receiver
             android:name=".widget.PrayerWidgetProvider"
@@ -92,6 +105,56 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/prayer_widget_info" />
+        </receiver>
+
+        <!-- Home screen Quran Resume widget -->
+        <receiver
+            android:name=".widget.QuranResumeWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/quran_resume_widget_info" />
+        </receiver>
+
+        <!-- Home screen interactive Tasbih widget -->
+        <receiver
+            android:name=".widget.TasbihWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.bismillah.WIDGET_TASBIH_INC" />
+                <action android:name="com.example.bismillah.WIDGET_TASBIH_RESET" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/tasbih_widget_info" />
+        </receiver>
+
+        <!-- Home screen Adhkar widget -->
+        <receiver
+            android:name=".widget.AdhkarWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/adhkar_widget_info" />
+        </receiver>
+
+        <!-- Home screen Al-Faqih quick access widget -->
+        <receiver
+            android:name=".widget.AlFaqihWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/al_faqih_widget_info" />
         </receiver>
 
     </application>
