@@ -1,7 +1,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Bismillah</string>
-    <string name="widget_brand_title">BISMILLAH · بسم الله</string>
-    <string name="widget_city_placeholder">Rabat · المغرب</string>
-    <string name="widget_next_prayer_placeholder">Dhuhr · 12:30</string>
-    <string name="widget_all_prayers_placeholder" tools:ignore="TypographyDashes">Fajr --:-- · Dhuhr --:-- · Asr --:-- · Maghrib --:-- · Isha --:--</string>
+    <string name="widget_brand_title">بِسْمِ اللَّهِ</string>
+    <string name="widget_city_placeholder">الرباط</string>
+    <string name="widget_next_prayer_placeholder">الظهر · 12:30</string>
+    <string name="widget_all_prayers_placeholder" tools:ignore="TypographyDashes">الفجر --:-- · الظهر --:-- · العصر --:-- · المغرب --:-- · العشاء --:--</string>
 </resources>

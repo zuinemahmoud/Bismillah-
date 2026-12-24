@@ -730,9 +730,22 @@ fun HomeScreen(
                             Icon(Icons.Filled.Radio, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Reprendre l'écoute", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                            Text(
+                                pickLang(settings.language, "متابعة الاستماع", "Reprendre l'écoute", "Resume listening"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
                             Text(lastPlayedPodcast.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("Position : %d:%02d · ${if (lastPlayedPodcast.isDownloaded) "Hors ligne" else "En ligne"}".format(mins, secs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val modeLabel = if (lastPlayedPodcast.isDownloaded) {
+                                pickLang(settings.language, "دون اتصال", "Hors ligne", "Offline")
+                            } else {
+                                pickLang(settings.language, "متصل", "En ligne", "Online")
+                            }
+                            Text(
+                                pickLang(settings.language, "الموضع: %d:%02d · $modeLabel", "Position : %d:%02d · $modeLabel", "Position: %d:%02d · $modeLabel").format(mins, secs),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }

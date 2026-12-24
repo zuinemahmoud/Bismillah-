@@ -1,85 +1,288 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:padding="14dp"
-    android:background="#0B4F3F"
+    android:layoutDirection="rtl"
     tools:ignore="Overdraw">
 
-    <TextView
-        android:id="@+id/widget_brand"
+    <!-- Layer 1: Continuously adjustable translucent tinted glass background -->
+    <ImageView
+        android:id="@+id/widget_bg_tint"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/widget_brand_title"
-        android:textColor="#9FD6C5"
-        android:textSize="11sp"
-        android:textStyle="bold"
-        android:letterSpacing="0.08"
-        android:layout_marginBottom="4dp" />
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/bg_widget_tint_emerald"
+        android:contentDescription="@null" />
 
+    <!-- Layer 2: Animated rotating & shimmering Islamic geometric rosette motifs -->
+    <ViewFlipper
+        android:id="@+id/widget_motif_flipper"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:autoStart="true"
+        android:flipInterval="1400">
+
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="centerCrop"
+            android:src="@drawable/ic_motif_star_0"
+            android:contentDescription="@null" />
+
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="centerCrop"
+            android:src="@drawable/ic_motif_star_1"
+            android:contentDescription="@null" />
+
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="centerCrop"
+            android:src="@drawable/ic_motif_star_2"
+            android:contentDescription="@null" />
+
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="centerCrop"
+            android:src="@drawable/ic_motif_star_3"
+            android:contentDescription="@null" />
+    </ViewFlipper>
+
+    <!-- Layer 3: Subtle static star fallback when animations are turned off -->
+    <ImageView
+        android:id="@+id/widget_motif_static"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:src="@drawable/ic_motif_star_0"
+        android:visibility="gone"
+        android:contentDescription="@null" />
+
+    <!-- Layer 4: Glass specular gradient & golden hairline border -->
+    <ImageView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/bg_widget_glass_border"
+        android:contentDescription="@null" />
+
+    <!-- Layer 5: Foreground interactive Arabic-primary content -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical">
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="12dp">
 
-        <TextView
-            android:id="@+id/widget_city"
-            android:layout_width="0dp"
+        <!-- Header: Brand, City, Hijri & interactive Transparency / Refresh buttons -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/widget_city"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/widget_city_placeholder"
+                android:textColor="#DFB753"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:maxLines="1" />
+
+            <TextView
+                android:id="@+id/widget_hijri"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="8dp"
+                android:layout_marginEnd="6dp"
+                android:text=""
+                android:textColor="#E2F1EC"
+                android:textSize="11sp"
+                android:maxLines="1"
+                android:ellipsize="end" />
+
+            <TextView
+                android:id="@+id/widget_btn_opacity"
+                android:layout_width="32dp"
+                android:layout_height="28dp"
+                android:gravity="center"
+                android:text="◐"
+                android:textColor="#DFB753"
+                android:textSize="14sp"
+                android:background="@drawable/bg_widget_pill"
+                android:contentDescription="الشفافية" />
+
+            <TextView
+                android:id="@+id/widget_btn_refresh"
+                android:layout_width="32dp"
+                android:layout_height="28dp"
+                android:layout_marginStart="5dp"
+                android:gravity="center"
+                android:text="⟳"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:background="@drawable/bg_widget_pill"
+                android:contentDescription="تحديث" />
+        </LinearLayout>
+
+        <!-- Hero row: Next prayer + Live ticking Chronometer countdown pill -->
+        <LinearLayout
+            android:id="@+id/widget_prayer_hero"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
             android:layout_weight="1"
-            android:text="@string/widget_city_placeholder"
-            android:textColor="#DFB753"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="4dp">
 
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/widget_brand"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/widget_brand_title"
+                    android:textColor="#B8DFD2"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_next_prayer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/widget_next_prayer_placeholder"
+                    android:textColor="#FFFFFF"
+                    android:textSize="20sp"
+                    android:textStyle="bold"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
+            </LinearLayout>
+
+            <!-- Live ticking countdown pill -->
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:paddingTop="5dp"
+                android:paddingBottom="5dp"
+                android:background="@drawable/bg_widget_countdown_pill">
+
+                <TextView
+                    android:id="@+id/widget_remaining_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="المتبقي"
+                    android:textColor="#F8E7B9"
+                    android:textSize="9sp"
+                    android:textStyle="bold" />
+
+                <Chronometer
+                    android:id="@+id/widget_chronometer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:countDown="true"
+                    android:textColor="#FFFFFF"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_countdown"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text=""
+                    android:textColor="#FFFFFF"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- All 5 daily prayers row -->
         <TextView
-            android:id="@+id/widget_hijri"
-            android:layout_width="wrap_content"
+            android:id="@+id/widget_all_prayers"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text=""
-            android:textColor="#D9EFE8"
-            android:textSize="11sp" />
+            android:layout_marginTop="4dp"
+            android:text="@string/widget_all_prayers_placeholder"
+            android:textColor="#EEF8F4"
+            android:textSize="10sp"
+            android:gravity="center"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+        <!-- Interactive quick-action pills -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="6dp"
+            android:gravity="center">
+
+            <TextView
+                android:id="@+id/widget_action_quran"
+                android:layout_width="0dp"
+                android:layout_height="28dp"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:text="القرآن"
+                android:textColor="#FFFFFF"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:background="@drawable/bg_widget_pill" />
+
+            <TextView
+                android:id="@+id/widget_action_qibla"
+                android:layout_width="0dp"
+                android:layout_height="28dp"
+                android:layout_weight="1"
+                android:layout_marginStart="5dp"
+                android:gravity="center"
+                android:text="القبلة"
+                android:textColor="#FFFFFF"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:background="@drawable/bg_widget_pill" />
+
+            <TextView
+                android:id="@+id/widget_action_adhkar"
+                android:layout_width="0dp"
+                android:layout_height="28dp"
+                android:layout_weight="1"
+                android:layout_marginStart="5dp"
+                android:gravity="center"
+                android:text="الرفيق"
+                android:textColor="#FFFFFF"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:background="@drawable/bg_widget_pill" />
+
+            <TextView
+                android:id="@+id/widget_action_tasbih"
+                android:layout_width="0dp"
+                android:layout_height="28dp"
+                android:layout_weight="1"
+                android:layout_marginStart="5dp"
+                android:gravity="center"
+                android:text="تسبيح"
+                android:textColor="#FFFFFF"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:background="@drawable/bg_widget_pill" />
+        </LinearLayout>
     </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_marginTop="6dp"
-        android:gravity="center_vertical">
-
-        <TextView
-            android:id="@+id/widget_next_prayer"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/widget_next_prayer_placeholder"
-            android:textColor="#FFFFFF"
-            android:textSize="20sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/widget_countdown"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text=""
-            android:textColor="#DFB753"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <TextView
-        android:id="@+id/widget_all_prayers"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="@string/widget_all_prayers_placeholder"
-        android:textColor="#E2F1EC"
-        android:textSize="11sp"
-        android:maxLines="2" />
-
-</LinearLayout>
+</FrameLayout>

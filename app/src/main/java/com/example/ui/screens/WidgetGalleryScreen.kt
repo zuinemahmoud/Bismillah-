@@ -4,9 +4,19 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,35 +29,57 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddBox
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.preferences.UserSettings
+import com.example.domain.DailyPrayerTimes
+import com.example.domain.PrayerName
 import com.example.i18n.AppLanguage
+import com.example.i18n.pickLang
 import com.example.widget.AdhkarWidgetProvider
 import com.example.widget.AlFaqihWidgetProvider
 import com.example.widget.PrayerWidgetProvider
 import com.example.widget.QuranResumeWidgetProvider
 import com.example.widget.TasbihWidgetProvider
+import com.example.widget.WidgetStyleHelper
+import kotlinx.coroutines.delay
 
 private data class WidgetSpec(
     val id: String,
@@ -58,57 +90,105 @@ private data class WidgetSpec(
     val descFr: String,
     val descEn: String,
     val sizeLabel: String,
-    val previewBg: Long,
-    val previewFg: Long,
     val providerClass: Class<*>,
 )
 
 private val BismillahWidgetSpecs = listOf(
     WidgetSpec(
-        "prayer", "مواقيت الصلاة القادمة", "Prochaine Prière", "Next Prayer",
-        "المدينة، التاريخ الهجري، العد التنازلي والصلوات الخمس.",
-        "Ville, date hégirienne, compte à rebours et les 5 prières.",
-        "City, Hijri date, countdown and all 5 daily prayers.",
-        "4×2", 0xFF0B4F3F, 0xFFFFFFFF, PrayerWidgetProvider::class.java
+        "prayer", "مواقيت الصلاة التفاعلي الزجاجي", "Widget Prière Glass Interactif", "Interactive Glass Prayer Widget",
+        "شفاف بزخارف إسلامية متحركة، عدّ تنازلي مباشر بالثواني وأزرار سريعة (القرآن، القبلة، الرفيق، التسبيح، الشفافية والتحديث).",
+        "Transparent avec motifs islamiques animés, compte à rebours en direct et raccourcis rapides.",
+        "Transparent with animated Islamic motifs, live ticking countdown, and quick-action pills.",
+        "4×2", PrayerWidgetProvider::class.java
     ),
     WidgetSpec(
         "quran", "متابعة قراءة القرآن", "Reprise Coran", "Quran Resume",
-        "آخر سورة وآية، والصفحة لحفص فقط مع فتح مباشر.",
-        "Dernière sourate et verset (page Hafs uniquement) avec reprise directe.",
-        "Last Surah and verse (Hafs page only) with one-tap resume.",
-        "4×2", 0xFFFCF8ED, 0xFF2D604E, QuranResumeWidgetProvider::class.java
+        "شفاف بزخارف متحركة يظهر آخر سورة وآية والصفحة لحفص فقط مع فتح مباشر.",
+        "Transparent avec motifs animés : dernière sourate et verset (page Hafs uniquement).",
+        "Transparent with animated motifs: last Surah and verse (Hafs page only).",
+        "4×2", QuranResumeWidgetProvider::class.java
     ),
     WidgetSpec(
         "tasbih", "التسبيح التفاعلي", "Tasbih Interactif", "Interactive Tasbih",
-        "أزرار +1 وإعادة الضبط تحفظ مباشرة في التطبيق.",
-        "Boutons +1 et réinitialisation synchronisés immédiatement.",
-        "+1 and Reset buttons persisted immediately in the app.",
-        "2×2", 0xFF1F4A3B, 0xFFFFFFFF, TasbihWidgetProvider::class.java
+        "أزرار +1 وتبديل الذكر (⇄) وإعادة الضبط (↺) تحفظ مباشرة في التطبيق.",
+        "Boutons +1, changer le dhikr (⇄) et réinitialiser (↺) synchronisés immédiatement.",
+        "+1, cycle dhikr (⇄), and reset (↺) persisted immediately.",
+        "2×2", TasbihWidgetProvider::class.java
     ),
     WidgetSpec(
         "adhkar", "أذكار اللحظة", "Adhkar du moment", "Adhkar of the Hour",
-        "تحديث تلقائي بين أذكار الصباح والمساء والنوم بمصادرها.",
-        "Affiche automatiquement matin, soir ou sommeil avec source.",
-        "Automatically shows morning, evening or sleep Dhikr with citation.",
-        "4×2", 0xFFF8F3EA, 0xFF241D16, AdhkarWidgetProvider::class.java
+        "تحديث تلقائي بين أذكار الصباح والمساء والنوم بمصادرها مع خلفية زجاجية.",
+        "Affiche automatiquement matin, soir ou sommeil avec source sur fond vitré.",
+        "Automatically displays morning, evening, or sleep dhikr with citation.",
+        "4×2", AdhkarWidgetProvider::class.java
     ),
     WidgetSpec(
         "faqih", "الوصول السريع للفقيه", "Accès rapide Al-Faqih", "Al-Faqih Quick Access",
-        "اختصار مباشر دون تشغيل الميكروفون تلقائيًا.",
-        "Raccourci direct vers Al-Faqih (micro jamais activé seul).",
-        "Direct shortcut to Al-Faqih (mic never starts automatically).",
-        "3×1", 0xFF283A63, 0xFFDCC078, AlFaqihWidgetProvider::class.java
+        "اختصار زجاجي مباشر دون تشغيل الميكروفون تلقائيًا.",
+        "Raccourci vitré direct vers Al-Faqih (micro jamais activé seul).",
+        "Direct glass shortcut to Al-Faqih (mic never starts automatically).",
+        "3×1", AlFaqihWidgetProvider::class.java
     ),
 )
 
 @Composable
 fun WidgetGalleryScreen(
     lang: AppLanguage,
+    settings: UserSettings = UserSettings(language = lang),
+    prayerTimes: DailyPrayerTimes? = null,
+    onSetOpacity: (Int) -> Unit = {},
+    onSetThemeKey: (String) -> Unit = {},
+    onSetAnimatedMotifs: (Boolean) -> Unit = {},
+    onSetShowCountdownSeconds: (Boolean) -> Unit = {},
+    onRefreshWidgets: () -> Unit = {},
     onBack: () -> Unit,
 ) {
     BackHandler { onBack() }
     val context = LocalContext.current
     var feedback by remember { mutableStateOf<String?>(null) }
+
+    // Live countdown ticker inside the interactive studio preview
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000L)
+            nowMs = System.currentTimeMillis()
+        }
+    }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "widget_motif_preview")
+    val motifAngle by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 28000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "motif_rotation"
+    )
+    val effectiveAngle = if (settings.widgetAnimatedMotifs) motifAngle else 0f
+
+    val glassColor = when (settings.widgetThemeKey) {
+        WidgetStyleHelper.THEME_MIDNIGHT -> Color(0xFF101B2E)
+        WidgetStyleHelper.THEME_GOLD -> Color(0xFF3B2B14)
+        WidgetStyleHelper.THEME_PEARL -> Color(0xFFF4EFE6)
+        else -> Color(0xFF0B4F3F)
+    }
+    val fgPrimary = if (settings.widgetThemeKey == WidgetStyleHelper.THEME_PEARL) Color(0xFF183229) else Color.White
+    val fgAccent = if (settings.widgetThemeKey == WidgetStyleHelper.THEME_PEARL) Color(0xFF8C6214) else Color(0xFFDFB753)
+
+    val nextPair = prayerTimes?.nextPrayer(nowMs)
+    val remSec = if (nextPair != null) ((nextPair.second - nowMs).coerceAtLeast(0L) / 1000L) else 4952L
+    val countdownText = "%02d:%02d:%02d".format(remSec / 3600, (remSec % 3600) / 60, remSec % 60)
+    val nextLabel = when (nextPair?.first) {
+        PrayerName.FAJR -> pickLang(lang, "الفجر", "Fajr", "Fajr")
+        PrayerName.DHUHR -> pickLang(lang, "الظهر", "Dhuhr", "Dhuhr")
+        PrayerName.ASR -> pickLang(lang, "العصر", "Asr", "Asr")
+        PrayerName.MAGHRIB -> pickLang(lang, "المغرب", "Maghrib", "Maghrib")
+        PrayerName.ISHA -> pickLang(lang, "العشاء", "Isha", "Isha")
+        else -> pickLang(lang, "الظهر", "Dhuhr", "Dhuhr")
+    }
+    val nextTimeText = if (nextPair != null && prayerTimes != null) prayerTimes.formatTime(nextPair.second) else "12:30"
 
     Column(
         modifier = Modifier
@@ -121,19 +201,22 @@ fun WidgetGalleryScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = pickLang(lang, "رجوع", "Retour", "Back"))
                 }
                 Icon(Icons.Filled.Widgets, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = when (lang) {
-                        AppLanguage.AR -> "معرض ودجات الشاشة الرئيسية"
-                        AppLanguage.EN -> "Home Screen Widgets"
-                        AppLanguage.FR -> "Galerie de Widgets"
-                    },
+                    text = pickLang(lang, "استوديو ودجات الشاشة الرئيسية", "Studio de Widgets", "Widget Studio"),
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
                 )
+                IconButton(onClick = {
+                    onRefreshWidgets()
+                    feedback = pickLang(lang, "تم تحديث جميع الودجات فورًا.", "Tous les widgets ont été actualisés.", "All widgets refreshed.")
+                }) {
+                    Icon(Icons.Filled.Refresh, contentDescription = pickLang(lang, "تحديث", "Actualiser", "Refresh"))
+                }
             }
         }
 
@@ -142,20 +225,253 @@ fun WidgetGalleryScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // Live interactive glass preview over wallpaper image
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(176.dp)
+                        .clip(RoundedCornerShape(26.dp))
+                        .testTag("widget_live_preview")
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_hero_mosque_dawn),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+
+                    // Simulated translucent widget sitting over home wallpaper
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(14.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(glassColor.copy(alpha = settings.widgetOpacityPercent / 100f))
+                    ) {
+                        // Rotating Islamic 8-point star geometric motif
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val center = Offset(size.width * 0.16f, size.height * 0.30f)
+                            val radius = size.minDimension * 0.42f
+                            rotate(degrees = effectiveAngle, pivot = center) {
+                                drawCircle(
+                                    color = fgAccent.copy(alpha = 0.25f),
+                                    radius = radius,
+                                    center = center,
+                                    style = Stroke(width = 2f)
+                                )
+                                drawRect(
+                                    color = fgAccent.copy(alpha = 0.30f),
+                                    topLeft = Offset(center.x - radius * 0.7f, center.y - radius * 0.7f),
+                                    size = androidx.compose.ui.geometry.Size(radius * 1.4f, radius * 1.4f),
+                                    style = Stroke(width = 2f)
+                                )
+                                rotate(degrees = 45f, pivot = center) {
+                                    drawRect(
+                                        color = fgPrimary.copy(alpha = 0.24f),
+                                        topLeft = Offset(center.x - radius * 0.7f, center.y - radius * 0.7f),
+                                        size = androidx.compose.ui.geometry.Size(radius * 1.4f, radius * 1.4f),
+                                        style = Stroke(width = 2f)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Specular hairline frame
+                        Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            shape = RoundedCornerShape(22.dp),
+                            color = Color.Transparent,
+                            border = BorderStroke(
+                                1.2.dp,
+                                Brush.linearGradient(listOf(fgAccent.copy(alpha = 0.65f), fgPrimary.copy(alpha = 0.25f)))
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxSize().padding(14.dp),
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = pickLang(lang, "بِسْمِ اللَّهِ · الرباط", "BISMILLAH · Rabat", "BISMILLAH · Rabat"),
+                                        color = fgAccent,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text("◐  ⟳", color = fgPrimary.copy(alpha = 0.85f), style = MaterialTheme.typography.labelMedium)
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "$nextLabel · $nextTimeText",
+                                        color = fgPrimary,
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = fgAccent.copy(alpha = 0.26f),
+                                        border = BorderStroke(0.8.dp, fgAccent.copy(alpha = 0.75f))
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            Text(
+                                                pickLang(lang, "المتبقي", "Reste", "Left"),
+                                                color = fgAccent,
+                                                style = MaterialTheme.typography.labelSmall
+                                            )
+                                            Text(
+                                                text = if (settings.widgetShowCountdownSeconds) countdownText else "${remSec / 3600}h ${(remSec % 3600) / 60}m",
+                                                color = fgPrimary,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    listOf(
+                                        pickLang(lang, "القرآن", "Coran", "Quran"),
+                                        pickLang(lang, "القبلة", "Qibla", "Qibla"),
+                                        pickLang(lang, "الرفيق", "Compagnon", "Companion"),
+                                        pickLang(lang, "تسبيح", "Tasbih", "Tasbih")
+                                    ).forEach { label ->
+                                        Surface(
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = fgPrimary.copy(alpha = 0.16f)
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                color = fgPrimary,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                modifier = Modifier.padding(vertical = 5.dp),
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Glass Customization Controls
             item {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.AR -> "اضغط على «تثبيت على الشاشة» لإضافة الودجت مباشرة، أو اضغط مطولًا على الشاشة الرئيسية ← الودجات ← بسم الله."
-                            AppLanguage.EN -> "Tap 'Pin to Home' to add a widget directly, or long-press your home screen → Widgets → Bismillah."
-                            AppLanguage.FR -> "Appuyez sur « Épingler » pour ajouter un widget, ou faites un appui long sur l'écran d'accueil → Widgets → Bismillah."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(14.dp)
-                    )
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            pickLang(lang, "تخصيص الشفافية والمظهر والزخارف", "Transparence, style & motifs", "Transparency, style & motifs"),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(pickLang(lang, "كثافة الزجاج (الشفافية)", "Opacité du verre", "Glass opacity"), style = MaterialTheme.typography.bodySmall)
+                            Text("${settings.widgetOpacityPercent}%", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Slider(
+                            value = settings.widgetOpacityPercent.toFloat(),
+                            onValueChange = { onSetOpacity(it.toInt()) },
+                            valueRange = 10f..95f,
+                            modifier = Modifier.testTag("widget_opacity_slider")
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            WidgetStyleHelper.OPACITY_PRESETS.forEach { preset ->
+                                FilterChip(
+                                    selected = settings.widgetOpacityPercent in (preset - 5)..(preset + 5),
+                                    onClick = { onSetOpacity(preset) },
+                                    label = { Text("$preset%") }
+                                )
+                            }
+                        }
+
+                        Text(pickLang(lang, "لون الزجاج", "Teinte du verre", "Glass tint"), style = MaterialTheme.typography.bodySmall)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            val themes = listOf(
+                                WidgetStyleHelper.THEME_EMERALD to pickLang(lang, "زمردي", "Émeraude", "Emerald"),
+                                WidgetStyleHelper.THEME_MIDNIGHT to pickLang(lang, "ليلي", "Nuit", "Midnight"),
+                                WidgetStyleHelper.THEME_GOLD to pickLang(lang, "ذهبي", "Doré", "Gold"),
+                                WidgetStyleHelper.THEME_PEARL to pickLang(lang, "لؤلؤي", "Perle", "Pearl"),
+                            )
+                            themes.forEach { (key, label) ->
+                                FilterChip(
+                                    selected = settings.widgetThemeKey == key,
+                                    onClick = { onSetThemeKey(key) },
+                                    label = { Text(label) },
+                                    modifier = Modifier.testTag("widget_theme_$key")
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(pickLang(lang, "زخارف إسلامية متحركة", "Motifs islamiques animés", "Animated Islamic motifs"), style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    pickLang(lang, "دوران لطيف للنجمة الثمانية داخل الودجت", "Rotation douce de l'étoile géométrique", "Gentle geometric star rotation"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = settings.widgetAnimatedMotifs,
+                                onCheckedChange = onSetAnimatedMotifs,
+                                modifier = Modifier.testTag("widget_anim_switch")
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(pickLang(lang, "عدّ تنازلي مباشر بالثواني", "Compte à rebours en direct (sec)", "Live ticking countdown (sec)"), style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    pickLang(lang, "يعرض الوقت المتبقي بدقة دون استهلاك البطارية", "Temps restant exact sans drainer la batterie", "Exact remaining time without battery drain"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = settings.widgetShowCountdownSeconds,
+                                onCheckedChange = onSetShowCountdownSeconds,
+                                modifier = Modifier.testTag("widget_countdown_switch")
+                            )
+                        }
+                    }
                 }
             }
 
@@ -174,80 +490,64 @@ fun WidgetGalleryScreen(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Surface(
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            color = Color(spec.previewBg)
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Text(
-                                    text = when (lang) {
-                                        AppLanguage.AR -> spec.titleAr
-                                        AppLanguage.EN -> spec.titleEn
-                                        AppLanguage.FR -> spec.titleFr
-                                    },
-                                    color = Color(spec.previewFg),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = pickLang(lang, spec.titleAr, spec.titleFr, spec.titleEn),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                                 Text(
                                     text = spec.sizeLabel,
-                                    color = Color(spec.previewFg).copy(alpha = 0.78f),
-                                    style = MaterialTheme.typography.labelSmall
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
                         }
 
                         Text(
-                            text = when (lang) {
-                                AppLanguage.AR -> spec.descAr
-                                AppLanguage.EN -> spec.descEn
-                                AppLanguage.FR -> spec.descFr
-                            },
+                            text = pickLang(lang, spec.descAr, spec.descFr, spec.descEn),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
-                        Button(
-                            onClick = {
-                                val mgr = AppWidgetManager.getInstance(context)
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && mgr.isRequestPinAppWidgetSupported) {
-                                    val cn = ComponentName(context, spec.providerClass)
-                                    val ok = mgr.requestPinAppWidget(cn, null, null)
-                                    feedback = if (ok) {
-                                        when (lang) {
-                                            AppLanguage.AR -> "تم إرسال طلب إضافة الودجت لنظام أندرويد."
-                                            AppLanguage.EN -> "Pin request sent to Android launcher."
-                                            AppLanguage.FR -> "Demande d'ajout envoyée à l'écran d'accueil."
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    val mgr = AppWidgetManager.getInstance(context)
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && mgr.isRequestPinAppWidgetSupported) {
+                                        val cn = ComponentName(context, spec.providerClass)
+                                        val ok = mgr.requestPinAppWidget(cn, null, null)
+                                        feedback = if (ok) {
+                                            pickLang(lang, "تم إرسال طلب إضافة الودجت لنظام أندرويد.", "Demande d'ajout envoyée.", "Pin request sent.")
+                                        } else {
+                                            pickLang(lang, "أضفه يدويًا: اضغط مطولًا على الشاشة الرئيسية ← الودجات.", "Ajoutez-le depuis Widgets.", "Add manually from Widgets.")
                                         }
                                     } else {
-                                        when (lang) {
-                                            AppLanguage.AR -> "أضفه يدويًا: اضغط مطولًا على الشاشة الرئيسية ← الودجات."
-                                            AppLanguage.EN -> "Please add manually: long-press Home Screen → Widgets."
-                                            AppLanguage.FR -> "Ajoutez-le manuellement : appui long sur l'accueil → Widgets."
-                                        }
+                                        feedback = pickLang(lang, "أضفه يدويًا من قائمة الودجات على الشاشة الرئيسية.", "Ajoutez-le depuis Widgets.", "Add manually from Widgets.")
                                     }
-                                } else {
-                                    feedback = when (lang) {
-                                        AppLanguage.AR -> "مشغل التطبيقات لا يدعم الإضافة التلقائية؛ أضفه يدويًا من قائمة الودجات."
-                                        AppLanguage.EN -> "Your launcher does not support auto-pinning; add manually from Widgets."
-                                        AppLanguage.FR -> "Votre lanceur ne supporte pas l'épinglage auto ; ajoutez-le depuis Widgets."
-                                    }
+                                },
+                                modifier = Modifier.weight(1f).testTag("pin_widget_${spec.id}")
+                            ) {
+                                Icon(Icons.Filled.AddBox, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(pickLang(lang, "تثبيت على الشاشة", "Épingler", "Pin Widget"))
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    onRefreshWidgets()
+                                    feedback = pickLang(lang, "تم التحديث.", "Actualisé.", "Updated.")
                                 }
-                            },
-                            modifier = Modifier.testTag("pin_widget_${spec.id}")
-                        ) {
-                            Icon(Icons.Filled.AddBox, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                when (lang) {
-                                    AppLanguage.AR -> "تثبيت على الشاشة الرئيسية"
-                                    AppLanguage.EN -> "Pin to Home Screen"
-                                    AppLanguage.FR -> "Épingler sur l'écran d'accueil"
-                                }
-                            )
+                            ) {
+                                Icon(Icons.Filled.Refresh, contentDescription = pickLang(lang, "تحديث", "Actualiser", "Refresh"), modifier = Modifier.size(18.dp))
+                            }
                         }
                     }
                 }

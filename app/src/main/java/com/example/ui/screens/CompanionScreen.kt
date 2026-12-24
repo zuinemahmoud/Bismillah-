@@ -688,7 +688,7 @@ fun CompanionScreen(
                                 }
                                 Icon(
                                     actionIcon,
-                                    contentDescription = "Ouvrir",
+                                    contentDescription = pickLang(lang, "فتح", "Ouvrir", "Open"),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -725,16 +725,17 @@ fun CompanionScreen(
         }
         item {
             val rows = listOf(
-                Triple("podcasts", "Podcasts & Histoires islamiques", Icons.Filled.Podcasts),
-                Triple("encyclopedia", "موسوعة الإسلام · Encyclopédie", Icons.Filled.AutoStories),
+                Triple("podcasts", pickLang(lang, "البودكاست والقصص الإسلامية", "Podcasts & Histoires islamiques", "Islamic Podcasts & Stories"), Icons.Filled.Podcasts),
+                Triple("encyclopedia", pickLang(lang, "موسوعة الإسلام", "Encyclopédie islamique", "Islamic Encyclopedia"), Icons.Filled.AutoStories),
                 Triple("calendar", s.hijriCalendar, Icons.Filled.CalendarMonth),
-                Triple("learning", "Apprentissage (Ablutions, Prière & Quiz)", Icons.Filled.School),
+                Triple("learning", pickLang(lang, "التعلم التفاعلي (الوضوء والصلاة والاختبارات)", "Apprentissage (Ablutions, Prière & Quiz)", "Learning (Wudu, Prayer & Quiz)"), Icons.Filled.School),
                 Triple("tajwid", s.tajwid, Icons.Filled.Palette),
                 Triple("memorization", s.memorization, Icons.Filled.RecordVoiceOver),
                 Triple("tasbih", s.tasbih, Icons.Filled.TouchApp),
                 Triple("asma", s.asmaUlHusna, Icons.Filled.Star),
                 Triple("zakat", s.zakat, Icons.Filled.Calculate),
                 Triple("radio", s.radio, Icons.Filled.Radio),
+                Triple("widgets", pickLang(lang, "استوديو الودجات الشفافة المتحركة", "Studio de Widgets Transparents", "Animated Glass Widgets"), Icons.Filled.Star),
                 Triple("mosques", s.mosques, Icons.Filled.Mosque),
             )
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -757,12 +758,17 @@ fun CompanionScreen(
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "${pickLang(lang, "حفظ القرآن الكريم", "Mémorisation du Coran", "Quran Memorization")} (${memorization.size} sourates)",
+                            text = pickLang(
+                                lang,
+                                "حفظ القرآن الكريم (${memorization.size} سورة)",
+                                "Mémorisation du Coran (${memorization.size} sourates)",
+                                "Quran Memorization (${memorization.size} surahs)"
+                            ),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "$totalAyahsMemorized ${pickLang(lang, "آية مسجلة في المراجعة · لمس للفتح", "versets enregistrés en suivi Hifz · Toucher pour ouvrir", "verses tracked in review · Tap to open")}",
+                            text = "$totalAyahsMemorized ${pickLang(lang, "آية مسجلة في المراجعة · اضغط للفتح", "versets enregistrés en suivi Hifz · Toucher pour ouvrir", "verses tracked in review · Tap to open")}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

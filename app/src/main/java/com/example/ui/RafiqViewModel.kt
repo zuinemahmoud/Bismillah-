@@ -1429,7 +1429,29 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- Preferences ----
 
-    fun setLanguage(lang: AppLanguage) = viewModelScope.launch { prefs.setLanguage(lang) }
+    fun setLanguage(lang: AppLanguage) = viewModelScope.launch {
+        prefs.setLanguage(lang)
+        com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
+    }
+    fun setWidgetOpacityPercent(percent: Int) = viewModelScope.launch {
+        prefs.setWidgetOpacityPercent(percent)
+        com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
+    }
+    fun setWidgetThemeKey(themeKey: String) = viewModelScope.launch {
+        prefs.setWidgetThemeKey(themeKey)
+        com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
+    }
+    fun setWidgetAnimatedMotifs(enabled: Boolean) = viewModelScope.launch {
+        prefs.setWidgetAnimatedMotifs(enabled)
+        com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
+    }
+    fun setWidgetShowCountdownSeconds(enabled: Boolean) = viewModelScope.launch {
+        prefs.setWidgetShowCountdownSeconds(enabled)
+        com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
+    }
+    fun refreshWidgetsNow() {
+        com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
+    }
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { prefs.setThemeMode(mode) }
     fun setThemePalette(palette: ThemePalette) = viewModelScope.launch { prefs.setThemePalette(palette) }
     fun setAsrJuristic(juristicId: String) = viewModelScope.launch {
@@ -1463,10 +1485,12 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
         prefs.setCity(cityId)
         com.example.data.catalog.IslamicCatalogExtras.allCities.find { it.id == cityId }?.let { prefs.setCalculationMethod(it.defaultMethodId) }
         scheduleAdhanNotifications()
+        com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
     }
     fun setCalculationMethod(id: String) = viewModelScope.launch {
         prefs.setCalculationMethod(id)
         scheduleAdhanNotifications()
+        com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
     }
     fun setAdhanEnabled(enabled: Boolean) = viewModelScope.launch {
         prefs.setAdhanEnabled(enabled)

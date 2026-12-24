@@ -1,58 +1,116 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widget_tasbih_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:gravity="center"
-    android:padding="12dp"
-    android:background="#1F4A3B"
+    android:layoutDirection="rtl"
     tools:ignore="Overdraw">
 
-    <TextView
-        android:id="@+id/widget_tasbih_phrase"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="سُبْحَانَ اللَّهِ"
-        android:textColor="#DFB753"
-        android:textSize="14sp"
-        android:textStyle="bold" />
+    <ImageView
+        android:id="@+id/widget_bg_tint"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/bg_widget_tint_emerald"
+        android:contentDescription="@null" />
 
-    <TextView
-        android:id="@+id/widget_tasbih_count"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="0 / 33"
-        android:textColor="#FFFFFF"
-        android:textSize="22sp"
-        android:textStyle="bold" />
+    <ViewFlipper
+        android:id="@+id/widget_motif_flipper"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:autoStart="true"
+        android:flipInterval="1600">
+        <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:src="@drawable/ic_motif_star_0" android:contentDescription="@null" />
+        <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:src="@drawable/ic_motif_star_1" android:contentDescription="@null" />
+        <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:src="@drawable/ic_motif_star_2" android:contentDescription="@null" />
+        <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:src="@drawable/ic_motif_star_3" android:contentDescription="@null" />
+    </ViewFlipper>
+
+    <ImageView
+        android:id="@+id/widget_motif_static"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:src="@drawable/ic_motif_star_0"
+        android:visibility="gone"
+        android:contentDescription="@null" />
+
+    <ImageView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/bg_widget_glass_border"
+        android:contentDescription="@null" />
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
         android:gravity="center"
-        android:layout_marginTop="8dp">
+        android:padding="12dp">
 
-        <Button
-            android:id="@+id/widget_tasbih_inc"
+        <TextView
+            android:id="@+id/widget_tasbih_phrase"
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:text="+1"
-            android:textColor="#0D3426"
-            android:backgroundTint="#88CBAF"
-            android:minWidth="64dp" />
+            android:layout_height="wrap_content"
+            android:text="سُبْحَانَ اللَّهِ"
+            android:textColor="#DFB753"
+            android:textSize="14sp"
+            android:textStyle="bold" />
 
-        <Button
-            android:id="@+id/widget_tasbih_reset"
+        <TextView
+            android:id="@+id/widget_tasbih_count"
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:layout_marginStart="8dp"
-            android:text="↺"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="0 / 33"
             android:textColor="#FFFFFF"
-            android:backgroundTint="#2D604E"
-            android:minWidth="48dp" />
+            android:textSize="24sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center"
+            android:layout_marginTop="8dp">
+
+            <TextView
+                android:id="@+id/widget_tasbih_inc"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:text="+1"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:background="@drawable/bg_widget_countdown_pill" />
+
+            <TextView
+                android:id="@+id/widget_tasbih_next"
+                android:layout_width="36dp"
+                android:layout_height="34dp"
+                android:layout_marginStart="5dp"
+                android:gravity="center"
+                android:text="⇄"
+                android:textColor="#DFB753"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:background="@drawable/bg_widget_pill" />
+
+            <TextView
+                android:id="@+id/widget_tasbih_reset"
+                android:layout_width="36dp"
+                android:layout_height="34dp"
+                android:layout_marginStart="5dp"
+                android:gravity="center"
+                android:text="↺"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:background="@drawable/bg_widget_pill" />
+        </LinearLayout>
     </LinearLayout>
-</LinearLayout>
+</FrameLayout>

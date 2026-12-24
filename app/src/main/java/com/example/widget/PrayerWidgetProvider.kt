@@ -3,95 +3,331 @@ package com.example.widget
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.os.Build
+import android.os.SystemClock
+import android.view.View
 import android.widget.RemoteViews
 import com.example.MainActivity
 import com.example.R
-import com.example.data.catalog.IslamicCatalog
+import com.example.data.catalog.IslamicCatalogExtras
 import com.example.data.preferences.UserPreferencesRepository
+import com.example.data.preferences.UserSettings
 import com.example.domain.AsrJuristic
 import com.example.domain.PrayerMethod
+import com.example.domain.PrayerName
 import com.example.domain.PrayerTimeCalculator
+import com.example.i18n.AppLanguage
+import com.example.i18n.pickLang
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import java.util.Calendar
+import java.util.TimeZone
+
+/**
+ * Shared glassmorphic styling, transparency, animated motif control, and refresh helper
+ * for all 5 Bismillah home screen widgets.
+ */
+object WidgetStyleHelper {
+
+    const val THEME_EMERALD = "emerald_glass"
+    const val THEME_MIDNIGHT = "midnight_glass"
+    const val THEME_GOLD = "gold_glass"
+    const val THEME_PEARL = "pearl_glass"
+
+    val OPACITY_PRESETS = listOf(20, 45, 70, 90)
+
+    data class WidgetPalette(
+        val bgTintDrawable: Int,
+        val primaryTextColor: Int,
+        val secondaryTextColor: Int,
+        val accentTextColor: Int,
+        val pillTextColor: Int,
+    )
+
+    fun resolvePalette(themeKey: String): WidgetPalette = when (themeKey) {
+        THEME_MIDNIGHT -> WidgetPalette(
+            bgTintDrawable = R.drawable.bg_widget_tint_midnight,
+            primaryTextColor = Color.parseColor("#FFFFFF"),
+            secondaryTextColor = Color.parseColor("#D4DEEF"),
+            accentTextColor = Color.parseColor("#E5C467"),
+            pillTextColor = Color.parseColor("#FFFFFF"),
+        )
+        THEME_GOLD -> WidgetPalette(
+            bgTintDrawable = R.drawable.bg_widget_tint_gold,
+            primaryTextColor = Color.parseColor("#FFFDF7"),
+            secondaryTextColor = Color.parseColor("#EFE3C8"),
+            accentTextColor = Color.parseColor("#F5D376"),
+            pillTextColor = Color.parseColor("#FFFDF7"),
+        )
+        THEME_PEARL -> WidgetPalette(
+            bgTintDrawable = R.drawable.bg_widget_tint_pearl,
+            primaryTextColor = Color.parseColor("#183229"),
+            secondaryTextColor = Color.parseColor("#3B5248"),
+            accentTextColor = Color.parseColor("#8C6214"),
+            pillTextColor = Color.parseColor("#183229"),
+        )
+        else -> WidgetPalette(
+            bgTintDrawable = R.drawable.bg_widget_tint_emerald,
+            primaryTextColor = Color.parseColor("#FFFFFF"),
+            secondaryTextColor = Color.parseColor("#D9EFE8"),
+            accentTextColor = Color.parseColor("#DFB753"),
+            pillTextColor = Color.parseColor("#FFFFFF"),
+        )
+    }
+
+    fun applyGlassBackground(views: RemoteViews, settings: UserSettings): WidgetPalette {
+        val palette = resolvePalette(settings.widgetThemeKey)
+        val alpha255 = ((settings.widgetOpacityPercent.coerceIn(10, 95) / 100f) * 255f).toInt().coerceIn(26, 242)
+        views.setImageViewResource(R.id.widget_bg_tint, palette.bgTintDrawable)
+        views.setInt(R.id.widget_bg_tint, "setImageAlpha", alpha255)
+        if (settings.widgetAnimatedMotifs) {
+            views.setViewVisibility(R.id.widget_motif_flipper, View.VISIBLE)
+            views.setViewVisibility(R.id.widget_motif_static, View.GONE)
+        } else {
+            views.setViewVisibility(R.id.widget_motif_flipper, View.GONE)
+            views.setViewVisibility(R.id.widget_motif_static, View.VISIBLE)
+        }
+        return palette
+    }
+
+    fun openRouteIntent(context: Context, reqCode: Int, route: String): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("extra_open_route", route)
+        }
+        return PendingIntent.getActivity(
+            context,
+            reqCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    fun nextOpacityPreset(currentPercent: Int): Int {
+        return OPACITY_PRESETS.firstOrNull { it > currentPercent } ?: OPACITY_PRESETS.first()
+    }
+
+    fun refreshAllWidgets(context: Context) {
+        val appCtx = context.applicationContext
+        val mgr = AppWidgetManager.getInstance(appCtx)
+        val providers = listOf(
+            PrayerWidgetProvider::class.java,
+            QuranResumeWidgetProvider::class.java,
+            TasbihWidgetProvider::class.java,
+            AdhkarWidgetProvider::class.java,
+            AlFaqihWidgetProvider::class.java,
+        )
+        providers.forEach { cls ->
+            val ids = mgr.getAppWidgetIds(ComponentName(appCtx, cls))
+            if (ids.isNotEmpty()) {
+                val intent = Intent(appCtx, cls).apply {
+                    action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+                }
+                appCtx.sendBroadcast(intent)
+            }
+        }
+    }
+}
 
 class PrayerWidgetProvider : AppWidgetProvider() {
+
+    companion object {
+        const val ACTION_REFRESH = "com.example.bismillah.WIDGET_PRAYER_REFRESH"
+        const val ACTION_CYCLE_OPACITY = "com.example.bismillah.WIDGET_PRAYER_CYCLE_OPACITY"
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        when (intent.action) {
+            ACTION_REFRESH -> {
+                val pending = goAsync()
+                val appCtx = context.applicationContext
+                Thread {
+                    try {
+                        runCatching {
+                            val mgr = AppWidgetManager.getInstance(appCtx)
+                            val ids = mgr.getAppWidgetIds(ComponentName(appCtx, PrayerWidgetProvider::class.java))
+                            renderWidgets(appCtx, mgr, ids)
+                        }
+                    } finally {
+                        pending.finish()
+                    }
+                }.start()
+            }
+            ACTION_CYCLE_OPACITY -> {
+                val pending = goAsync()
+                val appCtx = context.applicationContext
+                Thread {
+                    try {
+                        runCatching {
+                            val repo = UserPreferencesRepository(appCtx)
+                            runBlocking {
+                                val current = repo.settingsFlow.first()
+                                repo.setWidgetOpacityPercent(
+                                    WidgetStyleHelper.nextOpacityPreset(current.widgetOpacityPercent)
+                                )
+                            }
+                            WidgetStyleHelper.refreshAllWidgets(appCtx)
+                        }
+                    } finally {
+                        pending.finish()
+                    }
+                }.start()
+            }
+        }
+    }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         val pending = goAsync()
         val appCtx = context.applicationContext
         Thread {
             try {
-                runCatching {
-                    val settings = runBlocking { UserPreferencesRepository(appCtx).settingsFlow.first() }
-                    val lang = settings.language
-                    val allCities = com.example.data.catalog.IslamicCatalogExtras.allCities
-                    val city = allCities.find { it.id == settings.selectedCityId } ?: allCities.first()
-                    val method = PrayerMethod.fromId(settings.calculationMethodId)
-                    val juristic = AsrJuristic.fromId(settings.asrJuristic)
-                    val times = PrayerTimeCalculator.calculate(
-                        latitude = city.latitude,
-                        longitude = city.longitude,
-                        timeZoneId = city.timeZoneId,
-                        method = method,
-                        fajrOffsetMin = settings.fajrOffsetMin,
-                        dhuhrOffsetMin = settings.dhuhrOffsetMin,
-                        asrOffsetMin = settings.asrOffsetMin,
-                        maghribOffsetMin = settings.maghribOffsetMin,
-                        ishaOffsetMin = settings.ishaOffsetMin,
-                        asrJuristic = juristic,
-                    )
-                    val now = System.currentTimeMillis()
-                    val (nextName, nextMs) = times.nextPrayer(now)
-                    val diffMin = ((nextMs - now).coerceAtLeast(0L) / 60_000L)
-                    val countdown = if (lang == com.example.i18n.AppLanguage.AR) {
-                        "${diffMin / 60} س ${diffMin % 60} د"
-                    } else {
-                        "${diffMin / 60}h ${diffMin % 60}m"
-                    }
-                    val cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone(city.timeZoneId))
-                        .apply { add(java.util.Calendar.DAY_OF_MONTH, settings.hijriOffsetDays) }
-                    val hijri = PrayerTimeCalculator.gregorianToHijri(cal).format(lang.code)
-
-                    fun prayerLabel(p: com.example.domain.PrayerName): String = when (p) {
-                        com.example.domain.PrayerName.FAJR -> com.example.i18n.pickLang(lang, "الفجر", "Fajr", "Fajr")
-                        com.example.domain.PrayerName.SUNRISE -> com.example.i18n.pickLang(lang, "الشروق", "Chorouq", "Sunrise")
-                        com.example.domain.PrayerName.DHUHR -> com.example.i18n.pickLang(lang, "الظهر", "Dhuhr", "Dhuhr")
-                        com.example.domain.PrayerName.ASR -> com.example.i18n.pickLang(lang, "العصر", "Asr", "Asr")
-                        com.example.domain.PrayerName.MAGHRIB -> com.example.i18n.pickLang(lang, "المغرب", "Maghrib", "Maghrib")
-                        com.example.domain.PrayerName.ISHA -> com.example.i18n.pickLang(lang, "العشاء", "Isha", "Isha")
-                    }
-
-                    val cityLabel = if (lang == com.example.i18n.AppLanguage.AR) city.nameAr else city.nameLatin
-                    val summary = listOf(
-                        com.example.domain.PrayerName.FAJR to times.fajrMillis,
-                        com.example.domain.PrayerName.DHUHR to times.dhuhrMillis,
-                        com.example.domain.PrayerName.ASR to times.asrMillis,
-                        com.example.domain.PrayerName.MAGHRIB to times.maghribMillis,
-                        com.example.domain.PrayerName.ISHA to times.ishaMillis,
-                    ).joinToString(" · ") { (p, ms) -> "${prayerLabel(p)} ${times.formatTime(ms)}" }
-
-                    val clickIntent = Intent(appCtx, MainActivity::class.java)
-                    val pendingIntent = PendingIntent.getActivity(
-                        appCtx, 0, clickIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                    )
-
-                    appWidgetIds.forEach { widgetId ->
-                        val views = RemoteViews(appCtx.packageName, R.layout.widget_prayer).apply {
-                            setTextViewText(R.id.widget_city, cityLabel)
-                            setTextViewText(R.id.widget_hijri, hijri)
-                            setTextViewText(R.id.widget_next_prayer, "${prayerLabel(nextName)} · ${times.formatTime(nextMs)}")
-                            setTextViewText(R.id.widget_countdown, countdown)
-                            setTextViewText(R.id.widget_all_prayers, summary)
-                            setOnClickPendingIntent(R.id.widget_root, pendingIntent)
-                        }
-                        appWidgetManager.updateAppWidget(widgetId, views)
-                    }
-                }
+                runCatching { renderWidgets(appCtx, appWidgetManager, appWidgetIds) }
             } finally {
                 pending.finish()
             }
         }.start()
+    }
+
+    private fun renderWidgets(appCtx: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        val settings = runBlocking { UserPreferencesRepository(appCtx).settingsFlow.first() }
+        val lang = settings.language
+        val allCities = IslamicCatalogExtras.allCities
+        val city = allCities.find { it.id == settings.selectedCityId } ?: allCities.first()
+        val method = PrayerMethod.fromId(settings.calculationMethodId)
+        val juristic = AsrJuristic.fromId(settings.asrJuristic)
+        val times = PrayerTimeCalculator.calculate(
+            latitude = city.latitude,
+            longitude = city.longitude,
+            timeZoneId = city.timeZoneId,
+            method = method,
+            fajrOffsetMin = settings.fajrOffsetMin,
+            dhuhrOffsetMin = settings.dhuhrOffsetMin,
+            asrOffsetMin = settings.asrOffsetMin,
+            maghribOffsetMin = settings.maghribOffsetMin,
+            ishaOffsetMin = settings.ishaOffsetMin,
+            asrJuristic = juristic,
+        )
+        val now = System.currentTimeMillis()
+        val (nextName, nextMs) = times.nextPrayer(now)
+        val remainingMs = (nextMs - now).coerceAtLeast(0L)
+        val diffMin = remainingMs / 60_000L
+        val staticCountdown = if (lang == AppLanguage.AR) {
+            "${diffMin / 60} س ${diffMin % 60} د"
+        } else {
+            "${diffMin / 60}h ${diffMin % 60}m"
+        }
+
+        val cal = Calendar.getInstance(TimeZone.getTimeZone(city.timeZoneId))
+            .apply { add(Calendar.DAY_OF_MONTH, settings.hijriOffsetDays) }
+        val hijri = PrayerTimeCalculator.gregorianToHijri(cal).format(lang.code)
+
+        fun prayerLabel(p: PrayerName): String = when (p) {
+            PrayerName.FAJR -> pickLang(lang, "الفجر", "Fajr", "Fajr")
+            PrayerName.SUNRISE -> pickLang(lang, "الشروق", "Chorouq", "Sunrise")
+            PrayerName.DHUHR -> pickLang(lang, "الظهر", "Dhuhr", "Dhuhr")
+            PrayerName.ASR -> pickLang(lang, "العصر", "Asr", "Asr")
+            PrayerName.MAGHRIB -> pickLang(lang, "المغرب", "Maghrib", "Maghrib")
+            PrayerName.ISHA -> pickLang(lang, "العشاء", "Isha", "Isha")
+        }
+
+        val cityLabel = if (lang == AppLanguage.AR) city.nameAr else city.nameLatin
+        val brandLabel = pickLang(lang, "بِسْمِ اللَّهِ", "BISMILLAH", "BISMILLAH")
+        val remainingLabel = pickLang(lang, "المتبقي", "Reste", "Left")
+        val quranLabel = pickLang(lang, "القرآن", "Coran", "Quran")
+        val qiblaLabel = pickLang(lang, "القبلة", "Qibla", "Qibla")
+        val companionLabel = pickLang(lang, "الرفيق", "Compagnon", "Companion")
+        val tasbihLabel = pickLang(lang, "تسبيح", "Tasbih", "Tasbih")
+
+        val summary = listOf(
+            PrayerName.FAJR to times.fajrMillis,
+            PrayerName.DHUHR to times.dhuhrMillis,
+            PrayerName.ASR to times.asrMillis,
+            PrayerName.MAGHRIB to times.maghribMillis,
+            PrayerName.ISHA to times.ishaMillis,
+        ).joinToString(" · ") { (p, ms) -> "${prayerLabel(p)} ${times.formatTime(ms)}" }
+
+        val refreshPi = PendingIntent.getBroadcast(
+            appCtx, 8001,
+            Intent(appCtx, PrayerWidgetProvider::class.java).apply { action = ACTION_REFRESH },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val opacityPi = PendingIntent.getBroadcast(
+            appCtx, 8002,
+            Intent(appCtx, PrayerWidgetProvider::class.java).apply { action = ACTION_CYCLE_OPACITY },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val openPrayersPi = WidgetStyleHelper.openRouteIntent(appCtx, 8003, "prayer")
+        val openQuranPi = WidgetStyleHelper.openRouteIntent(appCtx, 8004, "quran")
+        val openQiblaPi = WidgetStyleHelper.openRouteIntent(appCtx, 8005, "qibla")
+        val openCompanionPi = WidgetStyleHelper.openRouteIntent(appCtx, 8006, "adhkar")
+        val openTasbihPi = WidgetStyleHelper.openRouteIntent(appCtx, 8007, "tasbih")
+
+        val chronoBase = SystemClock.elapsedRealtime() + remainingMs
+
+        appWidgetIds.forEach { widgetId ->
+            val views = RemoteViews(appCtx.packageName, R.layout.widget_prayer).apply {
+                val palette = WidgetStyleHelper.applyGlassBackground(this, settings)
+
+                setTextViewText(R.id.widget_brand, brandLabel)
+                setTextColor(R.id.widget_brand, palette.secondaryTextColor)
+
+                setTextViewText(R.id.widget_city, cityLabel)
+                setTextColor(R.id.widget_city, palette.accentTextColor)
+
+                setTextViewText(R.id.widget_hijri, hijri)
+                setTextColor(R.id.widget_hijri, palette.secondaryTextColor)
+
+                setTextViewText(R.id.widget_next_prayer, "${prayerLabel(nextName)} · ${times.formatTime(nextMs)}")
+                setTextColor(R.id.widget_next_prayer, palette.primaryTextColor)
+
+                setTextViewText(R.id.widget_remaining_label, remainingLabel)
+                setTextColor(R.id.widget_remaining_label, palette.accentTextColor)
+
+                setTextViewText(R.id.widget_all_prayers, summary)
+                setTextColor(R.id.widget_all_prayers, palette.secondaryTextColor)
+
+                setTextColor(R.id.widget_btn_opacity, palette.accentTextColor)
+                setTextColor(R.id.widget_btn_refresh, palette.primaryTextColor)
+
+                setTextViewText(R.id.widget_action_quran, quranLabel)
+                setTextColor(R.id.widget_action_quran, palette.pillTextColor)
+                setTextViewText(R.id.widget_action_qibla, qiblaLabel)
+                setTextColor(R.id.widget_action_qibla, palette.pillTextColor)
+                setTextViewText(R.id.widget_action_adhkar, companionLabel)
+                setTextColor(R.id.widget_action_adhkar, palette.pillTextColor)
+                setTextViewText(R.id.widget_action_tasbih, tasbihLabel)
+                setTextColor(R.id.widget_action_tasbih, palette.pillTextColor)
+
+                if (settings.widgetShowCountdownSeconds && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    setViewVisibility(R.id.widget_chronometer, View.VISIBLE)
+                    setViewVisibility(R.id.widget_countdown, View.GONE)
+                    setChronometerCountDown(R.id.widget_chronometer, true)
+                    setChronometer(R.id.widget_chronometer, chronoBase, null, true)
+                    setTextColor(R.id.widget_chronometer, palette.primaryTextColor)
+                } else {
+                    setViewVisibility(R.id.widget_chronometer, View.GONE)
+                    setViewVisibility(R.id.widget_countdown, View.VISIBLE)
+                    setTextViewText(R.id.widget_countdown, staticCountdown)
+                    setTextColor(R.id.widget_countdown, palette.primaryTextColor)
+                }
+
+                // Interactive actions
+                setOnClickPendingIntent(R.id.widget_prayer_hero, openPrayersPi)
+                setOnClickPendingIntent(R.id.widget_root, openPrayersPi)
+                setOnClickPendingIntent(R.id.widget_btn_refresh, refreshPi)
+                setOnClickPendingIntent(R.id.widget_btn_opacity, opacityPi)
+                setOnClickPendingIntent(R.id.widget_action_quran, openQuranPi)
+                setOnClickPendingIntent(R.id.widget_action_qibla, openQiblaPi)
+                setOnClickPendingIntent(R.id.widget_action_adhkar, openCompanionPi)
+                setOnClickPendingIntent(R.id.widget_action_tasbih, openTasbihPi)
+            }
+            appWidgetManager.updateAppWidget(widgetId, views)
+        }
     }
 }

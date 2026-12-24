@@ -1,40 +1,83 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widget_adhkar_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:padding="14dp"
-    android:background="#F8F3EA"
+    android:layoutDirection="rtl"
     tools:ignore="Overdraw">
 
-    <TextView
-        android:id="@+id/widget_adhkar_label"
+    <ImageView
+        android:id="@+id/widget_bg_tint"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="الأذكار"
-        android:textColor="#6B4C35"
-        android:textSize="12sp"
-        android:textStyle="bold" />
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/bg_widget_tint_emerald"
+        android:contentDescription="@null" />
 
-    <TextView
-        android:id="@+id/widget_adhkar_text"
+    <ViewFlipper
+        android:id="@+id/widget_motif_flipper"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:text="سُبْحَانَ اللَّهِ وَبِحَمْدِهِ"
-        android:textColor="#241D16"
-        android:textSize="16sp"
-        android:maxLines="2"
-        android:ellipsize="end" />
+        android:layout_height="match_parent"
+        android:autoStart="true"
+        android:flipInterval="1900">
+        <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:src="@drawable/ic_motif_star_0" android:contentDescription="@null" />
+        <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:src="@drawable/ic_motif_star_1" android:contentDescription="@null" />
+        <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:src="@drawable/ic_motif_star_2" android:contentDescription="@null" />
+        <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:src="@drawable/ic_motif_star_3" android:contentDescription="@null" />
+    </ViewFlipper>
 
-    <TextView
-        android:id="@+id/widget_adhkar_source"
+    <ImageView
+        android:id="@+id/widget_motif_static"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:text="Sahih Muslim 2692"
-        android:textColor="#846B4F"
-        android:textSize="11sp" />
-</LinearLayout>
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:src="@drawable/ic_motif_star_0"
+        android:visibility="gone"
+        android:contentDescription="@null" />
+
+    <ImageView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/bg_widget_glass_border"
+        android:contentDescription="@null" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="14dp">
+
+        <TextView
+            android:id="@+id/widget_adhkar_label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="أذكار اللحظة"
+            android:textColor="#DFB753"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_adhkar_text"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:text="سُبْحَانَ اللَّهِ وَبِحَمْدِهِ"
+            android:textColor="#FFFFFF"
+            android:textSize="15sp"
+            android:maxLines="2"
+            android:ellipsize="end" />
+
+        <TextView
+            android:id="@+id/widget_adhkar_source"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="صحيح مسلم 2692"
+            android:textColor="#D7ECE5"
+            android:textSize="10sp" />
+    </LinearLayout>
+</FrameLayout>

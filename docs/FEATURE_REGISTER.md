@@ -1,10 +1,12 @@
 # Registre des fonctionnalités — BISMILLAH (بسم الله)
 
-Dernière vérification : **2026-12-23** · Suite de tests : **81 / 81 réussis** (`15` suites, `0` échec, `0` erreur, `0` ignoré) · Lint : **0 erreur** (`76` avertissements) · APK debug : **32 302 569 octets** (`30,81 Mo`) · SHA-256 : `1d08352ca85d8fe56e028acc2400d2fffcbb69e6ebe8d11c25e11ce08ae270f9`
+Dernière vérification : **2026-12-24** · Suite de tests : **85 / 85 réussis** (`16` suites, `0` échec, `0` erreur, `0` ignoré) · Lint : **0 erreur** (`115` avertissements) · APK debug : **32 537 303 octets** (`31,03 Mo`) · SHA-256 : `4f4f87ee7c1463ade918f5c5eae2e7ce073324d863e8413d1440dfd7f786fa30`
 
 | Fonctionnalité | Statut | Preuve / Détails |
 |---|---|---|
 | Identité officielle **BISMILLAH — بسم الله** | **Opérationnelle** | `strings.xml`, `metadata.json`, notifications, UI ; `applicationId = com.aistudio.rafiqislam.kqmwzp` préservé |
+| **Arabe langue principale par défaut & traductions à la demande** | **Opérationnelle et testée** | `UserSettings(language = AR, showTranslationFr = false, showTranslationEn = false)`, `LocalStrings` AR, bouton « الترجمات » dépliable (`QuranReaderScreen`), `CompanionScreen` & `HomeScreen` purgés des textes FR résiduels, `ArabicAndWidgetTest` |
+| **5 Widgets vitrés transparents, interactifs, à motifs géométriques animés & compte à rebours en direct** | **Opérationnelle et testée** | `WidgetStyleHelper`, `ViewFlipper` 4 trames (`ic_motif_star_0..3.xml`), `Chronometer` décomptant à la seconde, transparence continue 10–95 %, 4 thèmes (`زمردي`/`ليلي`/`ذهبي`/`لؤلؤي`), boutons directs (`القرآن`, `القبلة`, `الرفيق`, `تسبيح`, `◐`, `⟳`, `⇄`), Studio de preview live (`WidgetGalleryScreen`), routage `extra_open_route` réparé dans `MainActivity`, `ArabicAndWidgetTest` (4/4) |
 | Coran Hafs & Warsh 100 % hors ligne (114 / 6 236) | **Opérationnelle et testée** | `RafiqIntegrityTest` + `RafiqV9Test` + 4 assets vérifiés dans l'APK + `11` polices TTF |
 | Appui long sur verset (`آية`) + `AyahStudySheet` 6 onglets + **comparaison 2 Tafsirs** | **Opérationnelle** | Mode Versets & Mushaf, sélecteur secondaire indépendant (`tafsir_compare_toggle`), cache `tafsir_cache` Room v5 |
 | IA Universelle multi-connexions & Keystore chiffré | **Opérationnelle et testée** | `AiUniversalClientTest` (5/5) : découverte dynamique, HTTPS/anti-redirection, annulation coroutine, failover 429 vs 401, détection clé illisible |

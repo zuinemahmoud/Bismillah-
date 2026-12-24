@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp"
+    android:height="140dp"
+    android:viewportWidth="240"
+    android:viewportHeight="140">
+    <!-- Subtle geometric outer ring + 8-point Rub el Hizb star rotated 0° -->
+    <group
+        android:pivotX="195"
+        android:pivotY="28"
+        android:rotation="0">
+        <path
+            android:pathData="M195,-30 A58,58 0 1,0 195,86 A58,58 0 1,0 195,-30 Z"
+            android:strokeWidth="1.0"
+            android:strokeColor="#38DFB753"
+            android:fillColor="#00000000" />
+        <path
+            android:pathData="M161,-6 L229,-6 L229,62 L161,62 Z"
+            android:strokeWidth="1.1"
+            android:strokeColor="#44DFB753"
+            android:fillColor="#08DFB753" />
+        <path
+            android:pathData="M195,-20 L243,28 L195,76 L147,28 Z"
+            android:strokeWidth="1.1"
+            android:strokeColor="#44FFFFFF"
+            android:fillColor="#08FFFFFF" />
+        <path
+            android:pathData="M195,2 A26,26 0 1,0 195,54 A26,26 0 1,0 195,2 Z"
+            android:strokeWidth="0.9"
+            android:strokeColor="#55DFB753"
+            android:fillColor="#00000000" />
+    </group>
+    <!-- Soft bottom-left arabesque rosette -->
+    <group
+        android:pivotX="28"
+        android:pivotY="122"
+        android:rotation="10">
+        <path
+            android:pathData="M28,82 L68,122 L28,162 L-12,122 Z"
+            android:strokeWidth="0.9"
+            android:strokeColor="#2EFFFFFF"
+            android:fillColor="#06FFFFFF" />
+        <path
+            android:pathData="M0,94 L56,94 L56,150 L0,150 Z"
+            android:strokeWidth="0.9"
+            android:strokeColor="#30DFB753"
+            android:fillColor="#00000000" />
+    </group>
+    <!-- Twinkling geometric stars -->
+    <path
+        android:pathData="M108,20 L110,25 L115,27 L110,29 L108,34 L106,29 L101,27 L106,25 Z"
+        android:fillColor="#55DFB753" />
+    <path
+        android:pathData="M62,38 L63.5,41.5 L67,43 L63.5,44.5 L62,48 L60.5,44.5 L57,43 L60.5,41.5 Z"
+        android:fillColor="#2EFFFFFF" />
+</vector>

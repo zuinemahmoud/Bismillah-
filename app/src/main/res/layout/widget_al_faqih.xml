@@ -1,31 +1,72 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widget_faqih_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:gravity="center_vertical"
-    android:padding="14dp"
-    android:background="#283A63"
+    android:layoutDirection="rtl"
     tools:ignore="Overdraw">
 
-    <TextView
-        android:id="@+id/widget_faqih_title"
+    <ImageView
+        android:id="@+id/widget_bg_tint"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="الفقيه · Al-Faqih"
-        android:textColor="#DCC078"
-        android:textSize="15sp"
-        android:textStyle="bold" />
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/bg_widget_tint_midnight"
+        android:contentDescription="@null" />
 
-    <TextView
-        android:id="@+id/widget_faqih_sub"
+    <ViewFlipper
+        android:id="@+id/widget_motif_flipper"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="Tap to ask a documented question"
-        android:textColor="#E3E8F4"
-        android:textSize="12sp"
-        android:maxLines="2" />
-</LinearLayout>
+        android:layout_height="match_parent"
+        android:autoStart="true"
+        android:flipInterval="1700">
+        <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:src="@drawable/ic_motif_star_0" android:contentDescription="@null" />
+        <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:src="@drawable/ic_motif_star_1" android:contentDescription="@null" />
+        <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:src="@drawable/ic_motif_star_2" android:contentDescription="@null" />
+        <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:src="@drawable/ic_motif_star_3" android:contentDescription="@null" />
+    </ViewFlipper>
+
+    <ImageView
+        android:id="@+id/widget_motif_static"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:src="@drawable/ic_motif_star_0"
+        android:visibility="gone"
+        android:contentDescription="@null" />
+
+    <ImageView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/bg_widget_glass_border"
+        android:contentDescription="@null" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:gravity="center_vertical"
+        android:padding="14dp">
+
+        <TextView
+            android:id="@+id/widget_faqih_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="الفقيه · مساعد توثيقي"
+            android:textColor="#DFB753"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_faqih_sub"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="اضغط لطرح سؤال موثق"
+            android:textColor="#E3E8F4"
+            android:textSize="11sp"
+            android:maxLines="2" />
+    </LinearLayout>
+</FrameLayout>

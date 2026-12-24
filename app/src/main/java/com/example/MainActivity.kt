@@ -105,21 +105,37 @@ private sealed class ActiveScreen {
 }
 
 class MainActivity : ComponentActivity() {
+    private val pendingWidgetRoute = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         // STEP 1: Configure Firebase App Check with launch intent before UI, ViewModels, or Firebase calls
         configureAppCheck(this, intent)
+        pendingWidgetRoute.value = intent?.getStringExtra("extra_open_route")
 
         enableEdgeToEdge()
         setContent {
-            RafiqAppRoot()
+            RafiqAppRoot(
+                pendingRoute = pendingWidgetRoute.value,
+                onPendingRouteConsumed = { pendingWidgetRoute.value = null }
+            )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingWidgetRoute.value = intent.getStringExtra("extra_open_route")
     }
 }
 
 @Composable
-fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
+fun RafiqAppRoot(
+    viewModel: RafiqViewModel = viewModel(),
+    pendingRoute: String? = null,
+    onPendingRouteConsumed: () -> Unit = {},
+) {
     val context = LocalContext.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val surahs by viewModel.surahs.collectAsStateWithLifecycle()
@@ -212,6 +228,13 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
                         )
                     }
             }
+        }
+    }
+
+    LaunchedEffect(pendingRoute) {
+        if (!pendingRoute.isNullOrBlank()) {
+            navigateRoute(pendingRoute)
+            onPendingRouteConsumed()
         }
     }
 
@@ -458,6 +481,13 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
 
                         is ActiveScreen.Widgets -> com.example.ui.screens.WidgetGalleryScreen(
                             lang = settings.language,
+                            settings = settings,
+                            prayerTimes = prayerTimes,
+                            onSetOpacity = { viewModel.setWidgetOpacityPercent(it) },
+                            onSetThemeKey = { viewModel.setWidgetThemeKey(it) },
+                            onSetAnimatedMotifs = { viewModel.setWidgetAnimatedMotifs(it) },
+                            onSetShowCountdownSeconds = { viewModel.setWidgetShowCountdownSeconds(it) },
+                            onRefreshWidgets = { viewModel.refreshWidgetsNow() },
                             onBack = { activeScreen = ActiveScreen.Settings }
                         )
 

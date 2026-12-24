@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.map
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "rafiq_preferences")
 
 data class UserSettings(
-    val language: AppLanguage = AppLanguage.FR,
+    val language: AppLanguage = AppLanguage.AR,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val themePalette: ThemePalette = ThemePalette.SAGE_GREEN,
     val arabicFont: ArabicFontChoice = ArabicFontChoice.AMIRI,
@@ -28,7 +28,7 @@ data class UserSettings(
     val lineHeightMultiplier: Float = 1.95f,
     val highContrast: Boolean = false,
     val nightComfortWarmth: Boolean = false,
-    val showTranslationFr: Boolean = true,
+    val showTranslationFr: Boolean = false,
     val showTranslationEn: Boolean = false,
     val tajwidColorsEnabled: Boolean = false,
     val activeReciterId: String = "ar.alafasy",
@@ -160,6 +160,11 @@ data class UserSettings(
     val favoriteHadithIds: Set<String> = emptySet(),
     val zakatHistoryJson: String = "",
     val completedLearningSteps: Set<String> = emptySet(),
+    // Glassmorphic animated widget customization
+    val widgetOpacityPercent: Int = 45,
+    val widgetThemeKey: String = "emerald_glass",
+    val widgetAnimatedMotifs: Boolean = true,
+    val widgetShowCountdownSeconds: Boolean = true,
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -301,11 +306,15 @@ class UserPreferencesRepository(private val context: Context) {
         val FAVORITE_HADITH_IDS = stringPreferencesKey("favorite_hadith_ids")
         val ZAKAT_HISTORY_JSON = stringPreferencesKey("zakat_history_json")
         val COMPLETED_LEARNING_STEPS = stringPreferencesKey("completed_learning_steps")
+        val WIDGET_OPACITY_PERCENT = intPreferencesKey("widget_opacity_percent")
+        val WIDGET_THEME_KEY = stringPreferencesKey("widget_theme_key")
+        val WIDGET_ANIMATED_MOTIFS = booleanPreferencesKey("widget_animated_motifs")
+        val WIDGET_SHOW_COUNTDOWN_SECONDS = booleanPreferencesKey("widget_show_countdown_seconds")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { p ->
         UserSettings(
-            language = AppLanguage.fromCode(p[Keys.LANGUAGE] ?: "fr"),
+            language = AppLanguage.fromCode(p[Keys.LANGUAGE] ?: "ar"),
             themeMode = ThemeMode.fromKey(p[Keys.THEME_MODE] ?: "system"),
             themePalette = ThemePalette.fromKey(p[Keys.THEME_PALETTE] ?: ThemePalette.SAGE_GREEN.key),
             arabicFont = ArabicFontChoice.fromKey(p[Keys.ARABIC_FONT] ?: "amiri"),
@@ -314,7 +323,7 @@ class UserPreferencesRepository(private val context: Context) {
             lineHeightMultiplier = p[Keys.LINE_HEIGHT] ?: 1.95f,
             highContrast = p[Keys.HIGH_CONTRAST] ?: false,
             nightComfortWarmth = p[Keys.NIGHT_COMFORT] ?: false,
-            showTranslationFr = p[Keys.SHOW_TR_FR] ?: true,
+            showTranslationFr = p[Keys.SHOW_TR_FR] ?: false,
             showTranslationEn = p[Keys.SHOW_TR_EN] ?: false,
             tajwidColorsEnabled = p[Keys.TAJWID_COLORS] ?: false,
             activeReciterId = p[Keys.RECITER_ID] ?: "ar.alafasy",
@@ -453,6 +462,10 @@ class UserPreferencesRepository(private val context: Context) {
             favoriteHadithIds = p[Keys.FAVORITE_HADITH_IDS]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet(),
             zakatHistoryJson = p[Keys.ZAKAT_HISTORY_JSON] ?: "",
             completedLearningSteps = p[Keys.COMPLETED_LEARNING_STEPS]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet(),
+            widgetOpacityPercent = (p[Keys.WIDGET_OPACITY_PERCENT] ?: 45).coerceIn(10, 95),
+            widgetThemeKey = p[Keys.WIDGET_THEME_KEY] ?: "emerald_glass",
+            widgetAnimatedMotifs = p[Keys.WIDGET_ANIMATED_MOTIFS] ?: true,
+            widgetShowCountdownSeconds = p[Keys.WIDGET_SHOW_COUNTDOWN_SECONDS] ?: true,
         )
     }
 
@@ -739,6 +752,22 @@ class UserPreferencesRepository(private val context: Context) {
         p[Keys.COMPLETED_LEARNING_STEPS] = current.joinToString(",")
     }
 
+    suspend fun setWidgetOpacityPercent(percent: Int) = context.dataStore.edit { p ->
+        p[Keys.WIDGET_OPACITY_PERCENT] = percent.coerceIn(10, 95)
+    }
+
+    suspend fun setWidgetThemeKey(themeKey: String) = context.dataStore.edit { p ->
+        p[Keys.WIDGET_THEME_KEY] = themeKey
+    }
+
+    suspend fun setWidgetAnimatedMotifs(enabled: Boolean) = context.dataStore.edit { p ->
+        p[Keys.WIDGET_ANIMATED_MOTIFS] = enabled
+    }
+
+    suspend fun setWidgetShowCountdownSeconds(enabled: Boolean) = context.dataStore.edit { p ->
+        p[Keys.WIDGET_SHOW_COUNTDOWN_SECONDS] = enabled
+    }
+
     suspend fun resetHomeLayoutDefaults() = context.dataStore.edit { p ->
         p[Keys.HOME_LAYOUT_PRESET] = "complete"
         p[Keys.HOME_CARD_ORDER] = ""
@@ -792,7 +821,7 @@ class UserPreferencesRepository(private val context: Context) {
      * NEVER touches AI connection credentials or Keystore material.
      */
     suspend fun restoreBackupPreferences(p: org.json.JSONObject) = context.dataStore.edit { prefs ->
-        if (p.has("language")) prefs[Keys.LANGUAGE] = AppLanguage.fromCode(p.optString("language", "fr")).code
+        if (p.has("language")) prefs[Keys.LANGUAGE] = AppLanguage.fromCode(p.optString("language", "ar")).code
         if (p.has("themeMode")) prefs[Keys.THEME_MODE] = ThemeMode.fromKey(p.optString("themeMode", "system")).key
         if (p.has("themePalette")) prefs[Keys.THEME_PALETTE] = ThemePalette.fromKey(p.optString("themePalette", ThemePalette.SAGE_GREEN.key)).key
         if (p.has("highContrast")) prefs[Keys.HIGH_CONTRAST] = p.optBoolean("highContrast", false)
@@ -804,7 +833,7 @@ class UserPreferencesRepository(private val context: Context) {
         if (p.has("latinFontScale")) prefs[Keys.LATIN_SCALE] = p.optDouble("latinFontScale", 1.0).toFloat().coerceIn(0.85f, 1.3f)
         if (p.has("lineHeightMultiplier")) prefs[Keys.LINE_HEIGHT] = p.optDouble("lineHeightMultiplier", 1.95).toFloat().coerceIn(1.5f, 2.6f)
         if (p.has("ayahSpacingDp")) prefs[Keys.AYAH_SPACING_DP] = p.optDouble("ayahSpacingDp", 12.0).toFloat().coerceIn(6f, 28f)
-        if (p.has("showTranslationFr")) prefs[Keys.SHOW_TR_FR] = p.optBoolean("showTranslationFr", true)
+        if (p.has("showTranslationFr")) prefs[Keys.SHOW_TR_FR] = p.optBoolean("showTranslationFr", false)
         if (p.has("showTranslationEn")) prefs[Keys.SHOW_TR_EN] = p.optBoolean("showTranslationEn", false)
         if (p.has("tajwidColorsEnabled")) prefs[Keys.TAJWID_COLORS] = p.optBoolean("tajwidColorsEnabled", false)
         if (p.has("wifiOnlyDownloads")) prefs[Keys.WIFI_ONLY] = p.optBoolean("wifiOnlyDownloads", true)

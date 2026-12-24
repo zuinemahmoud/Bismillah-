@@ -1,50 +1,94 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widget_quran_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:padding="14dp"
-    android:background="#FCF8ED"
+    android:layoutDirection="rtl"
     tools:ignore="Overdraw">
 
-    <TextView
-        android:id="@+id/widget_quran_title"
+    <ImageView
+        android:id="@+id/widget_bg_tint"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="القرآن الكريم"
-        android:textColor="#2D604E"
-        android:textSize="12sp"
-        android:textStyle="bold" />
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/bg_widget_tint_emerald"
+        android:contentDescription="@null" />
 
-    <TextView
-        android:id="@+id/widget_quran_position"
+    <ViewFlipper
+        android:id="@+id/widget_motif_flipper"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="Surah 1 · Ayah 1"
-        android:textColor="#1C201C"
-        android:textSize="16sp"
-        android:textStyle="bold" />
+        android:layout_height="match_parent"
+        android:autoStart="true"
+        android:flipInterval="1800">
+        <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:src="@drawable/ic_motif_star_0" android:contentDescription="@null" />
+        <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:src="@drawable/ic_motif_star_1" android:contentDescription="@null" />
+        <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:src="@drawable/ic_motif_star_2" android:contentDescription="@null" />
+        <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:src="@drawable/ic_motif_star_3" android:contentDescription="@null" />
+    </ViewFlipper>
 
-    <TextView
-        android:id="@+id/widget_quran_ayah"
+    <ImageView
+        android:id="@+id/widget_motif_static"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:text="بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
-        android:textColor="#2D604E"
-        android:textSize="15sp"
-        android:maxLines="2"
-        android:ellipsize="end" />
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:src="@drawable/ic_motif_star_0"
+        android:visibility="gone"
+        android:contentDescription="@null" />
 
-    <TextView
-        android:id="@+id/widget_quran_cta"
+    <ImageView
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:text="Tap to resume reading"
-        android:textColor="#6B7448"
-        android:textSize="11sp" />
-</LinearLayout>
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/bg_widget_glass_border"
+        android:contentDescription="@null" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="14dp">
+
+        <TextView
+            android:id="@+id/widget_quran_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="القرآن الكريم · متابعة القراءة"
+            android:textColor="#DFB753"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_quran_position"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="سورة الفاتحة · آية 1"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_quran_ayah"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:text="بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
+            android:textColor="#EEF8F4"
+            android:textSize="15sp"
+            android:maxLines="2"
+            android:ellipsize="end" />
+
+        <TextView
+            android:id="@+id/widget_quran_cta"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="اضغط لمتابعة القراءة"
+            android:textColor="#DFB753"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+</FrameLayout>

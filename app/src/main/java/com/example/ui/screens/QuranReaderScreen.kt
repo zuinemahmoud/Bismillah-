@@ -161,6 +161,7 @@ fun QuranReaderScreen(
     }
     var isFullscreen by remember { mutableStateOf(false) }
     var showRiwayaSheet by remember { mutableStateOf(false) }
+    var showTranslationsPanel by remember { mutableStateOf(settings.showTranslationFr || settings.showTranslationEn) }
     var selectedAyah by remember { mutableStateOf<AyahEntity?>(null) }
     var studyAyah by remember { mutableStateOf<AyahEntity?>(null) }
     var showTafsirFor by remember { mutableStateOf<AyahEntity?>(null) }
@@ -345,7 +346,8 @@ fun QuranReaderScreen(
             }
         }
 
-        // Translation / Memorization / Zoom bar (FR & EN remain toggleable in both modes)
+        // Clean Arabic-first toolbar: FR/EN appear ONLY when user taps Translations
+        val anyTranslationOn = settings.showTranslationFr || settings.showTranslationEn
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -354,14 +356,19 @@ fun QuranReaderScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             FilterChip(
-                selected = settings.showTranslationFr,
-                onClick = { viewModel.setShowTranslationFr(!settings.showTranslationFr) },
-                label = { Text("FR") }
-            )
-            FilterChip(
-                selected = settings.showTranslationEn,
-                onClick = { viewModel.setShowTranslationEn(!settings.showTranslationEn) },
-                label = { Text("EN") }
+                selected = showTranslationsPanel || anyTranslationOn,
+                onClick = { showTranslationsPanel = !showTranslationsPanel },
+                label = {
+                    Text(
+                        com.example.i18n.pickLang(
+                            settings.language,
+                            "الترجمات",
+                            "Traductions",
+                            "Translations"
+                        )
+                    )
+                },
+                modifier = Modifier.testTag("reader_translations_toggle")
             )
             FilterChip(
                 selected = hifzMaskLevel > 0,
@@ -372,8 +379,8 @@ fun QuranReaderScreen(
                 label = {
                     Text(
                         when (hifzMaskLevel) {
-                            1 -> "Hifz 1/2"
-                            2 -> "Hifz •••"
+                            1 -> com.example.i18n.pickLang(settings.language, "حفظ ½", "Hifz 1/2", "Hifz 1/2")
+                            2 -> com.example.i18n.pickLang(settings.language, "حفظ •••", "Hifz •••", "Hifz •••")
                             else -> s.memorization
                         }
                     )
@@ -382,10 +389,32 @@ fun QuranReaderScreen(
             )
             Spacer(Modifier.weight(1f))
             IconButton(onClick = { viewModel.setArabicFontSize(settings.arabicFontSizeSp - 2f) }) {
-                Icon(Icons.Filled.ZoomOut, contentDescription = "Smaller Arabic")
+                Icon(Icons.Filled.ZoomOut, contentDescription = com.example.i18n.pickLang(settings.language, "تصغير الخط", "Réduire", "Smaller Arabic"))
             }
             IconButton(onClick = { viewModel.setArabicFontSize(settings.arabicFontSizeSp + 2f) }) {
-                Icon(Icons.Filled.ZoomIn, contentDescription = "Larger Arabic")
+                Icon(Icons.Filled.ZoomIn, contentDescription = com.example.i18n.pickLang(settings.language, "تكبير الخط", "Agrandir", "Larger Arabic"))
+            }
+        }
+        if (showTranslationsPanel) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = settings.showTranslationFr,
+                    onClick = { viewModel.setShowTranslationFr(!settings.showTranslationFr) },
+                    label = { Text(com.example.i18n.pickLang(settings.language, "الفرنسية (حميد الله)", "Français (Hamidullah)", "French (Hamidullah)")) },
+                    modifier = Modifier.testTag("reader_translation_fr_chip")
+                )
+                FilterChip(
+                    selected = settings.showTranslationEn,
+                    onClick = { viewModel.setShowTranslationEn(!settings.showTranslationEn) },
+                    label = { Text(com.example.i18n.pickLang(settings.language, "الإنجليزية (صحيح)", "Anglais (Saheeh)", "English (Saheeh)")) },
+                    modifier = Modifier.testTag("reader_translation_en_chip")
+                )
             }
         }
         } // end if (!isFullscreen)
@@ -403,12 +432,17 @@ fun QuranReaderScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        "${activeRiwaya.nameFr} non encore téléchargée (affichage temporaire Hafs).",
+                        com.example.i18n.pickLang(
+                            settings.language,
+                            "${activeRiwaya.nameAr} غير محمّلة بعد (عرض مؤقت برواية حفص).",
+                            "${activeRiwaya.nameFr} non encore téléchargée (affichage temporaire Hafs).",
+                            "${activeRiwaya.nameEn} not downloaded yet (temporary Hafs display)."
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = { viewModel.enqueueRiwayaDownload(activeRiwaya.id) }) {
-                        Text("Télécharger")
+                        Text(com.example.i18n.pickLang(settings.language, "تحميل", "Télécharger", "Download"))
                     }
                 }
             }

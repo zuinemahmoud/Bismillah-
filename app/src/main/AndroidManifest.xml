@@ -101,6 +101,8 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.bismillah.WIDGET_PRAYER_REFRESH" />
+                <action android:name="com.example.bismillah.WIDGET_PRAYER_CYCLE_OPACITY" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -127,6 +129,7 @@
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.example.bismillah.WIDGET_TASBIH_INC" />
                 <action android:name="com.example.bismillah.WIDGET_TASBIH_RESET" />
+                <action android:name="com.example.bismillah.WIDGET_TASBIH_NEXT_PHRASE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

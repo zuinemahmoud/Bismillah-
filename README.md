@@ -38,11 +38,11 @@ Application Android islamique complète, trilingue (**العربية RTL / Fran�
 
 - **Toolchain :** Temurin JDK `21` · Gradle Wrapper `9.3.1` · AGP `9.1.1` · Kotlin `2.4.21` · Robolectric `4.16.1` (`@Config(sdk = [36])`) · `minSdk = 24` · `compileSdk/targetSdk = 37`
 - **Corpus (`python3 scripts/ensure_quran_assets.py`) :** **4/4 OK**, déterministes (`mtime=0`), commit Warsh figé (`93e6f64925ae76273520d636fcaaf061129f2316`) et SHA-256 épinglés.
-- **Tests (`./gradlew :app:testDebugUnitTest`) :** **81 / 81 réussis** (`15` suites, 0 échec, 0 erreur, 0 ignoré) — incluant `PropheticCompanionTest` (résolution temporelle prophétique astronomique, score d'émulation Sunnah, 12 Rawatib du Paradis, inspirations instantanées, rituels guidés) et `FinalEnrichmentTest`.
-- **Android Lint (`./gradlew :app:lintDebug`) :** **0 erreur** (`76` avertissements).
+- **Tests (`./gradlew :app:testDebugUnitTest`) :** **85 / 85 réussis** (`16` suites, 0 échec, 0 erreur, 0 ignoré) — incluant `ArabicAndWidgetTest` (arabe langue principale par défaut, traductions masquées jusqu'au clic, 5 widgets vitrés à motifs animés et compte à rebours `Chronometer`).
+- **Android Lint (`./gradlew :app:lintDebug`) :** **0 erreur** (`115` avertissements).
 - **APK debug (`./gradlew :app:assembleDebug`) :** `app/build/outputs/apk/debug/app-debug.apk`
-  - Taille : **32 302 569 octets** (`30,81 Mo`) · Intégrité ZIP : **OK** · `11` polices TTF · 4 assets coraniques vérifiés · `applicationId = com.aistudio.rafiqislam.kqmwzp`
-  - SHA-256 : `1d08352ca85d8fe56e028acc2400d2fffcbb69e6ebe8d11c25e11ce08ae270f9`
+  - Taille : **32 537 303 octets** (`31,03 Mo`) · Intégrité ZIP : **OK** · `4` trames géométriques animées (`ic_motif_star_0..3.xml`) · `applicationId = com.aistudio.rafiqislam.kqmwzp`
+  - SHA-256 : `4f4f87ee7c1463ade918f5c5eae2e7ce073324d863e8413d1440dfd7f786fa30`
   - Registre détaillé : `docs/FEATURE_REGISTER.md` & `docs/BUG_REGISTER.md`
 
 ### Enrichissements : Compagnon Prophétique Autonome & Journée Prophétique (2026-12-23)
