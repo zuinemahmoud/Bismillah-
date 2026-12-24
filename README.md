@@ -38,18 +38,20 @@ Application Android islamique complète, trilingue (**العربية RTL / Fran�
 
 - **Toolchain :** Temurin JDK `21` · Gradle Wrapper `9.3.1` · AGP `9.1.1` · Kotlin `2.4.21` · Robolectric `4.16.1` (`@Config(sdk = [36])`) · `minSdk = 24` · `compileSdk/targetSdk = 37`
 - **Corpus (`python3 scripts/ensure_quran_assets.py`) :** **4/4 OK**, déterministes (`mtime=0`), commit Warsh figé (`93e6f64925ae76273520d636fcaaf061129f2316`) et SHA-256 épinglés.
-- **Tests (`./gradlew :app:testDebugUnitTest`) :** **75 / 75 réussis** (`14` suites, 0 échec, 0 erreur, 0 ignoré) — incluant `FinalEnrichmentTest` (recherche 12 catégories, préréglages/ordre Accueil, Zakat multi-actifs Or/Argent & historique JSON, catalogues enrichis 50+ villes / 18+ adhkar).
+- **Tests (`./gradlew :app:testDebugUnitTest`) :** **81 / 81 réussis** (`15` suites, 0 échec, 0 erreur, 0 ignoré) — incluant `PropheticCompanionTest` (résolution temporelle prophétique astronomique, score d'émulation Sunnah, 12 Rawatib du Paradis, inspirations instantanées, rituels guidés) et `FinalEnrichmentTest`.
 - **Android Lint (`./gradlew :app:lintDebug`) :** **0 erreur** (`76` avertissements).
 - **APK debug (`./gradlew :app:assembleDebug`) :** `app/build/outputs/apk/debug/app-debug.apk`
-  - Taille : **32 258 105 octets** (`30,76 Mo`) · Intégrité ZIP : **OK** · `11` polices TTF · 4 assets coraniques vérifiés · `applicationId = com.aistudio.rafiqislam.kqmwzp`
-  - SHA-256 : `23aa06086b87f0cc356a2c6f18ad678b04c2eb160b7e058fb6768e6b3992e5d7`
+  - Taille : **32 302 569 octets** (`30,81 Mo`) · Intégrité ZIP : **OK** · `11` polices TTF · 4 assets coraniques vérifiés · `applicationId = com.aistudio.rafiqislam.kqmwzp`
+  - SHA-256 : `1d08352ca85d8fe56e028acc2400d2fffcbb69e6ebe8d11c25e11ce08ae270f9`
   - Registre détaillé : `docs/FEATURE_REGISTER.md` & `docs/BUG_REGISTER.md`
 
-### Enrichissements de la Mission Finale (2026-12-23)
-- **Accueil « Ma journée »** (`HomeDashboardModel`) : préréglages `Minimaliste / Complète / Personnalisée`, réorganisation `▲/▼` de 11 cartes, pointage quotidien des 5 prières (`X/5`), cartes Hifz, Al-Faqih et Événements/Vendredi.
-- **Recherche Universelle 12 catégories** : ajout de `ADHKAR`, `HADITH`, `RADIO`, `PODCAST`, `LEARNING_PATH` avec normalisation arabe et routage direct.
-- **Étude, Hadiths, Calendrier, Outils, Apprentissage & Compagnon** : comparaison **2 Tafsirs** côte à côte, filtres/favoris/copie/partage référencé des Hadiths, vue Calendrier **30 jours** + export/partage, **Tasbih** (barre, dhikr perso, 500), **Zakat** multi-actifs Or/Argent + historique + partage (avertissement non-fatwa), mini-quiz **Tajwid**, **9 parcours d'apprentissage** avec progression persistante + fiches, checklist quotidienne persistante (reset minuit) et accès **Al-Kahf (18)** le vendredi.
-- **Correction `CATALOG-01`** : raccordement réel de `IslamicCatalogExtras.allCities` (50+ villes) et `IslamicCatalogExtras.allAdhkar` dans les prières, alarmes, accueil et bibliothèque.
+### Enrichissements : Compagnon Prophétique Autonome & Journée Prophétique (2026-12-23)
+- **Le Compagnon Prophétique (`الرفيق النبوي · CompanionScreen.kt` & `PropheticCompanionModel.kt`)** :
+  - **Résolution autonome en temps réel (6 phases)** : Aube/Bukur, Matinée/Duha, Zawal/Dhuhr, Après-midi/Asr, Maghrib/Famille, Nuit/Witr/Sommeil avec action prioritaire en 1 clic.
+  - **Jauge d'Émulation Prophétique** : calcul automatique du score d'adhésion à la Sunnah, rangs spirituels bienveillants et suivi spécial des 12 Rawatib pour la promesse d'une demeure au Paradis (Muslim 728).
+  - **Générateur d'Inspirations Instantanées** : tirage aléatoire d'actions concrètes du Prophète ﷺ à accomplir immédiatement (nourriture, salâm, éternuement, tasbih, etc.).
+  - **Rituels Pas-à-Pas Guidés** : Coucher Prophétique (6 étapes) et Vendredi Prophétique (5 étapes) avec textes arabes et sources Sahih.
+  - **Programme complet des Sunan quotidiennes** : 25+ Sunan authentiques catégorisées (Prières & Rawâtib, Adhkâr, Comportement & Adab, Nuit & Coucher) avec cases à cocher persistantes (reset minuit) et raccourcis directs vers Coran, Tasbih, Adhkar, Zakat, Prières.
 
 ## Transparence sur les limites externes
 

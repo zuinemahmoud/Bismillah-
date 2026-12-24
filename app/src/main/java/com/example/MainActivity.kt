@@ -433,6 +433,7 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
                         is ActiveScreen.Companion -> CompanionScreen(
                             settings = settings,
                             memorization = memorization,
+                            prayerTimes = prayerTimes,
                             onToggleDailyTask = { key -> viewModel.toggleDailyTaskChecked(key) },
                             onOpenQuranSurah = { s -> activeScreen = ActiveScreen.QuranReader(s, 1) },
                             onNavigateRoute = ::navigateRoute
