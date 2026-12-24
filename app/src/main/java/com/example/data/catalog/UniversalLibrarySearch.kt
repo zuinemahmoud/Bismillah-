@@ -8,6 +8,11 @@ enum class SearchResultType(val labelAr: String, val labelFr: String) {
     BATTLE_EVENT("غزوة / حدث", "Bataille / Événement"),
     LIBRARY_BOOK("كتاب مرجعي", "Livre"),
     DIVINE_NAME("اسم من أسماء الله", "Nom d'Allah"),
+    ADHKAR("أذكار وأدعية", "Adhkar / Dua"),
+    HADITH("حديث شريف", "Hadith (échant.)"),
+    RADIO("إذاعة إسلامية", "Radio"),
+    PODCAST("بودكاست وقصص", "Podcast / Récit"),
+    LEARNING_PATH("مسار تعليمي", "Parcours"),
 }
 
 data class UniversalSearchResult(
@@ -183,6 +188,86 @@ object UniversalLibrarySearch {
                         titleFr = "${n.transliteration} — ${n.fr}",
                         subtitle = n.en,
                         reference = "Asma ul-Husna #${n.number}"
+                    )
+                )
+            }
+        }
+
+        // 8. Adhkar & Duas authentiques (catalogue enrichi)
+        for (d in IslamicCatalogExtras.allAdhkar) {
+            if (matches(q, d.arabic, d.transliteration, d.fr, d.en, d.source, d.category)) {
+                results.add(
+                    UniversalSearchResult(
+                        id = "dhikr_${d.id}",
+                        type = SearchResultType.ADHKAR,
+                        titleAr = d.arabic.take(70),
+                        titleFr = d.fr.take(90),
+                        subtitle = d.transliteration,
+                        reference = d.source
+                    )
+                )
+            }
+        }
+
+        // 9. Hadiths embarqués (échantillons vérifiés clairement signalés)
+        for (h in IslamicCatalog.hadiths) {
+            if (matches(q, h.arabic, h.fr, h.en, h.collection, h.reference, h.grading)) {
+                results.add(
+                    UniversalSearchResult(
+                        id = "hadith_${h.id}",
+                        type = SearchResultType.HADITH,
+                        titleAr = h.arabic.take(70),
+                        titleFr = h.fr.take(90),
+                        subtitle = "${h.collection} · ${h.grading}",
+                        reference = h.reference
+                    )
+                )
+            }
+        }
+
+        // 10. Radios islamiques mondiales HTTPS vérifiées
+        for (r in IslamicRadioCatalog.bundledStations) {
+            if (matches(q, r.nameAr, r.nameFr, r.nameEn, r.descAr, r.descFr, r.source)) {
+                results.add(
+                    UniversalSearchResult(
+                        id = "radio_${r.id}",
+                        type = SearchResultType.RADIO,
+                        titleAr = r.nameAr,
+                        titleFr = r.nameFr,
+                        subtitle = r.descFr,
+                        reference = r.source
+                    )
+                )
+            }
+        }
+
+        // 11. Podcasts & Histoires islamiques (thèmes & presets Archive.org)
+        for (p in PodcastCatalog.archivePresets) {
+            if (matches(q, p.labelAr, p.labelFr, p.query, p.category, p.language)) {
+                results.add(
+                    UniversalSearchResult(
+                        id = "podcast_${p.id}",
+                        type = SearchResultType.PODCAST,
+                        titleAr = p.labelAr,
+                        titleFr = p.labelFr,
+                        subtitle = "Archive.org · ${p.language.uppercase()}",
+                        reference = PodcastCatalog.contentKindLabel(p.contentKind)
+                    )
+                )
+            }
+        }
+
+        // 12. Parcours d'apprentissage structurés
+        for (lp in learningPaths) {
+            if (matches(q, lp.titleAr, lp.titleFr, lp.titleEn, lp.level, lp.steps.joinToString(" "))) {
+                results.add(
+                    UniversalSearchResult(
+                        id = "learning_${lp.id}",
+                        type = SearchResultType.LEARNING_PATH,
+                        titleAr = lp.titleAr,
+                        titleFr = lp.titleFr,
+                        subtitle = "${lp.level} · ${lp.steps.size} étapes",
+                        reference = "Module Apprentissage"
                     )
                 )
             }

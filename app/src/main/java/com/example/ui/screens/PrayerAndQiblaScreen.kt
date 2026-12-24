@@ -101,7 +101,8 @@ fun PrayerAndQiblaScreen(
     val s = LocalStrings.current
     val context = LocalContext.current
     var tabIndex by remember { mutableIntStateOf(if (startOnQibla) 1 else 0) }
-    val city = IslamicCatalog.cities.find { it.id == settings.selectedCityId } ?: IslamicCatalog.cities.first()
+    val city = com.example.data.catalog.IslamicCatalogExtras.allCities.find { it.id == settings.selectedCityId }
+        ?: com.example.data.catalog.IslamicCatalogExtras.allCities.first()
 
     val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
@@ -160,26 +161,47 @@ fun PrayerAndQiblaScreen(
                     }
                 }
 
-                // 5 prayers detailed rows
+                // 5 prayers detailed rows with daily check-off toggle
                 items(prayerTimes.listOfFive()) { (name, ms) ->
                     val isNext = name == nextPair.first
+                    val isChecked = name.name in settings.dailyPrayersChecked
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { viewModel.toggleDailyPrayerChecked(name.name) },
                         shape = RoundedCornerShape(16.dp),
-                        color = if (isNext) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(if (isNext) 1.4.dp else 0.6.dp, if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+                        color = when {
+                            isNext -> MaterialTheme.colorScheme.primaryContainer
+                            isChecked -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+                            else -> MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                        border = BorderStroke(
+                            if (isNext) 1.4.dp else 0.6.dp,
+                            if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                        )
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
-                                prayerDisplayName(name, s),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = if (isChecked) "✓" else "○",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = if (isChecked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    prayerDisplayName(name, s),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                             Text(
                                 prayerTimes.formatTime(ms),
                                 style = MaterialTheme.typography.titleLarge,
@@ -196,7 +218,7 @@ fun PrayerAndQiblaScreen(
                     Text(s.cityLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(IslamicCatalog.cities, key = { it.id }) { c ->
+                        items(com.example.data.catalog.IslamicCatalogExtras.allCities, key = { it.id }) { c ->
                             FilterChip(
                                 selected = c.id == settings.selectedCityId,
                                 onClick = { viewModel.setCity(c.id) },

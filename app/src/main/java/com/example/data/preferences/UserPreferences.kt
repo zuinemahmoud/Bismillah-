@@ -149,6 +149,17 @@ data class UserSettings(
     val ttsArabicVoiceName: String = "",
     val ttsSpeechRate: Float = 0.95f,
     val seenTutorials: Set<String> = emptySet(),
+    // Final Enrichment: Home presets & ordering, daily tracking, Hadith favs, Zakat history, Learning progress
+    val homeLayoutPreset: String = "complete",
+    val homeCardOrderCsv: String = "",
+    val homeShowHifz: Boolean = true,
+    val homeShowFaqih: Boolean = true,
+    val homeShowEvents: Boolean = true,
+    val dailyPrayersChecked: Set<String> = emptySet(),
+    val dailyTasksChecked: Set<String> = emptySet(),
+    val favoriteHadithIds: Set<String> = emptySet(),
+    val zakatHistoryJson: String = "",
+    val completedLearningSteps: Set<String> = emptySet(),
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -278,6 +289,18 @@ class UserPreferencesRepository(private val context: Context) {
         val TTS_ARABIC_VOICE = stringPreferencesKey("tts_arabic_voice")
         val TTS_SPEECH_RATE = floatPreferencesKey("tts_speech_rate")
         val SEEN_TUTORIALS = stringPreferencesKey("seen_tutorials")
+        val HOME_LAYOUT_PRESET = stringPreferencesKey("home_layout_preset")
+        val HOME_CARD_ORDER = stringPreferencesKey("home_card_order_csv")
+        val HOME_SHOW_HIFZ = booleanPreferencesKey("home_show_hifz")
+        val HOME_SHOW_FAQIH = booleanPreferencesKey("home_show_faqih")
+        val HOME_SHOW_EVENTS = booleanPreferencesKey("home_show_events")
+        val DAILY_PRAYERS_DATE = stringPreferencesKey("daily_prayers_date")
+        val DAILY_PRAYERS_SET = stringPreferencesKey("daily_prayers_set")
+        val DAILY_TASKS_DATE = stringPreferencesKey("daily_tasks_date")
+        val DAILY_TASKS_SET = stringPreferencesKey("daily_tasks_set")
+        val FAVORITE_HADITH_IDS = stringPreferencesKey("favorite_hadith_ids")
+        val ZAKAT_HISTORY_JSON = stringPreferencesKey("zakat_history_json")
+        val COMPLETED_LEARNING_STEPS = stringPreferencesKey("completed_learning_steps")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { p ->
@@ -416,6 +439,20 @@ class UserPreferencesRepository(private val context: Context) {
             seenTutorials = p[Keys.SEEN_TUTORIALS]
                 ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
                 ?: emptySet(),
+            homeLayoutPreset = p[Keys.HOME_LAYOUT_PRESET] ?: "complete",
+            homeCardOrderCsv = p[Keys.HOME_CARD_ORDER] ?: "",
+            homeShowHifz = p[Keys.HOME_SHOW_HIFZ] ?: true,
+            homeShowFaqih = p[Keys.HOME_SHOW_FAQIH] ?: true,
+            homeShowEvents = p[Keys.HOME_SHOW_EVENTS] ?: true,
+            dailyPrayersChecked = if (p[Keys.DAILY_PRAYERS_DATE] == currentIsoDate()) {
+                p[Keys.DAILY_PRAYERS_SET]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
+            } else emptySet(),
+            dailyTasksChecked = if (p[Keys.DAILY_TASKS_DATE] == currentIsoDate()) {
+                p[Keys.DAILY_TASKS_SET]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
+            } else emptySet(),
+            favoriteHadithIds = p[Keys.FAVORITE_HADITH_IDS]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet(),
+            zakatHistoryJson = p[Keys.ZAKAT_HISTORY_JSON] ?: "",
+            completedLearningSteps = p[Keys.COMPLETED_LEARNING_STEPS]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet(),
         )
     }
 
@@ -626,21 +663,93 @@ class UserPreferencesRepository(private val context: Context) {
         when (key) {
             "prayers" -> p[Keys.HOME_SHOW_PRAYERS] = visible
             "continue" -> p[Keys.HOME_SHOW_CONTINUE] = visible
+            "hifz" -> p[Keys.HOME_SHOW_HIFZ] = visible
+            "faqih" -> p[Keys.HOME_SHOW_FAQIH] = visible
             "podcast" -> p[Keys.HOME_SHOW_PODCAST] = visible
             "reciter" -> p[Keys.HOME_SHOW_RECITER] = visible
             "tools" -> p[Keys.HOME_SHOW_TOOLS] = visible
+            "events" -> p[Keys.HOME_SHOW_EVENTS] = visible
             "discovery" -> p[Keys.HOME_SHOW_DISCOVERY] = visible
             "hadith" -> p[Keys.HOME_SHOW_HADITH] = visible
             "dua" -> p[Keys.HOME_SHOW_DUA] = visible
         }
+        p[Keys.HOME_LAYOUT_PRESET] = "custom"
+    }
+
+    suspend fun setHomeLayoutPreset(preset: com.example.domain.HomeLayoutPreset) = context.dataStore.edit { p ->
+        p[Keys.HOME_LAYOUT_PRESET] = preset.key
+        if (preset != com.example.domain.HomeLayoutPreset.CUSTOM) {
+            val visible = if (preset == com.example.domain.HomeLayoutPreset.MINIMAL) {
+                com.example.domain.HomeDashboardModel.minimalVisibleKeys
+            } else {
+                com.example.domain.HomeDashboardModel.completeVisibleKeys
+            }
+            p[Keys.HOME_SHOW_PRAYERS] = "prayers" in visible
+            p[Keys.HOME_SHOW_CONTINUE] = "continue" in visible
+            p[Keys.HOME_SHOW_HIFZ] = "hifz" in visible
+            p[Keys.HOME_SHOW_FAQIH] = "faqih" in visible
+            p[Keys.HOME_SHOW_PODCAST] = "podcast" in visible
+            p[Keys.HOME_SHOW_RECITER] = "reciter" in visible
+            p[Keys.HOME_SHOW_TOOLS] = "tools" in visible
+            p[Keys.HOME_SHOW_EVENTS] = "events" in visible
+            p[Keys.HOME_SHOW_DISCOVERY] = "discovery" in visible
+            p[Keys.HOME_SHOW_HADITH] = "hadith" in visible
+            p[Keys.HOME_SHOW_DUA] = "dua" in visible
+        }
+    }
+
+    suspend fun saveHomeCardOrder(orderCsv: String) = context.dataStore.edit { p ->
+        p[Keys.HOME_CARD_ORDER] = orderCsv
+        p[Keys.HOME_LAYOUT_PRESET] = "custom"
+    }
+
+    suspend fun toggleDailyPrayerChecked(prayerKey: String) = context.dataStore.edit { p ->
+        val today = currentIsoDate()
+        val current = if (p[Keys.DAILY_PRAYERS_DATE] == today) {
+            p[Keys.DAILY_PRAYERS_SET]?.split(",")?.filter { it.isNotBlank() }?.toMutableSet() ?: mutableSetOf()
+        } else mutableSetOf()
+        if (!current.add(prayerKey)) current.remove(prayerKey)
+        p[Keys.DAILY_PRAYERS_DATE] = today
+        p[Keys.DAILY_PRAYERS_SET] = current.joinToString(",")
+    }
+
+    suspend fun toggleDailyTaskChecked(taskKey: String) = context.dataStore.edit { p ->
+        val today = currentIsoDate()
+        val current = if (p[Keys.DAILY_TASKS_DATE] == today) {
+            p[Keys.DAILY_TASKS_SET]?.split(",")?.filter { it.isNotBlank() }?.toMutableSet() ?: mutableSetOf()
+        } else mutableSetOf()
+        if (!current.add(taskKey)) current.remove(taskKey)
+        p[Keys.DAILY_TASKS_DATE] = today
+        p[Keys.DAILY_TASKS_SET] = current.joinToString(",")
+    }
+
+    suspend fun toggleFavoriteHadith(hadithId: String) = context.dataStore.edit { p ->
+        val current = p[Keys.FAVORITE_HADITH_IDS]?.split(",")?.filter { it.isNotBlank() }?.toMutableSet() ?: mutableSetOf()
+        if (!current.add(hadithId)) current.remove(hadithId)
+        p[Keys.FAVORITE_HADITH_IDS] = current.joinToString(",")
+    }
+
+    suspend fun saveZakatHistoryJson(json: String) = context.dataStore.edit { p ->
+        p[Keys.ZAKAT_HISTORY_JSON] = json
+    }
+
+    suspend fun toggleLearningStepCompleted(stepKey: String) = context.dataStore.edit { p ->
+        val current = p[Keys.COMPLETED_LEARNING_STEPS]?.split(",")?.filter { it.isNotBlank() }?.toMutableSet() ?: mutableSetOf()
+        if (!current.add(stepKey)) current.remove(stepKey)
+        p[Keys.COMPLETED_LEARNING_STEPS] = current.joinToString(",")
     }
 
     suspend fun resetHomeLayoutDefaults() = context.dataStore.edit { p ->
+        p[Keys.HOME_LAYOUT_PRESET] = "complete"
+        p[Keys.HOME_CARD_ORDER] = ""
         p[Keys.HOME_SHOW_PRAYERS] = true
         p[Keys.HOME_SHOW_CONTINUE] = true
+        p[Keys.HOME_SHOW_HIFZ] = true
+        p[Keys.HOME_SHOW_FAQIH] = true
         p[Keys.HOME_SHOW_PODCAST] = true
         p[Keys.HOME_SHOW_RECITER] = true
         p[Keys.HOME_SHOW_TOOLS] = true
+        p[Keys.HOME_SHOW_EVENTS] = true
         p[Keys.HOME_SHOW_DISCOVERY] = true
         p[Keys.HOME_SHOW_HADITH] = true
         p[Keys.HOME_SHOW_DUA] = true

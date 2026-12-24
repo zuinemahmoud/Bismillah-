@@ -55,6 +55,8 @@ import java.util.Calendar
 fun CompanionScreen(
     settings: UserSettings,
     memorization: List<MemorizationProgressEntity>,
+    onToggleDailyTask: (String) -> Unit = {},
+    onOpenQuranSurah: (Int) -> Unit = {},
     onNavigateRoute: (String) -> Unit,
 ) {
     val s = LocalStrings.current
@@ -76,15 +78,6 @@ fun CompanionScreen(
         else -> "Prière du Witr et sourates protectrices (Al-Ikhlas, Al-Falaq, An-Nas — Sahih Al-Bukhari 5017)."
     }
 
-    val checklist = remember {
-        mutableStateMapOf(
-            "fajr" to false,
-            "adhkar_morning" to false,
-            "quran_goal" to false,
-            "good_deed" to false,
-            "adhkar_evening" to false,
-        )
-    }
     val tasks = listOf(
         "fajr" to "Prière de Fajr à l'heure",
         "adhkar_morning" to "Adhkar du matin (sources Sahih)",
@@ -92,6 +85,7 @@ fun CompanionScreen(
         "good_deed" to "Bonne action / Aumône discrète",
         "adhkar_evening" to "Adhkar du soir & Istighfar",
     )
+    val totalAyahsMemorized = remember(memorization) { memorization.sumOf { it.ayahsMemorized } }
 
     LazyColumn(
         modifier = Modifier
@@ -107,22 +101,32 @@ fun CompanionScreen(
         // Contextual card
         item {
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = isFriday) { onOpenQuranSurah(18) },
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.primary
             ) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(contextualTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
                     Text(contextualHint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f))
+                    if (isFriday) {
+                        Text(
+                            "Toucher pour ouvrir Sourate Al-Kahf (18)",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
                 }
             }
         }
 
-        // Daily Checklist
+        // Daily Checklist (persisted in DataStore, auto-resets at midnight)
         item {
-            val done = checklist.values.count { it }
+            val done = tasks.count { (k, _) -> k in settings.dailyTasksChecked }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Suivi quotidien", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Suivi quotidien (enregistré)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text("$done / ${tasks.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
             Spacer(Modifier.height(6.dp))
@@ -133,11 +137,11 @@ fun CompanionScreen(
         }
 
         items(tasks, key = { it.first }) { (key, label) ->
-            val checked = checklist[key] == true
+            val checked = key in settings.dailyTasksChecked
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { checklist[key] = !checked },
+                    .clickable { onToggleDailyTask(key) },
                 shape = RoundedCornerShape(14.dp),
                 color = if (checked) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceContainerLow,
                 border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -184,7 +188,17 @@ fun CompanionScreen(
 
         if (memorization.isNotEmpty()) {
             item {
-                Text("Mémorisation (${memorization.size} sourates suivies)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Surface(
+                    modifier = Modifier.fillMaxWidth().clickable { onNavigateRoute("memorization") },
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f))
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Mémorisation (${memorization.size} sourates suivies)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("$totalAyahsMemorized versets enregistrés en suivi Hifz · Toucher pour ouvrir", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
         }
     }

@@ -341,7 +341,7 @@ fun LibraryScreen(
                                 }
                             }
                         }
-                        val list = IslamicCatalog.adhkar.filter {
+                        val list = com.example.data.catalog.IslamicCatalogExtras.allAdhkar.filter {
                             val cOk = selectedCategory == "all" || it.category == selectedCategory
                             val q = search.trim().lowercase()
                             cOk && (q.isBlank() || it.arabic.contains(search.trim()) || it.fr.lowercase().contains(q) || it.en.lowercase().contains(q))

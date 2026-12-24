@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -23,6 +24,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,9 +34,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -77,6 +84,8 @@ fun IslamicCalendarScreen(
 ) {
     BackHandler { onBack() }
     val s = LocalStrings.current
+    val context = LocalContext.current
+    var viewMode by remember { mutableIntStateOf(0) } // 0=Événements, 1=30 jours, 2=Jeûnes
 
     val calAdjusted = remember(settings.hijriOffsetDays) {
         Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, settings.hijriOffsetDays) }
@@ -90,6 +99,16 @@ fun IslamicCalendarScreen(
     val isWhiteDay = hijriAdjusted.day in 13..15
     val dayOfWeek = remember { Calendar.getInstance().get(Calendar.DAY_OF_WEEK) }
     val isMonOrThu = dayOfWeek == Calendar.MONDAY || dayOfWeek == Calendar.THURSDAY
+    val next30Days = remember(settings.hijriOffsetDays, settings.language) {
+        val df = DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.forLanguageTag(settings.language.code))
+        (0..29).map { offset ->
+            val g = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, offset) }
+            val hCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, offset + settings.hijriOffsetDays) }
+            val h = PrayerTimeCalculator.gregorianToHijri(hCal)
+            val dow = g.get(Calendar.DAY_OF_WEEK)
+            Triple(df.format(g.time), h, dow)
+        }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -99,11 +118,31 @@ fun IslamicCalendarScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack, modifier = Modifier.testTag("calendar_back_btn")) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour")
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("calendar_back_btn")) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour")
+                    }
+                    Text(s.hijriCalendar, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 }
-                Text(s.hijriCalendar, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                IconButton(onClick = {
+                    val exportText = buildString {
+                        appendLine("Calendrier Hégirien — BISMILLAH")
+                        appendLine("Aujourd'hui (ajusté ${settings.hijriOffsetDays} j) : ${hijriAdjusted.format(settings.language.code)}")
+                        appendLine("Note : dates estimées par calcul tabulaire ; confirmez selon l'observation lunaire locale.")
+                        appendLine()
+                        islamicKeyEvents.forEach { ev ->
+                            appendLine("• ${ev.titleFr} (${ev.hijriLabel}) — ${ev.reference}")
+                        }
+                    }
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, exportText)
+                    }
+                    context.startActivity(Intent.createChooser(share, "Exporter les événements"))
+                }) {
+                    Icon(Icons.Filled.Share, contentDescription = "Exporter")
+                }
             }
         }
 
@@ -247,38 +286,98 @@ fun IslamicCalendarScreen(
             }
         }
 
-        // Key Events & Recommended Fasting Days
+        // View Mode Selector
         item {
-            Text(
-                "Dates clés & jeûnes recommandés",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        items(islamicKeyEvents, key = { it.id }) { ev ->
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(ev.titleFr, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Text(ev.titleAr, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                        }
-                        ProvenancePill(text = ev.hijriLabel)
-                    }
-                    Text(ev.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("${ev.category} · ${ev.reference}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Événements", "30 jours", "Jeûnes").forEachIndexed { idx, label ->
+                    FilterChip(
+                        selected = viewMode == idx,
+                        onClick = { viewMode = idx },
+                        label = { Text(label) },
+                        modifier = Modifier.testTag("calendar_mode_$idx")
+                    )
                 }
             }
+        }
+
+        when (viewMode) {
+            1 -> {
+                item {
+                    Text(
+                        "Prochains 30 jours (estimations tabulaires — à confirmer par observation lunaire locale)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                items(next30Days.indices.toList(), key = { it }) { i ->
+                    val (gregStr, hDate, dow) = next30Days[i]
+                    val white = hDate.day in 13..15
+                    val monThu = dow == Calendar.MONDAY || dow == Calendar.THURSDAY
+                    val fri = dow == Calendar.FRIDAY
+                    val badge = when {
+                        fri -> "Jumu'ah"
+                        white && monThu -> "Jour blanc + L/J"
+                        white -> "Jour blanc"
+                        monThu -> "Jeûne Sunna"
+                        else -> ""
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (i == 0) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                        else MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(if (i == 0) 1.dp else 0.5.dp, if (i == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(hDate.format(settings.language.code), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(gregStr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (badge.isNotEmpty()) ProvenancePill(text = badge)
+                        }
+                    }
+                }
+            }
+            2 -> {
+                items(islamicKeyEvents.filter { it.category == "Jeûne" || it.category == "Obligation" || it.category == "Mérite" }, key = { it.id }) { ev ->
+                    CalendarEventCard(ev)
+                }
+            }
+            else -> {
+                items(islamicKeyEvents, key = { it.id }) { ev ->
+                    CalendarEventCard(ev)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarEventCard(ev: IslamicCalendarEvent) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(ev.titleFr, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(ev.titleAr, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+                ProvenancePill(text = ev.hijriLabel)
+            }
+            Text(ev.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${ev.category} · ${ev.reference}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
         }
     }
 }

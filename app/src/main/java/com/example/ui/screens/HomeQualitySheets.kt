@@ -18,6 +18,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -87,7 +89,7 @@ fun HomeUniversalSearchSheet(
                     color = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    text = "Coran · Prophètes · Compagnons · Histoire · Batailles · Livres · 99 Noms",
+                    text = "Coran · Prophètes · Compagnons · Histoire · Livres · Hadiths · Adhkar · Radios · Podcasts · Parcours",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -217,6 +219,11 @@ fun HomeUniversalSearchSheet(
                                         res.type == SearchResultType.BATTLE_EVENT -> onNavigateRoute("encyclopedia")
                                     res.type == SearchResultType.LIBRARY_BOOK -> onNavigateRoute("library")
                                     res.type == SearchResultType.DIVINE_NAME -> onNavigateRoute("asma")
+                                    res.type == SearchResultType.ADHKAR -> onNavigateRoute("adhkar")
+                                    res.type == SearchResultType.HADITH -> onNavigateRoute("library")
+                                    res.type == SearchResultType.RADIO -> onNavigateRoute("radio")
+                                    res.type == SearchResultType.PODCAST -> onNavigateRoute("podcasts")
+                                    res.type == SearchResultType.LEARNING_PATH -> onNavigateRoute("learning")
                                 }
                             },
                             shape = RoundedCornerShape(12.dp),
@@ -242,25 +249,35 @@ fun HomeUniversalSearchSheet(
 
 /**
  * Feuille de personnalisation du tableau de bord « Ma journée ».
- * Permet d'afficher/masquer chaque carte et de réinitialiser la présentation par défaut.
+ * Permet de choisir une présentation (Minimaliste / Complète / Personnalisée),
+ * d'afficher/masquer chaque carte, de les réorganiser (▲/▼) et de réinitialiser.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CustomizeHomeSheet(
     settings: UserSettings,
+    onSelectPreset: (com.example.domain.HomeLayoutPreset) -> Unit = {},
+    onMoveCard: (key: String, direction: Int) -> Unit = { _, _ -> },
     onToggleCard: (key: String, visible: Boolean) -> Unit,
     onResetDefaults: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cards = listOf(
-        Triple("prayers", "Horaires des 5 prières", settings.homeShowPrayers),
-        Triple("continue", "Continuer ma lecture & objectif", settings.homeShowContinue),
-        Triple("podcast", "Dernier podcast / histoire écouté", settings.homeShowPodcast),
-        Triple("reciter", "Récitateur sélectionné", settings.homeShowReciter),
-        Triple("tools", "Raccourcis rapides", settings.homeShowTools),
-        Triple("discovery", "Découvrir aujourd'hui (Mot du jour)", settings.homeShowDiscovery),
-        Triple("hadith", "Hadith du jour", settings.homeShowHadith),
-        Triple("dua", "Invocation du moment", settings.homeShowDua),
+    val lang = settings.language.code
+    val order = remember(settings.homeCardOrderCsv) {
+        com.example.domain.HomeDashboardModel.resolveOrder(settings.homeCardOrderCsv)
+    }
+    val visibleMap = mapOf(
+        "prayers" to settings.homeShowPrayers,
+        "continue" to settings.homeShowContinue,
+        "hifz" to settings.homeShowHifz,
+        "faqih" to settings.homeShowFaqih,
+        "podcast" to settings.homeShowPodcast,
+        "reciter" to settings.homeShowReciter,
+        "tools" to settings.homeShowTools,
+        "events" to settings.homeShowEvents,
+        "discovery" to settings.homeShowDiscovery,
+        "hadith" to settings.homeShowHadith,
+        "dua" to settings.homeShowDua,
     )
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -269,27 +286,67 @@ fun CustomizeHomeSheet(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                "Personnaliser « Ma journée »",
+                if (lang == "ar") "تخصيص « يومي »" else "Personnaliser « Ma journée »",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.example.domain.HomeLayoutPreset.entries.forEach { preset ->
+                    FilterChip(
+                        selected = settings.homeLayoutPreset == preset.key,
+                        onClick = { onSelectPreset(preset) },
+                        label = {
+                            Text(
+                                when (lang) {
+                                    "ar" -> preset.labelAr
+                                    "en" -> preset.labelEn
+                                    else -> preset.labelFr
+                                }
+                            )
+                        },
+                        modifier = Modifier.testTag("home_preset_${preset.key}")
+                    )
+                }
+            }
             Text(
-                "Choisissez les cartes visibles sur votre écran d'accueil. Vos préférences sont enregistrées localement.",
+                "Affichez, masquez ou réorganisez les cartes (▲/▼). Préférences enregistrées localement.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            cards.forEach { (key, label, checked) ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = checked,
-                        onCheckedChange = { onToggleCard(key, it) },
-                        modifier = Modifier.testTag("customize_home_switch_$key")
-                    )
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                items(order.size, key = { order[it] }) { idx ->
+                    val key = order[idx]
+                    val label = com.example.domain.HomeDashboardModel.labelForCard(key, lang)
+                    val checked = visibleMap[key] ?: true
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            IconButton(
+                                onClick = { onMoveCard(key, -1) },
+                                enabled = idx > 0
+                            ) {
+                                Icon(Icons.Filled.ArrowUpward, contentDescription = "Monter", modifier = Modifier.size(18.dp))
+                            }
+                            IconButton(
+                                onClick = { onMoveCard(key, 1) },
+                                enabled = idx < order.lastIndex
+                            ) {
+                                Icon(Icons.Filled.ArrowDownward, contentDescription = "Descendre", modifier = Modifier.size(18.dp))
+                            }
+                            Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        }
+                        Switch(
+                            checked = checked,
+                            onCheckedChange = { onToggleCard(key, it) },
+                            modifier = Modifier.testTag("customize_home_switch_$key")
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(4.dp))

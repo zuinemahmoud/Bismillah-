@@ -109,7 +109,10 @@ fun AyahStudySheet(
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedEditionId by remember { mutableStateOf("ar_muyassar") }
+    var compareTafsirEnabled by remember { mutableStateOf(false) }
+    var secondaryEditionId by remember { mutableStateOf("ar_jalalayn") }
     var isLoadingTafsir by remember { mutableStateOf(false) }
+    var isLoadingSecondaryTafsir by remember { mutableStateOf(false) }
     var tafsirError by remember { mutableStateOf<String?>(null) }
     var activeOnlineTafsir by remember { mutableStateOf<TafsirCacheEntity?>(null) }
 
@@ -398,6 +401,98 @@ fun AyahStudySheet(
                                             Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                                             Spacer(Modifier.width(6.dp))
                                             Text("Charger & mettre en cache hors ligne")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            FilterChip(
+                                selected = compareTafsirEnabled,
+                                onClick = { compareTafsirEnabled = !compareTafsirEnabled },
+                                label = { Text(if (compareTafsirEnabled) "Masquer la comparaison" else "Comparer avec un 2ᵉ tafsir") },
+                                modifier = Modifier.testTag("tafsir_compare_toggle")
+                            )
+                        }
+                        if (compareTafsirEnabled) {
+                            item {
+                                val secOptions = TafsirStudyClient.editions.filter { it.id != selectedEditionId }
+                                val effectiveSecId = if (secondaryEditionId == selectedEditionId) secOptions.first().id else secondaryEditionId
+                                val secEd = TafsirStudyClient.byId(effectiveSecId)
+                                val secEmbedded = when (effectiveSecId) {
+                                    "ar_muyassar" -> ayah.tafsirMuyassar.takeIf { it.isNotBlank() }
+                                    "ar_jalalayn" -> ayah.tafsirJalalayn.takeIf { it.isNotBlank() }
+                                    "ar_ibn_kathir" -> ayah.tafsirIbnKathir.takeIf { it.isNotBlank() }
+                                    "ar_sadi" -> ayah.tafsirSadi.takeIf { it.isNotBlank() }
+                                    else -> null
+                                }
+                                val secCached = cachedMap[effectiveSecId]
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        secOptions.forEach { ed ->
+                                            val hasLocal = cachedMap.containsKey(ed.id) ||
+                                                (ed.id == "ar_muyassar" && ayah.tafsirMuyassar.isNotBlank()) ||
+                                                (ed.id == "ar_jalalayn" && ayah.tafsirJalalayn.isNotBlank())
+                                            FilterChip(
+                                                selected = effectiveSecId == ed.id,
+                                                onClick = { secondaryEditionId = ed.id },
+                                                label = {
+                                                    val short = ed.nameFr.substringAfter("Tafsir ").substringAfter("al-")
+                                                    Text(if (hasLocal) "$short ✓" else short, maxLines = 1)
+                                                }
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f),
+                                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
+                                    ) {
+                                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text("2ᵉ tafsir · ${secEd.nameAr}", fontFamily = AmiriFontFamily, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                                            Text("${secEd.nameFr} · ${secEd.author}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                            HorizontalDivider()
+                                            val displayText = secCached?.text ?: secEmbedded
+                                            if (isLoadingSecondaryTafsir) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                                    Text("Chargement du 2ᵉ tafsir...", style = MaterialTheme.typography.bodySmall)
+                                                }
+                                            } else if (displayText != null) {
+                                                if (secEd.language == "ar") {
+                                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                                        ArabicQuranText(text = displayText, fontSizeOverrideSp = 18f)
+                                                    }
+                                                } else {
+                                                    Text(displayText, style = MaterialTheme.typography.bodyMedium)
+                                                }
+                                                Text(
+                                                    "Source : ${secCached?.source ?: "Cache local embarqué"} · ${secEd.author}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.secondary
+                                                )
+                                            } else {
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        scope.launch {
+                                                            isLoadingSecondaryTafsir = true
+                                                            viewModel.fetchOrLoadTafsir(ayah.surahNumber, ayah.ayahNumber, effectiveSecId, forceRefresh = false)
+                                                                .onSuccess { viewModel.showMessage("2ᵉ tafsir mis en cache hors ligne.") }
+                                                                .onFailure { viewModel.showMessage(it.localizedMessage ?: "Échec du chargement.") }
+                                                            isLoadingSecondaryTafsir = false
+                                                        }
+                                                    },
+                                                    shape = RoundedCornerShape(10.dp)
+                                                ) {
+                                                    Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Text("Charger ce 2ᵉ tafsir")
+                                                }
+                                            }
                                         }
                                     }
                                 }

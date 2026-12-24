@@ -314,6 +314,7 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
                                 settings = settings,
                                 prayerTimes = prayerTimes,
                                 downloads = downloads,
+                                memorizedAyahsCount = memorization.sumOf { it.ayahsMemorized },
                                 isQuranCorpusReady = isQuranCorpusReady,
                                 recentSearches = recentSearches,
                                 lastPlayedPodcast = lastPlayedPodcast,
@@ -324,6 +325,9 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
                                 onRecordRecentSearch = { q, c -> viewModel.recordRecentSearch(q, c) },
                                 onDeleteRecentSearch = { n -> viewModel.deleteRecentSearch(n) },
                                 onClearRecentSearches = { viewModel.clearRecentSearches() },
+                                onTogglePrayerChecked = { pKey -> viewModel.toggleDailyPrayerChecked(pKey) },
+                                onSelectHomePreset = { preset -> viewModel.setHomeLayoutPreset(preset) },
+                                onMoveHomeCard = { key, dir -> viewModel.moveHomeCard(settings.homeCardOrderCsv, key, dir) },
                                 onToggleHomeCard = { k, v -> viewModel.setHomeCardVisibility(k, v) },
                                 onResetHomeLayout = { viewModel.resetHomeLayoutDefaults() },
                                 onAskAi = { q ->
@@ -429,6 +433,8 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
                         is ActiveScreen.Companion -> CompanionScreen(
                             settings = settings,
                             memorization = memorization,
+                            onToggleDailyTask = { key -> viewModel.toggleDailyTaskChecked(key) },
+                            onOpenQuranSurah = { s -> activeScreen = ActiveScreen.QuranReader(s, 1) },
                             onNavigateRoute = ::navigateRoute
                         )
 
@@ -469,7 +475,7 @@ fun RafiqAppRoot(viewModel: RafiqViewModel = viewModel()) {
 
                         is ActiveScreen.Tasbih -> TasbihScreen(viewModel, settings) { navigateToRootTab(activeTab) }
                         is ActiveScreen.Asma -> AsmaUlHusnaScreen(settings) { navigateToRootTab(activeTab) }
-                        is ActiveScreen.Zakat -> ZakatCalculatorScreen { navigateToRootTab(activeTab) }
+                        is ActiveScreen.Zakat -> ZakatCalculatorScreen(viewModel = viewModel, settings = settings) { navigateToRootTab(activeTab) }
                         is ActiveScreen.Tajwid -> TajwidGuideScreen(settings) { navigateToRootTab(activeTab) }
                         is ActiveScreen.Memorization -> MemorizationScreen(
                             viewModel = viewModel,

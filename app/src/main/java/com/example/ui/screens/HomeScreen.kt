@@ -99,6 +99,7 @@ fun HomeScreen(
     settings: UserSettings,
     prayerTimes: DailyPrayerTimes,
     downloads: List<DownloadItemEntity>,
+    memorizedAyahsCount: Int = 0,
     isQuranCorpusReady: Boolean = false,
     recentSearches: List<RecentSearchEntity> = emptyList(),
     lastPlayedPodcast: PodcastEpisodeEntity? = null,
@@ -109,6 +110,9 @@ fun HomeScreen(
     onRecordRecentSearch: (String, Int) -> Unit = { _, _ -> },
     onDeleteRecentSearch: (String) -> Unit = {},
     onClearRecentSearches: () -> Unit = {},
+    onTogglePrayerChecked: (String) -> Unit = {},
+    onSelectHomePreset: (com.example.domain.HomeLayoutPreset) -> Unit = {},
+    onMoveHomeCard: (String, Int) -> Unit = { _, _ -> },
     onToggleHomeCard: (String, Boolean) -> Unit = { _, _ -> },
     onResetHomeLayout: () -> Unit = {},
     onAskAi: (String) -> Unit = {},
@@ -124,7 +128,8 @@ fun HomeScreen(
         }
     }
 
-    val city = IslamicCatalog.cities.find { it.id == settings.selectedCityId } ?: IslamicCatalog.cities.first()
+    val city = com.example.data.catalog.IslamicCatalogExtras.allCities.find { it.id == settings.selectedCityId }
+        ?: com.example.data.catalog.IslamicCatalogExtras.allCities.first()
     val method = PrayerMethod.fromId(settings.calculationMethodId)
     val hijri = remember(nowMs, settings.hijriOffsetDays) {
         val c = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, settings.hijriOffsetDays) }
@@ -137,11 +142,21 @@ fun HomeScreen(
     val dayOfYear = remember { Calendar.getInstance().get(Calendar.DAY_OF_YEAR) }
     val hadithOfDay = IslamicCatalog.hadiths[dayOfYear % IslamicCatalog.hadiths.size]
     val wordOfDay = AsbabAlNuzulCatalog.verifiedLexicon[dayOfYear % AsbabAlNuzulCatalog.verifiedLexicon.size]
-    val duaOfMoment = IslamicCatalog.adhkar.filter { it.category == "dua" || it.category == "morning" }
+    val duaOfMoment = com.example.data.catalog.IslamicCatalogExtras.allAdhkar
+        .filter { it.category == "dua" || it.category == "morning" }
         .let { list -> list[dayOfYear % list.size] }
     val lastSurah = QuranCatalog.surahByNumber(settings.lastSurah) ?: QuranCatalog.allSurahs.first()
     val reciter = IslamicCatalog.reciters.find { it.id == settings.activeReciterId } ?: IslamicCatalog.reciters.first()
     val activeDl = downloads.filter { it.status == "DOWNLOADING" || it.status == "QUEUED" }
+    val cardOrder = remember(settings.homeCardOrderCsv) {
+        com.example.domain.HomeDashboardModel.resolveOrder(settings.homeCardOrderCsv)
+    }
+    val dueHifzReviews = remember(settings.hifzReviewJson, nowMs) {
+        com.example.domain.QuranReviewScheduler.dueEntries(
+            com.example.domain.QuranReviewScheduler.decode(settings.hifzReviewJson),
+            nowMs
+        ).size
+    }
 
     val activeRiwaya = remember(settings.activeRiwayaId) { RiwayaCatalog.byId(settings.activeRiwayaId) }
 
@@ -360,52 +375,9 @@ fun HomeScreen(
             }
         }
 
-        // Five daily prayers compact row
-        if (settings.homeShowPrayers) item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                prayerTimes.listOfFive().forEach { (pName, ms) ->
-                    val isNext = pName == nextPrayerName
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { onNavigateRoute("prayer") },
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (isNext) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = if (isNext) BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-                        else BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = prayerDisplayName(pName, s),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isNext) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = prayerTimes.formatTime(ms),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
         // Active Downloads Alert (only shown when active)
         if (activeDl.isNotEmpty()) {
-            item {
+            item(key = "active_downloads_alert") {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -443,8 +415,189 @@ fun HomeScreen(
             }
         }
 
-        // Continue Reading & Khatma Progress Banner
-        if (settings.homeShowContinue) item {
+        // Dynamic ordered dashboard cards (controlled by CustomizeHomeSheet presets & ▲/▼ order)
+        cardOrder.forEach { cardKey ->
+            when (cardKey) {
+                "prayers" -> if (settings.homeShowPrayers) item(key = "card_prayers") {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            prayerTimes.listOfFive().forEach { (pName, ms) ->
+                                val isNext = pName == nextPrayerName
+                                val isDone = pName.name in settings.dailyPrayersChecked
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { onTogglePrayerChecked(pName.name) }
+                                        .testTag("home_prayer_check_${pName.name.lowercase()}"),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = when {
+                                        isDone -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f)
+                                        isNext -> MaterialTheme.colorScheme.primaryContainer
+                                        else -> MaterialTheme.colorScheme.surfaceContainerLow
+                                    },
+                                    border = if (isNext || isDone) BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                                    else BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = (if (isDone) "✓ " else "") + prayerDisplayName(pName, s),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isNext || isDone) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontWeight = if (isNext || isDone) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            text = prayerTimes.formatTime(ms),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Text(
+                            text = pickLang(
+                                lang,
+                                "اضغط على الصلاة لتسجيل إتمامها (${settings.dailyPrayersChecked.size}/5)",
+                                "Touchez une prière pour cocher votre suivi du jour (${settings.dailyPrayersChecked.size}/5)",
+                                "Tap a prayer to check off today's tracking (${settings.dailyPrayersChecked.size}/5)"
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                "hifz" -> if (settings.homeShowHifz) item(key = "card_hifz") {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onNavigateRoute("memorization") }
+                            .testTag("home_hifz_card"),
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Filled.RecordVoiceOver, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    pickLang(lang, "الحفظ والمراجعة", "Hifz & Révision", "Hifz & Review"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    pickLang(
+                                        lang,
+                                        "$memorizedAyahsCount آية مسجّلة · $dueHifzReviews للمراجعة اليوم",
+                                        "$memorizedAyahsCount verset(s) suivis · $dueHifzReviews révision(s) due(s)",
+                                        "$memorizedAyahsCount verse(s) tracked · $dueHifzReviews due today"
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+
+                "faqih" -> if (settings.homeShowFaqih) item(key = "card_faqih") {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onNavigateRoute("faqih") }
+                            .testTag("home_faqih_card"),
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Filled.Star, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    pickLang(lang, "الفقيه — اسأل بصوتك أو كتابةً", "الفقيه — Al-Faqih", "الفقيه — Al-Faqih"),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    pickLang(
+                                        lang,
+                                        "بحث موثّق في القرآن والحديث والكتب (ليس مفتيًا)",
+                                        "Assistant documentaire vocal & texte (hors fatwa officielle)",
+                                        "Source-grounded voice & text assistant (non-mufti)"
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                "events" -> if (settings.homeShowEvents) item(key = "card_events") {
+                    val calNow = remember { Calendar.getInstance() }
+                    val isFri = calNow.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
+                    val isWhite = hijri.day in 13..15
+                    val isMonThu = calNow.get(Calendar.DAY_OF_WEEK) == Calendar.MONDAY || calNow.get(Calendar.DAY_OF_WEEK) == Calendar.THURSDAY
+                    val eventBanner = when {
+                        isFri -> pickLang(lang, "الجمعة المباركة — يُستحب قراءة سورة الكهف", "Vendredi — Lecture recommandée : Sourate Al-Kahf (18)", "Friday — Recommended: Surah Al-Kahf (18)")
+                        isWhite -> pickLang(lang, "الأيام البيض (${hijri.day}) — صيام مستحب", "Jour blanc (${hijri.day}e) — Jeûne recommandé", "White Day (${hijri.day}th) — Recommended fast")
+                        isMonThu -> pickLang(lang, "الإثنين / الخميس — صيام نافلة مستحب", "Lundi / Jeudi — Jeûne surérogatoire recommandé", "Monday / Thursday — Sunnah fast")
+                        else -> pickLang(lang, "التقويم الهجري والمناسبات الإسلامية", "Calendrier hégirien & prochains événements", "Hijri calendar & upcoming events")
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onNavigateRoute(if (isFri) "quran" else "calendar") }
+                            .testTag("home_events_card"),
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(hijri.format(settings.language.code), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
+                                Text(eventBanner, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                    }
+                }
+
+                "continue" -> if (settings.homeShowContinue) item(key = "card_continue") {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -552,8 +705,8 @@ fun HomeScreen(
         }
 
         // Resume Last Podcast / Islamic Story (if available)
-        if (settings.homeShowPodcast && lastPlayedPodcast != null) {
-            item {
+                "podcast" -> if (settings.homeShowPodcast && lastPlayedPodcast != null) {
+            item(key = "card_podcast") {
                 val mins = (lastPlayedPodcast.lastPositionMs / 60_000L)
                 val secs = (lastPlayedPodcast.lastPositionMs / 1_000L) % 60L
                 Surface(
@@ -587,7 +740,7 @@ fun HomeScreen(
         }
 
         // Selected Reciter Card
-        if (settings.homeShowReciter) item {
+                "reciter" -> if (settings.homeShowReciter) item(key = "card_reciter") {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -661,7 +814,7 @@ fun HomeScreen(
         }
 
         // Quick Tools Carousel
-        if (settings.homeShowTools) item {
+                "tools" -> if (settings.homeShowTools) item(key = "card_tools") {
             SectionTitleRow(title = s.quickTools)
             Spacer(Modifier.height(8.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -708,7 +861,7 @@ fun HomeScreen(
         }
 
         // Discover Today: Verified Arabic Quranic Word of the Day
-        if (settings.homeShowDiscovery) item {
+                "discovery" -> if (settings.homeShowDiscovery) item(key = "card_discovery") {
             val exSurah = wordOfDay.exampleRef.substringBefore(':').toIntOrNull() ?: 1
             val exAyah = wordOfDay.exampleRef.substringAfter(':').toIntOrNull() ?: 1
             Surface(
@@ -759,7 +912,7 @@ fun HomeScreen(
         }
 
         // Hadith of the day
-        if (settings.homeShowHadith) item {
+                "hadith" -> if (settings.homeShowHadith) item(key = "card_hadith") {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -802,7 +955,7 @@ fun HomeScreen(
         }
 
         // Dua of the moment
-        if (settings.homeShowDua) item {
+                "dua" -> if (settings.homeShowDua) item(key = "card_dua") {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -835,6 +988,8 @@ fun HomeScreen(
                 }
             }
         }
+            }
+        }
     }
 
     if (showSearchSheet) {
@@ -854,6 +1009,8 @@ fun HomeScreen(
     if (showCustomizeSheet) {
         CustomizeHomeSheet(
             settings = settings,
+            onSelectPreset = onSelectHomePreset,
+            onMoveCard = onMoveHomeCard,
             onToggleCard = onToggleHomeCard,
             onResetDefaults = onResetHomeLayout,
             onDismiss = { showCustomizeSheet = false }

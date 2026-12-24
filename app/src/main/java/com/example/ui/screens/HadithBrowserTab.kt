@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,11 +20,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -37,6 +46,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
@@ -64,12 +74,14 @@ fun HadithBrowserContent(
 ) {
     val metaList by viewModel.hadithMeta.collectAsStateWithLifecycle()
     val metaById = remember(metaList) { metaList.associateBy { it.collectionId } }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var selectedColId by remember { mutableStateOf("bukhari") }
     var displayLang by remember { mutableStateOf("ar") }
     var page by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
+    var gradingFilter by remember { mutableStateOf("all") } // all, fav, sahih, hasan
     var entries by remember { mutableStateOf<List<HadithEntryEntity>>(emptyList()) }
     var isSearching by remember { mutableStateOf(false) }
 
@@ -178,8 +190,31 @@ fun HadithBrowserContent(
                 shape = RoundedCornerShape(14.dp)
             )
 
-            entries.forEach { h ->
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val gOptions = listOf("all" to "Tous", "fav" to "Favoris (${settings.favoriteHadithIds.size})", "sahih" to "Sahih", "hasan" to "Hasan")
+                items(gOptions) { (key, label) ->
+                    FilterChip(
+                        selected = gradingFilter == key,
+                        onClick = { gradingFilter = key },
+                        label = { Text(label) }
+                    )
+                }
+            }
+
+            val visibleEntries = entries.filter { h ->
+                val favKey = "${selectedColId}_${h.hadithNumber}"
+                when (gradingFilter) {
+                    "fav" -> favKey in settings.favoriteHadithIds
+                    "sahih" -> h.grading.contains("sahih", ignoreCase = true) || h.grading.contains("صحيح")
+                    "hasan" -> h.grading.contains("hasan", ignoreCase = true) || h.grading.contains("حسن")
+                    else -> true
+                }
+            }
+
+            visibleEntries.forEach { h ->
                 val isRtl = h.language == "ar"
+                val favKey = "${selectedColId}_${h.hadithNumber}"
+                val isFav = favKey in settings.favoriteHadithIds
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
@@ -201,19 +236,52 @@ fun HadithBrowserContent(
                             )
                         }
                         Text("${selectedCol.titleLatin} · ${h.source}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        OutlinedButton(
-                            onClick = {
-                                onExplainWithAi(
-                                    "${selectedCol.titleLatin} #${h.hadithNumber}",
-                                    h.text.take(650),
-                                    "Explique les enseignements généraux de ce hadith selon les commentaires reconnus sans inventer de chaîne de transmission."
-                                )
-                            },
-                            shape = RoundedCornerShape(10.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Expliquer (IA)")
+                            OutlinedButton(
+                                onClick = {
+                                    onExplainWithAi(
+                                        "${selectedCol.titleLatin} #${h.hadithNumber}",
+                                        h.text.take(650),
+                                        "Explique les enseignements généraux de ce hadith selon les commentaires reconnus sans inventer de chaîne de transmission."
+                                    )
+                                },
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Expliquer (IA)")
+                            }
+                            Row {
+                                IconButton(onClick = { viewModel.toggleFavoriteHadith(favKey) }) {
+                                    Icon(
+                                        if (isFav) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                                        contentDescription = "Favori",
+                                        tint = if (isFav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    val payload = "${h.text}\n— ${selectedCol.titleLatin} #${h.hadithNumber} (${h.grading.ifBlank { h.source }})"
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("Hadith", payload))
+                                    viewModel.showMessage("Hadith et référence copiés.")
+                                }) {
+                                    Icon(Icons.Filled.ContentCopy, contentDescription = "Copier")
+                                }
+                                IconButton(onClick = {
+                                    val payload = "${h.text}\n— ${selectedCol.titleLatin} #${h.hadithNumber} (${h.grading.ifBlank { h.source }})"
+                                    val send = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, payload)
+                                    }
+                                    context.startActivity(Intent.createChooser(send, "Partager ce hadith"))
+                                }) {
+                                    Icon(Icons.Filled.Share, contentDescription = "Partager")
+                                }
+                            }
                         }
                     }
                 }

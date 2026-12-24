@@ -992,7 +992,8 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     // ---- Prayer Calculations ----
 
     fun computeTodayPrayers(s: UserSettings = settings.value): DailyPrayerTimes {
-        val city = IslamicCatalog.cities.find { it.id == s.selectedCityId } ?: IslamicCatalog.cities.first()
+        val city = com.example.data.catalog.IslamicCatalogExtras.allCities.find { it.id == s.selectedCityId }
+            ?: com.example.data.catalog.IslamicCatalogExtras.allCities.first()
         val method = PrayerMethod.fromId(s.calculationMethodId)
         return PrayerTimeCalculator.calculate(
             latitude = city.latitude,
@@ -1460,7 +1461,7 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     fun setDailyGoal(pages: Int) = viewModelScope.launch { prefs.setDailyGoal(pages) }
     fun setCity(cityId: String) = viewModelScope.launch {
         prefs.setCity(cityId)
-        IslamicCatalog.cities.find { it.id == cityId }?.let { prefs.setCalculationMethod(it.defaultMethodId) }
+        com.example.data.catalog.IslamicCatalogExtras.allCities.find { it.id == cityId }?.let { prefs.setCalculationMethod(it.defaultMethodId) }
         scheduleAdhanNotifications()
     }
     fun setCalculationMethod(id: String) = viewModelScope.launch {
@@ -1754,5 +1755,43 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setAyahSpacingDp(spacing: Float) = viewModelScope.launch {
         prefs.setAyahSpacingDp(spacing)
+    }
+
+    // ---- Final Enrichment: Home presets, ordering, daily tracking, Hadith favs, Zakat history, Learning ----
+
+    fun setHomeLayoutPreset(preset: com.example.domain.HomeLayoutPreset) = viewModelScope.launch {
+        prefs.setHomeLayoutPreset(preset)
+    }
+
+    fun moveHomeCard(currentOrderCsv: String, key: String, direction: Int) = viewModelScope.launch {
+        val current = com.example.domain.HomeDashboardModel.resolveOrder(currentOrderCsv)
+        val updated = com.example.domain.HomeDashboardModel.moveCard(current, key, direction)
+        prefs.saveHomeCardOrder(com.example.domain.HomeDashboardModel.encodeOrder(updated))
+    }
+
+    fun toggleDailyPrayerChecked(prayerKey: String) = viewModelScope.launch {
+        prefs.toggleDailyPrayerChecked(prayerKey)
+    }
+
+    fun toggleDailyTaskChecked(taskKey: String) = viewModelScope.launch {
+        prefs.toggleDailyTaskChecked(taskKey)
+    }
+
+    fun toggleFavoriteHadith(hadithId: String) = viewModelScope.launch {
+        prefs.toggleFavoriteHadith(hadithId)
+    }
+
+    fun saveZakatHistoryEntry(entry: com.example.domain.ZakatHistoryEntry, existingJson: String) = viewModelScope.launch {
+        val updated = listOf(entry) + com.example.domain.ZakatCalculator.decodeHistory(existingJson)
+        prefs.saveZakatHistoryJson(com.example.domain.ZakatCalculator.encodeHistory(updated))
+        _toastMessage.value = "Calcul Zakat enregistré dans l'historique."
+    }
+
+    fun clearZakatHistory() = viewModelScope.launch {
+        prefs.saveZakatHistoryJson("")
+    }
+
+    fun toggleLearningStepCompleted(stepKey: String) = viewModelScope.launch {
+        prefs.toggleLearningStepCompleted(stepKey)
     }
 }

@@ -226,7 +226,8 @@ object PrayerAlarmScheduler {
 
         if (settings.silentMode) return
 
-        val city = IslamicCatalog.cities.find { it.id == settings.selectedCityId } ?: IslamicCatalog.cities.first()
+        val city = com.example.data.catalog.IslamicCatalogExtras.allCities.find { it.id == settings.selectedCityId }
+            ?: com.example.data.catalog.IslamicCatalogExtras.allCities.first()
         val method = PrayerMethod.fromId(settings.calculationMethodId)
         val juristic = AsrJuristic.fromId(settings.asrJuristic)
         val times = PrayerTimeCalculator.calculate(

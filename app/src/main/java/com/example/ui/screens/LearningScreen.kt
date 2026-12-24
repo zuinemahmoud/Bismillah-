@@ -24,15 +24,23 @@ import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items as lazyItems
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.foundation.layout.width
+import com.example.data.catalog.UniversalLibrarySearch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -104,6 +112,9 @@ fun LearningScreen(
 ) {
     BackHandler { onBack() }
     var tabIndex by remember { mutableIntStateOf(0) }
+    var levelFilter by remember { mutableStateOf("Tous") }
+    var flashcardIdx by remember { mutableIntStateOf(0) }
+    var flashcardFlipped by remember { mutableStateOf(false) }
     var quizIndex by remember { mutableIntStateOf(0) }
     var selectedOption by remember { mutableStateOf<Int?>(null) }
     var score by remember { mutableIntStateOf(0) }
@@ -121,10 +132,12 @@ fun LearningScreen(
             Text("Apprentissage islamique", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
 
-        PrimaryTabRow(selectedTabIndex = tabIndex) {
-            Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }, text = { Text("Ablutions") })
-            Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }, text = { Text("Prière") })
-            Tab(selected = tabIndex == 2, onClick = { tabIndex = 2 }, text = { Text("Quiz") })
+        PrimaryScrollableTabRow(selectedTabIndex = tabIndex, edgePadding = 16.dp) {
+            Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }, text = { Text("Parcours (9)") })
+            Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }, text = { Text("Ablutions") })
+            Tab(selected = tabIndex == 2, onClick = { tabIndex = 2 }, text = { Text("Prière") })
+            Tab(selected = tabIndex == 3, onClick = { tabIndex = 3 }, text = { Text("Fiches") })
+            Tab(selected = tabIndex == 4, onClick = { tabIndex = 4 }, text = { Text("Quiz") })
         }
 
         LazyColumn(
@@ -134,6 +147,75 @@ fun LearningScreen(
         ) {
             when (tabIndex) {
                 0 -> {
+                    item {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val levels = listOf("Tous", "Débutant", "Intermédiaire", "Avancé", "Enfants")
+                            lazyItems(levels) { lvl ->
+                                FilterChip(
+                                    selected = levelFilter == lvl,
+                                    onClick = { levelFilter = lvl },
+                                    label = { Text(lvl) }
+                                )
+                            }
+                        }
+                    }
+                    val filteredPaths = UniversalLibrarySearch.learningPaths.filter {
+                        levelFilter == "Tous" || it.level.equals(levelFilter, ignoreCase = true)
+                    }
+                    items(filteredPaths, key = { it.id }) { lp ->
+                        val completedCount = lp.steps.indices.count { i -> "${lp.id}_$i" in settings.completedLearningSteps }
+                        val pct = completedCount.toFloat() / lp.steps.size.coerceAtLeast(1)
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(lp.titleAr, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                        Text(lp.titleFr, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    }
+                                    ProvenancePill(text = "${lp.level} · $completedCount/${lp.steps.size}")
+                                }
+                                LinearProgressIndicator(
+                                    progress = { pct },
+                                    modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(5.dp))
+                                )
+                                lp.steps.forEachIndexed { i, stepLabel ->
+                                    val key = "${lp.id}_$i"
+                                    val isDone = key in settings.completedLearningSteps
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { viewModel.toggleLearningStepCompleted(key) }
+                                            .padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            if (isDone) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                                            contentDescription = null,
+                                            tint = if (isDone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(stepLabel, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        Text(
+                            "Support éducatif progressif — ne constitue pas une fatwa officielle.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                1 -> {
                     item {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
@@ -149,7 +231,7 @@ fun LearningScreen(
                     items(wuduSteps, key = { it.number }) { step -> StepCard(step) }
                 }
 
-                1 -> {
+                2 -> {
                     item {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
@@ -173,7 +255,60 @@ fun LearningScreen(
                     }
                 }
 
-                2 -> {
+                3 -> {
+                    val cards = listOf(
+                        Triple("ما هو الركن الأعظم في الصلاة؟", "Lire Sourate Al-Fatiha dans chaque rak'a (pilier obligatoire selon la majorité).", "Sahih Al-Bukhari 756"),
+                        Triple("الأيام البيض (Jours blancs)", "Les 13e, 14e et 15e jours de chaque mois lunaire — jeûne recommandé.", "Sahih Al-Bukhari 1981"),
+                        Triple("أول ما نزل من القرآن", "Les 5 premiers versets de Sourate Al-'Alaq (96:1-5).", "Sahih Al-Bukhari 3"),
+                        Triple("الفرق بين حفص وورش", "Deux riwayat authentiques et distinctes de lecture du Coran — jamais mélangées.", "Sciences du Coran (Qira'at)"),
+                        Triple("الموطأ — Al-Muwatta", "Recueil fondateur de l'Imam Malik ibn Anas, référence majeure de l'école malikite.", "Patrimoine classique"),
+                    )
+                    val safeIdx = flashcardIdx.coerceIn(0, cards.lastIndex)
+                    val (front, back, ref) = cards[safeIdx]
+                    item {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { flashcardFlipped = !flashcardFlipped }
+                                .testTag("learning_flashcard"),
+                            shape = RoundedCornerShape(22.dp),
+                            color = if (flashcardFlipped) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                ProvenancePill(text = "${safeIdx + 1} / ${cards.size} · ${if (flashcardFlipped) "Réponse" else "Question"}")
+                                Text(
+                                    text = if (flashcardFlipped) back else front,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (flashcardFlipped) {
+                                    Text("Référence : $ref", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                } else {
+                                    Text("Touchez pour révéler la réponse", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            OutlinedButton(
+                                onClick = { flashcardIdx = (safeIdx - 1 + cards.size) % cards.size; flashcardFlipped = false },
+                                shape = RoundedCornerShape(12.dp)
+                            ) { Text("Précédente") }
+                            Button(
+                                onClick = { flashcardIdx = (safeIdx + 1) % cards.size; flashcardFlipped = false },
+                                shape = RoundedCornerShape(12.dp)
+                            ) { Text("Suivante") }
+                        }
+                    }
+                }
+
+                4 -> {
                     item {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
