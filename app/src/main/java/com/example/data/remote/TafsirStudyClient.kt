@@ -18,7 +18,33 @@ data class TafsirEditionInfo(
     val cdnSlug: String, // spa5k/tafsir_api slug on jsDelivr
     val alQuranCloudEdition: String? = null,
     val licenseNote: String,
-)
+) {
+    fun localizedName(lang: com.example.i18n.AppLanguage): String = when (lang) {
+        com.example.i18n.AppLanguage.AR -> nameAr
+        else -> nameFr
+    }
+
+    fun localizedAuthor(lang: com.example.i18n.AppLanguage): String = when (lang) {
+        com.example.i18n.AppLanguage.AR -> when (id) {
+            "ar_muyassar" -> "مجمع الملك فهد لطباعة المصحف الشريف"
+            "ar_jalalayn" -> "جلال الدين المحلي وجلال الدين السيوطي"
+            "ar_ibn_kathir" -> "الحافظ إسماعيل بن كثير"
+            "en_ibn_kathir" -> "ابن كثير (النسخة الإنجليزية المختصرة)"
+            "ar_sadi" -> "الشيخ عبد الرحمن بن ناصر السعدي"
+            "ar_qurtubi" -> "الإمام محمد بن أحمد القرطبي"
+            "ar_tabari" -> "الإمام محمد بن جرير الطبري"
+            else -> "تفسير معتمد"
+        }
+        else -> author
+    }
+
+    fun localizedLicense(lang: com.example.i18n.AppLanguage): String = when (lang) {
+        com.example.i18n.AppLanguage.AR -> "مرجع علمي موثق مع حفظ النسبة للمؤلف"
+        com.example.i18n.AppLanguage.EN -> "Classical scholarly reference with attribution"
+        com.example.i18n.AppLanguage.ES -> "Referencia clásica con atribución"
+        com.example.i18n.AppLanguage.FR -> licenseNote
+    }
+}
 
 /**
  * Fetches authentic scholarly Tafsir commentaries ON DEMAND (zero API key required)

@@ -51,18 +51,23 @@ import com.example.data.catalog.SearchResultType
 import com.example.data.catalog.UniversalLibrarySearch
 import com.example.data.local.RecentSearchEntity
 import com.example.data.preferences.UserSettings
+import com.example.i18n.AppLanguage
+import com.example.i18n.convertDigits
+import com.example.i18n.pickLang
 import com.example.ui.components.ProvenancePill
+import com.example.ui.components.formatLocalized
 import com.example.ui.theme.AmiriFontFamily
 
 /**
- * Feuille modale de Recherche Universelle Intelligente (AR / FR / EN)
- * avec tolérance aux diacritiques arabes, filtres par catégorie,
- * et historique local persistant (séparé des Favoris).
+ * Feuille modale de Recherche Universelle Intelligente (AR / FR / EN / ES)
+ * avec tolérance aux diacritiques arabes, saut direct Sourate:Verset (2:255 / ٢:٢٥٥),
+ * filtres par catégorie et historique local persistant.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeUniversalSearchSheet(
     langCode: String,
+    useArabicIndic: Boolean = (langCode == "ar"),
     recentSearches: List<RecentSearchEntity>,
     onRecordSearch: (query: String, resultCount: Int) -> Unit,
     onDeleteRecent: (normalized: String) -> Unit,
@@ -74,22 +79,38 @@ fun HomeUniversalSearchSheet(
 ) {
     var query by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf<SearchResultType?>(null) }
-    val rawResults = remember(query) { UniversalLibrarySearch.search(query, limit = 50) }
+    val appLang = AppLanguage.fromCode(langCode)
+    val rawResults = remember(query, appLang, useArabicIndic) {
+        UniversalLibrarySearch.search(
+            query = query,
+            limit = 50,
+            lang = appLang,
+            useArabicIndic = useArabicIndic
+        )
+    }
     val filtered = remember(rawResults, activeFilter) {
         if (activeFilter == null) rawResults else rawResults.filter { it.type == activeFilter }
     }
+    val trimmedLatin = remember(query) { convertDigits(query.trim(), false) }
+    val hasActiveQuery = trimmedLatin.length >= 2 || trimmedLatin.toIntOrNull() != null
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
             Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                 Text(
-                    text = if (langCode == "ar") "البحث الشامل" else "Recherche universelle",
+                    text = pickLang(appLang, "البحث الشامل", "Recherche universelle", "Universal Search", "Búsqueda universal"),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    text = "Coran · Prophètes · Compagnons · Histoire · Livres · Hadiths · Adhkar · Radios · Podcasts · Parcours",
+                    text = pickLang(
+                        appLang,
+                        "القرآن · الآيات (٢:٢٥٥) · الأنبياء · الصحابة · التاريخ · الكتب · الحديث · الأذكار · الإذاعات · المسارات",
+                        "Coran (ex. 2:255) · Prophètes · Compagnons · Histoire · Livres · Hadiths · Adhkar · Radio · Parcours",
+                        "Quran (e.g. 2:255) · Prophets · Companions · History · Books · Hadiths · Adhkar · Radio · Paths",
+                        "Corán (ej. 2:255) · Profetas · Compañeros · Historia · Libros · Hadices · Adhkar · Radio · Rutas"
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -97,12 +118,22 @@ fun HomeUniversalSearchSheet(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("ابحث بالعربية أو Français / English...") },
+                    placeholder = {
+                        Text(
+                            pickLang(
+                                appLang,
+                                "ابحث في القرآن (أو ٢:٢٥٥) والكتب والتاريخ...",
+                                "Rechercher (ex : 2:255, البقرة, Badr)...",
+                                "Search Quran (or 2:255), books, history...",
+                                "Buscar Corán (o 2:255), libros, historia..."
+                            )
+                        )
+                    },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     trailingIcon = {
                         if (query.isNotEmpty()) {
                             IconButton(onClick = { query = "" }) {
-                                Icon(Icons.Filled.Close, contentDescription = "Effacer")
+                                Icon(Icons.Filled.Close, contentDescription = pickLang(appLang, "مسح", "Effacer", "Clear", "Borrar"))
                             }
                         }
                     },
@@ -118,10 +149,21 @@ fun HomeUniversalSearchSheet(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
+                    val totalStr = rawResults.size.formatLocalized(useArabicIndic)
                     FilterChip(
                         selected = activeFilter == null,
                         onClick = { activeFilter = null },
-                        label = { Text("Tout (${rawResults.size})") }
+                        label = {
+                            Text(
+                                pickLang(
+                                    appLang,
+                                    "الكل ($totalStr)",
+                                    "Tout ($totalStr)",
+                                    "All ($totalStr)",
+                                    "Todo ($totalStr)"
+                                )
+                            )
+                        }
                     )
                     SearchResultType.entries.forEach { t ->
                         val count = rawResults.count { it.type == t }
@@ -129,7 +171,7 @@ fun HomeUniversalSearchSheet(
                             FilterChip(
                                 selected = activeFilter == t,
                                 onClick = { activeFilter = if (activeFilter == t) null else t },
-                                label = { Text("${if (langCode == "ar") t.labelAr else t.labelFr} ($count)") }
+                                label = { Text("${t.label(appLang)} (${count.formatLocalized(useArabicIndic)})") }
                             )
                         }
                     }
@@ -140,7 +182,7 @@ fun HomeUniversalSearchSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 420.dp)
             ) {
-                if (query.trim().length < 2) {
+                if (!hasActiveQuery) {
                     if (recentSearches.isNotEmpty()) {
                         item {
                             Row(
@@ -148,13 +190,18 @@ fun HomeUniversalSearchSheet(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Recherches récentes", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                Text(
+                                    pickLang(appLang, "عمليات البحث الأخيرة", "Recherches récentes", "Recent searches", "Búsquedas recientes"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
                                 TextButton(onClick = onClearRecent, modifier = Modifier.testTag("clear_recent_searches_btn")) {
-                                    Text("Tout effacer")
+                                    Text(pickLang(appLang, "مسح الكل", "Tout effacer", "Clear all", "Borrar todo"))
                                 }
                             }
                         }
                         items(recentSearches, key = { it.normalizedQuery }) { item ->
+                            val cntStr = item.resultCount.formatLocalized(useArabicIndic)
                             Surface(
                                 modifier = Modifier.fillMaxWidth().clickable { query = item.displayQuery },
                                 shape = RoundedCornerShape(12.dp),
@@ -167,10 +214,24 @@ fun HomeUniversalSearchSheet(
                                     Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                                     Column(modifier = Modifier.weight(1f).padding(horizontal = 10.dp)) {
                                         Text(item.displayQuery, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                        Text("${item.resultCount} résultat(s)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(
+                                            pickLang(
+                                                appLang,
+                                                "$cntStr نتيجة",
+                                                "$cntStr résultat(s)",
+                                                "$cntStr result(s)",
+                                                "$cntStr resultado(s)"
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
                                     IconButton(onClick = { onDeleteRecent(item.normalizedQuery) }) {
-                                        Icon(Icons.Filled.DeleteOutline, contentDescription = "Supprimer", modifier = Modifier.size(18.dp))
+                                        Icon(
+                                            Icons.Filled.DeleteOutline,
+                                            contentDescription = pickLang(appLang, "حذف", "Supprimer", "Delete", "Eliminar"),
+                                            modifier = Modifier.size(18.dp)
+                                        )
                                     }
                                 }
                             }
@@ -178,7 +239,13 @@ fun HomeUniversalSearchSheet(
                     } else {
                         item {
                             Text(
-                                "Tapez au moins 2 caractères (ex : « الصبر », « ابراهيم », « Bilal », « Badr », « Qarawiyyin », « Al-Fatiha »). La recherche arabe ignore automatiquement les diacritiques (tashkeel).",
+                                pickLang(
+                                    appLang,
+                                    "اكتب حرفين على الأقل أو رقم سورة وآية (مثال: «٢:٢٥٥»، «الصبر»، «إبراهيم»، «بلال»، «بدر»، «القرويين»، «الفاتحة»). يتجاهل البحث التشكيل تلقائيًا.",
+                                    "Tapez au moins 2 caractères ou une référence (ex : « 2:255 », « الصبر », « ابراهيم », « Bilal », « Badr », « Qarawiyyin », « Al-Fatiha »).",
+                                    "Type at least 2 characters or a verse reference (e.g. \"2:255\", \"الصبر\", \"ابراهيم\", \"Bilal\", \"Badr\", \"Qarawiyyin\").",
+                                    "Escribe al menos 2 caracteres o una referencia (ej.: \"2:255\", \"الصبر\", \"Bilal\", \"Badr\", \"Al-Fatiha\")."
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -187,7 +254,16 @@ fun HomeUniversalSearchSheet(
                 } else {
                     if (filtered.isEmpty()) {
                         item {
-                            Text("Aucun résultat local pour « $query ».", style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                pickLang(
+                                    appLang,
+                                    "لا توجد نتائج محلية لـ «$query».",
+                                    "Aucun résultat local pour « $query ».",
+                                    "No local results for \"$query\".",
+                                    "Sin resultados locales para \"$query\"."
+                                ),
+                                style = MaterialTheme.typography.bodySmall
+                            )
                         }
                     }
                     item {
@@ -203,7 +279,15 @@ fun HomeUniversalSearchSheet(
                         ) {
                             Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.size(6.dp))
-                            Text("Interroger l'Assistant IA sur « ${query.trim()} »")
+                            Text(
+                                pickLang(
+                                    appLang,
+                                    "اسأل الفقيه عن «${query.trim()}»",
+                                    "Interroger l'Assistant IA sur « ${query.trim()} »",
+                                    "Ask AI Assistant about \"${query.trim()}\"",
+                                    "Preguntar al Asistente sobre \"${query.trim()}\""
+                                )
+                            )
                         }
                     }
                     items(filtered, key = { it.id }) { res ->
@@ -212,7 +296,7 @@ fun HomeUniversalSearchSheet(
                                 onRecordSearch(query, rawResults.size)
                                 onDismiss()
                                 when {
-                                    res.quranSurahRef != null -> onOpenQuranSurah(res.quranSurahRef, 1)
+                                    res.quranSurahRef != null -> onOpenQuranSurah(res.quranSurahRef, res.quranAyahRef ?: 1)
                                     res.type == SearchResultType.PROPHET ||
                                         res.type == SearchResultType.COMPANION ||
                                         res.type == SearchResultType.HISTORY ||
@@ -221,8 +305,8 @@ fun HomeUniversalSearchSheet(
                                     res.type == SearchResultType.DIVINE_NAME -> onNavigateRoute("asma")
                                     res.type == SearchResultType.ADHKAR -> onNavigateRoute("adhkar")
                                     res.type == SearchResultType.HADITH -> onNavigateRoute("library")
-                                    res.type == SearchResultType.RADIO -> onNavigateRoute("radio")
-                                    res.type == SearchResultType.PODCAST -> onNavigateRoute("podcasts")
+                                    res.type == SearchResultType.RADIO ||
+                                        res.type == SearchResultType.PODCAST -> onNavigateRoute("audio_hub")
                                     res.type == SearchResultType.LEARNING_PATH -> onNavigateRoute("learning")
                                 }
                             },
@@ -231,10 +315,14 @@ fun HomeUniversalSearchSheet(
                             border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                ProvenancePill(text = if (langCode == "ar") res.type.labelAr else res.type.labelFr)
+                                ProvenancePill(text = res.type.label(appLang))
                                 Text(res.titleAr, fontFamily = AmiriFontFamily, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                                Text(res.titleFr, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                Text(res.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (appLang != AppLanguage.AR && res.titleFr.isNotBlank()) {
+                                    Text(res.titleFr, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                }
+                                if (res.subtitle.isNotBlank()) {
+                                    Text(res.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                                 if (res.reference.isNotBlank()) {
                                     Text(res.reference, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                                 }
@@ -286,7 +374,7 @@ fun CustomizeHomeSheet(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                if (lang == "ar") "تخصيص « يومي »" else "Personnaliser « Ma journée »",
+                pickLang(settings.language, "تخصيص « يومي »", "Personnaliser « Ma journée »", "Customize \"My Day\"", "Personalizar \"Mi Día\""),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -295,21 +383,19 @@ fun CustomizeHomeSheet(
                     FilterChip(
                         selected = settings.homeLayoutPreset == preset.key,
                         onClick = { onSelectPreset(preset) },
-                        label = {
-                            Text(
-                                when (lang) {
-                                    "ar" -> preset.labelAr
-                                    "en" -> preset.labelEn
-                                    else -> preset.labelFr
-                                }
-                            )
-                        },
+                        label = { Text(preset.label(lang)) },
                         modifier = Modifier.testTag("home_preset_${preset.key}")
                     )
                 }
             }
             Text(
-                "Affichez, masquez ou réorganisez les cartes (▲/▼). Préférences enregistrées localement.",
+                pickLang(
+                    settings.language,
+                    "أظهر أو أخفِ أو أعد ترتيب البطاقات (▲/▼). تُحفظ الإعدادات محليًا.",
+                    "Affichez, masquez ou réorganisez les cartes (▲/▼). Préférences enregistrées localement.",
+                    "Show, hide, or reorder cards (▲/▼). Preferences are saved locally.",
+                    "Muestra, oculta o reordena las tarjetas (▲/▼). Preferencias guardadas localmente."
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -331,13 +417,21 @@ fun CustomizeHomeSheet(
                                 onClick = { onMoveCard(key, -1) },
                                 enabled = idx > 0
                             ) {
-                                Icon(Icons.Filled.ArrowUpward, contentDescription = "Monter", modifier = Modifier.size(18.dp))
+                                Icon(
+                                    Icons.Filled.ArrowUpward,
+                                    contentDescription = pickLang(settings.language, "أعلى", "Monter", "Move up", "Subir"),
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                             IconButton(
                                 onClick = { onMoveCard(key, 1) },
                                 enabled = idx < order.lastIndex
                             ) {
-                                Icon(Icons.Filled.ArrowDownward, contentDescription = "Descendre", modifier = Modifier.size(18.dp))
+                                Icon(
+                                    Icons.Filled.ArrowDownward,
+                                    contentDescription = pickLang(settings.language, "أسفل", "Descendre", "Move down", "Bajar"),
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                             Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                         }
@@ -355,7 +449,7 @@ fun CustomizeHomeSheet(
                 modifier = Modifier.fillMaxWidth().testTag("customize_home_reset_btn"),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Text("Réinitialiser la présentation par défaut")
+                Text(pickLang(settings.language, "إعادة العرض الافتراضي", "Réinitialiser la présentation par défaut", "Reset to default layout", "Restablecer diseño predeterminado"))
             }
             Spacer(Modifier.height(20.dp))
         }

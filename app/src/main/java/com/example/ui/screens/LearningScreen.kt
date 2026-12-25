@@ -14,13 +14,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Quiz
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.Button
@@ -35,12 +39,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items as lazyItems
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.foundation.layout.width
-import com.example.data.catalog.UniversalLibrarySearch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -48,58 +46,365 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.catalog.UniversalLibrarySearch
 import com.example.data.local.MemorizationProgressEntity
 import com.example.data.preferences.UserSettings
+import com.example.i18n.AppLanguage
+import com.example.i18n.pickLang
 import com.example.ui.RafiqViewModel
 import com.example.ui.components.ProvenancePill
+import com.example.ui.components.formatLocalized
+import com.example.ui.components.formatLocalizedDigits
 
 private data class LearningStep(
     val number: Int,
-    val title: String,
     val titleAr: String,
-    val detail: String,
-    val reference: String,
-)
+    val titleFr: String,
+    val titleEn: String,
+    val titleEs: String,
+    val detailAr: String,
+    val detailFr: String,
+    val detailEn: String,
+    val detailEs: String,
+    val refAr: String,
+    val refLatin: String,
+) {
+    fun title(lang: AppLanguage) = pickLang(lang, titleAr, titleFr, titleEn, titleEs)
+    fun detail(lang: AppLanguage) = pickLang(lang, detailAr, detailFr, detailEn, detailEs)
+    fun reference(lang: AppLanguage) = if (lang == AppLanguage.AR) refAr else refLatin
+}
+
+private data class FlashCardEntry(
+    val frontAr: String,
+    val frontFr: String,
+    val frontEn: String,
+    val frontEs: String,
+    val backAr: String,
+    val backFr: String,
+    val backEn: String,
+    val backEs: String,
+    val refAr: String,
+    val refLatin: String,
+) {
+    fun front(lang: AppLanguage) = pickLang(lang, frontAr, frontFr, frontEn, frontEs)
+    fun back(lang: AppLanguage) = pickLang(lang, backAr, backFr, backEn, backEs)
+    fun reference(lang: AppLanguage) = if (lang == AppLanguage.AR) refAr else refLatin
+}
 
 private data class QuizQuestion(
-    val question: String,
-    val options: List<String>,
+    val questionAr: String,
+    val questionFr: String,
+    val questionEn: String,
+    val questionEs: String,
+    val optionsAr: List<String>,
+    val optionsFr: List<String>,
+    val optionsEn: List<String>,
+    val optionsEs: List<String>,
     val correctIndex: Int,
-    val reference: String,
-)
+    val refAr: String,
+    val refLatin: String,
+) {
+    fun question(lang: AppLanguage) = pickLang(lang, questionAr, questionFr, questionEn, questionEs)
+    fun options(lang: AppLanguage) = when (lang) {
+        AppLanguage.AR -> optionsAr
+        AppLanguage.FR -> optionsFr
+        AppLanguage.EN -> optionsEn
+        AppLanguage.ES -> optionsEs
+    }
+    fun reference(lang: AppLanguage) = if (lang == AppLanguage.AR) refAr else refLatin
+}
 
 private val wuduSteps = listOf(
-    LearningStep(1, "Intention & Bismillah", "النية والتسمية", "Formuler l'intention dans le cœur et prononcer Bismillah.", "Sahih Al-Bukhari 1 · Coran 5:6"),
-    LearningStep(2, "Lavage des mains (3×)", "غسل الكفين ثلاثًا", "Laver les deux mains jusqu'aux poignets en passant entre les doigts.", "Sahih Al-Bukhari 159"),
-    LearningStep(3, "Rinçage bouche & nez (3×)", "المضمضة والاستنشاق", "Se rincer la bouche puis inspirer et expirer l'eau par le nez.", "Sahih Al-Bukhari 159"),
-    LearningStep(4, "Lavage du visage (3×)", "غسل الوجه", "Des racines des cheveux au menton, d'une oreille à l'autre.", "Coran 5:6"),
-    LearningStep(5, "Avant-bras jusqu'aux coudes (3×)", "غسل اليدين إلى المرفقين", "Commencer par le bras droit puis le gauche, coudes inclus.", "Coran 5:6"),
-    LearningStep(6, "Essuyage de la tête & oreilles", "مسح الرأس والأذنين", "Passer les mains humides sur la tête puis les oreilles.", "Coran 5:6 · Sahih Al-Bukhari 185"),
-    LearningStep(7, "Lavage des pieds jusqu'aux chevilles (3×)", "غسل الرجلين إلى الكعبين", "Pied droit puis gauche en vérifiant les talons et entre les orteils.", "Coran 5:6 · Sahih Al-Bukhari 163"),
+    LearningStep(
+        1,
+        "النية والتسمية", "Intention & Bismillah", "Intention & Bismillah", "Intención y Bismillah",
+        "استحضار النية في القلب للوضوء وقول بسم الله.",
+        "Formuler l'intention dans le cœur et prononcer Bismillah.",
+        "Make the intention in the heart and say Bismillah.",
+        "Formular la intención en el corazón y decir Bismillah.",
+        "صحيح البخاري ١ · سورة المائدة ٦", "Sahih Al-Bukhari 1 · Quran 5:6"
+    ),
+    LearningStep(
+        2,
+        "غسل الكفين ثلاثاً", "Lavage des mains (3×)", "Wash both hands (3×)", "Lavar las manos (3×)",
+        "غسل اليدين إلى الرسغين مع تخليل ما بين الأصابع.",
+        "Laver les deux mains jusqu'aux poignets en passant entre les doigts.",
+        "Wash both hands up to the wrists, interlacing the fingers.",
+        "Lavar ambas manos hasta las muñecas entrelazando los dedos.",
+        "صحيح البخاري ١٥٩", "Sahih Al-Bukhari 159"
+    ),
+    LearningStep(
+        3,
+        "المضمضة والاستنشاق ثلاثاً", "Rinçage bouche & nez (3×)", "Rinse mouth & nose (3×)", "Enjuagar boca y nariz (3×)",
+        "إدارة الماء في الفم ثم الاستنشاق والاستنثار باليسرى.",
+        "Se rincer la bouche puis inspirer et expirer l'eau par le nez.",
+        "Rinse the mouth, then sniff water gently and blow it out.",
+        "Enjuagar la boca e inhalar suavemente agua por la nariz y expulsarla.",
+        "صحيح البخاري ١٥٩", "Sahih Al-Bukhari 159"
+    ),
+    LearningStep(
+        4,
+        "غسل الوجه ثلاثاً", "Lavage du visage (3×)", "Wash the face (3×)", "Lavar el rostro (3×)",
+        "من منابت شعر الرأس إلى الذقن طولاً ومن الأذن إلى الأذن عرضاً.",
+        "Des racines des cheveux au menton, d'une oreille à l'autre.",
+        "From hairline to chin, and from one ear to the other.",
+        "Desde la línea del cabello hasta la barbilla y de oreja a oreja.",
+        "سورة المائدة ٦", "Quran 5:6"
+    ),
+    LearningStep(
+        5,
+        "غسل اليدين إلى المرفقين ثلاثاً", "Avant-bras jusqu'aux coudes (3×)", "Forearms to elbows (3×)", "Antebrazos hasta los codos (3×)",
+        "البدء بالذراع اليمنى ثم اليسرى مع إدخال المرفقين في الغسل.",
+        "Commencer par le bras droit puis le gauche, coudes inclus.",
+        "Start with the right arm then the left, including the elbows.",
+        "Comenzar por el brazo derecho y luego el izquierdo, incluyendo los codos.",
+        "سورة المائدة ٦", "Quran 5:6"
+    ),
+    LearningStep(
+        6,
+        "مسح الرأس والأذنين", "Essuyage de la tête & oreilles", "Wipe head & ears", "Pasar la mano por cabeza y orejas",
+        "إمرار اليدين المبلولتين على الرأس مرة واحدة ثم مسح الأذنين.",
+        "Passer les mains humides sur la tête puis essuyer les oreilles.",
+        "Pass wet hands over the head once, then wipe the ears.",
+        "Pasar las manos húmedas por la cabeza y limpiar las orejas.",
+        "سورة المائدة ٦ · صحيح البخاري ١٨٥", "Quran 5:6 · Sahih Al-Bukhari 185"
+    ),
+    LearningStep(
+        7,
+        "غسل الرجلين إلى الكعبين ثلاثاً", "Lavage des pieds jusqu'aux chevilles (3×)", "Wash feet to ankles (3×)", "Lavar los pies hasta los tobillos (3×)",
+        "غسل الرجل اليمنى ثم اليسرى مع العقبين وتخليل الأصابع.",
+        "Pied droit puis gauche en vérifiant les talons et entre les orteils.",
+        "Wash the right foot then the left, including heels and between toes.",
+        "Lavar el pie derecho y luego el izquierdo, talones y entre los dedos.",
+        "سورة المائدة ٦ · صحيح البخاري ١٦٣", "Quran 5:6 · Sahih Al-Bukhari 163"
+    ),
 )
 
 private val salahSteps = listOf(
-    LearningStep(1, "Orientation vers la Qibla & Intention", "القبلة والنية", "Se tourner vers la Kaaba et formuler l'intention de la prière concernée.", "Coran 2:144 · Sahih Al-Bukhari 1"),
-    LearningStep(2, "Takbirat al-Ihram", "تكبيرة الإحرام", "Lever les mains et prononcer « Allahu Akbar » pour entrer en prière.", "Sahih Al-Bukhari 757"),
-    LearningStep(3, "Lecture de Sourate Al-Fatiha", "قراءة الفاتحة", "Pilier de chaque rak'a (suivie d'une sourate ou de versets dans les 2 premières).", "Sahih Al-Bukhari 756"),
-    LearningStep(4, "Inclinaison (Ruku')", "الركوع", "S'incliner avec sérénité en prononçant « Subhana Rabbiyal 'Adhim ».", "Sahih Al-Bukhari 757 · Muslim 772"),
-    LearningStep(5, "Redressement (I'tidal)", "الاعتدال", "Se relever droit : « Sami'Allahu liman hamidah, Rabbana wa lakal hamd ».", "Sahih Al-Bukhari 789"),
-    LearningStep(6, "Deux prosternations (Sujud)", "السجدتان", "Se prosterner sur les 7 membres en prononçant « Subhana Rabbiyal A'la ».", "Sahih Al-Bukhari 812"),
-    LearningStep(7, "Tachahhud final & Taslim", "التشهد والتسليم", "S'asseoir pour le Tachahhud et la prière ibrahimique, puis saluer à droite (et à gauche selon l'école).", "Sahih Al-Bukhari 831 · Muslim 402"),
+    LearningStep(
+        1,
+        "استقبال القبلة والنية", "Orientation vers la Qibla & Intention", "Face the Qiblah & Intention", "Orientarse hacia la Qibla e Intención",
+        "التوجه نحو الكعبة المشرفة واستحضار نية الصلاة المفروضة أو النافلة.",
+        "Se tourner vers la Kaaba et formuler l'intention de la prière concernée.",
+        "Face the Kaaba and make the intention for the specific prayer.",
+        "Orientarse hacia la Kaaba y formular la intención de la oración.",
+        "سورة البقرة ١٤٤ · صحيح البخاري ١", "Quran 2:144 · Sahih Al-Bukhari 1"
+    ),
+    LearningStep(
+        2,
+        "تكبيرة الإحرام", "Takbirat al-Ihram", "Opening Takbir", "Takbir de apertura",
+        "رفع اليدين وقول «الله أكبر» للدخول في الصلاة بخشوع.",
+        "Lever les mains et prononcer « Allahu Akbar » pour entrer en prière.",
+        "Raise the hands and say 'Allahu Akbar' to enter prayer.",
+        "Levantar las manos y decir «Allahu Akbar» para iniciar la oración.",
+        "صحيح البخاري ٧٥٧", "Sahih Al-Bukhari 757"
+    ),
+    LearningStep(
+        3,
+        "قراءة سورة الفاتحة", "Lecture de Sourate Al-Fatiha", "Recite Surah Al-Fatiha", "Recitar la Sura Al-Fatiha",
+        "ركن واجب في كل ركعة، وتتلوها سورة أو آيات في الركعتين الأوليين.",
+        "Pilier de chaque rak'a (suivie d'une sourate dans les 2 premières).",
+        "Obligatory pillar of every rak'ah, followed by verses in the first two.",
+        "Pilar de cada rak'ah, seguida de otra sura en las dos primeras.",
+        "صحيح البخاري ٧٥٦", "Sahih Al-Bukhari 756"
+    ),
+    LearningStep(
+        4,
+        "الركوع والطمأنينة", "Inclinaison (Ruku')", "Bowing (Ruku')", "Inclinación (Ruku')",
+        "الركوع باطمئنان وقول «سبحان ربي العظيم».",
+        "S'incliner avec sérénité en prononçant « Subhana Rabbiyal 'Adhim ».",
+        "Bow calmly and say 'Subhana Rabbiyal 'Adhim'.",
+        "Inclinarse con serenidad diciendo «Subhana Rabbiyal 'Adhim».",
+        "صحيح البخاري ٧٥٧ · صحيح مسلم ٧٧٢", "Sahih Al-Bukhari 757 · Muslim 772"
+    ),
+    LearningStep(
+        5,
+        "الاعتدال من الركوع", "Redressement (I'tidal)", "Standing up (I'tidal)", "Incorporación (I'tidal)",
+        "القيام مستوياً وقول «سمع الله لمن حمده، ربنا ولك الحمد».",
+        "Se relever droit : « Sami'Allahu liman hamidah, Rabbana wa lakal hamd ».",
+        "Stand upright saying 'Sami'Allahu liman hamidah, Rabbana wa lakal hamd'.",
+        "Erguirse recto diciendo «Sami'Allahu liman hamidah, Rabbana wa lakal hamd».",
+        "صحيح البخاري ٧٨٩", "Sahih Al-Bukhari 789"
+    ),
+    LearningStep(
+        6,
+        "السجدتان", "Deux prosternations (Sujud)", "Two prostrations (Sujud)", "Dos postraciones (Sujud)",
+        "السجود على الأعضاء السبعة وقول «سبحان ربي الأعلى» مع الجلوس بينهما.",
+        "Se prosterner sur les 7 membres en prononçant « Subhana Rabbiyal A'la ».",
+        "Prostrate on the seven limbs saying 'Subhana Rabbiyal A'la'.",
+        "Postrarse sobre los siete puntos diciendo «Subhana Rabbiyal A'la».",
+        "صحيح البخاري ٨١٢", "Sahih Al-Bukhari 812"
+    ),
+    LearningStep(
+        7,
+        "التشهد والتسليم", "Tachahhud final & Taslim", "Final Tashahhud & Taslim", "Tashahhud final y Taslim",
+        "قراءة التشهد والصلاة الإبراهيمية ثم التسليم يميناً وشمالاً.",
+        "S'asseoir pour le Tachahhud et la prière ibrahimique, puis saluer à droite et à gauche.",
+        "Recite the Tashahhud and Abrahamic blessing, then conclude with Salam.",
+        "Recitar el Tashahhud y la bendición abrahámica, y concluir con el Salam.",
+        "صحيح البخاري ٨٣١ · صحيح مسلم ٤٠٢", "Sahih Al-Bukhari 831 · Muslim 402"
+    ),
+)
+
+private val flashcardsData = listOf(
+    FlashCardEntry(
+        "ما هو الركن الأعظم في كل ركعة؟",
+        "Quel est le pilier dans chaque rak'a ?",
+        "What is the obligatory pillar in every rak'ah?",
+        "¿Cuál es el pilar obligatorio en cada rak'ah?",
+        "قراءة سورة الفاتحة في كل ركعة (ركن واجب).",
+        "Lire Sourate Al-Fatiha dans chaque rak'a (pilier obligatoire).",
+        "Reciting Surah Al-Fatiha in every rak'ah.",
+        "Recitar la Sura Al-Fatiha en cada rak'ah.",
+        "صحيح البخاري ٧٥٦", "Sahih Al-Bukhari 756"
+    ),
+    FlashCardEntry(
+        "ما هي الأيام البيض؟",
+        "Que sont les « Jours Blancs » ?",
+        "What are the White Days?",
+        "¿Qué son los Días Blancos?",
+        "الأيام 13 و14 و15 من كل شهر قمري — صيام مستحب.",
+        "Les 13e, 14e et 15e jours de chaque mois lunaire — jeûne recommandé.",
+        "The 13th, 14th, and 15th days of each lunar month — recommended fast.",
+        "Los días 13, 14 y 15 de cada mes lunar — ayuno recomendado.",
+        "صحيح البخاري ١٩٨١", "Sahih Al-Bukhari 1981"
+    ),
+    FlashCardEntry(
+        "ما أول ما نزل من القرآن الكريم؟",
+        "Quels sont les premiers versets révélés ?",
+        "What were the first verses revealed?",
+        "¿Cuáles fueron las primeras aleyas reveladas?",
+        "أول 5 آيات من سورة العلق (96: 1-5).",
+        "Les 5 premiers versets de Sourate Al-'Alaq (96:1-5).",
+        "The first 5 verses of Surah Al-'Alaq (96:1-5).",
+        "Las primeras 5 aleyas de la Sura Al-'Alaq (96:1-5).",
+        "صحيح البخاري ٣", "Sahih Al-Bukhari 3"
+    ),
+    FlashCardEntry(
+        "ما الفرق بين روايتي حفص وورش؟",
+        "Différence entre Hafs et Warsh ?",
+        "Difference between Hafs and Warsh?",
+        "¿Diferencia entre Hafs y Warsh?",
+        "روايتان متواترتان صحيحتان لقراءة القرآن الكريم ولكل منهما أحكامها المستقلة.",
+        "Deux riwayat authentiques et distinctes de lecture du Coran — jamais mélangées.",
+        "Two authentic, distinct Quranic transmissions never mixed.",
+        "Dos transmisiones coránicas auténticas y distintas.",
+        "علم القراءات المتواترة", "Qira'at Sciences"
+    ),
+    FlashCardEntry(
+        "من مؤلف كتاب «الموطأ»؟",
+        "Qui a composé « Al-Muwatta » ?",
+        "Who compiled 'Al-Muwatta'?",
+        "¿Quién compiló «Al-Muwatta»?",
+        "الإمام مالك بن أنس رحمه الله — وهو أصل المذهب المالكي.",
+        "L'Imam Malik ibn Anas, référence majeure de l'école malikite.",
+        "Imam Malik ibn Anas, foundational work of the Maliki school.",
+        "El Imam Malik ibn Anas, obra fundacional de la escuela malikí.",
+        "التراث الإسلامي الكلاسيكي", "Maliki Classical Heritage"
+    ),
 )
 
 private val verifiedQuiz = listOf(
-    QuizQuestion("Combien de sourates compte le Saint Coran ?", listOf("110", "112", "114", "120"), 2, "Consensus du Mushaf (114 sourates)"),
-    QuizQuestion("Quelle sourate ne commence pas par la Basmala ?", listOf("Al-Fatiha (1)", "At-Tawbah (9)", "Al-Kahf (18)", "An-Nas (114)"), 1, "Mushaf Uthmani — Sourate 9"),
-    QuizQuestion("Quelle est la première sourate révélée (début de révélation) ?", listOf("Al-Fatiha", "Al-'Alaq (96:1-5)", "Al-Muzzammil", "Al-Ikhlas"), 1, "Sahih Al-Bukhari 3"),
-    QuizQuestion("Combien de versets contient Sourate Al-Fatiha ?", listOf("5", "6", "7", "8"), 2, "Coran 15:87 (As-Sab' al-Mathani)"),
-    QuizQuestion("Quel est le pilier obligatoire dans chaque rak'a de la prière ?", listOf("Sourate Al-Ikhlas", "Sourate Al-Fatiha", "Sourate Al-Mulk", "Ayat al-Kursi"), 1, "Sahih Al-Bukhari 756"),
-    QuizQuestion("Dans quel mois lunaire le Coran a-t-il commencé à être révélé ?", listOf("Mouharram", "Rajab", "Ramadan", "Dhou al-Hijja"), 2, "Coran 2:185"),
-    QuizQuestion("Quel est l'auteur du célèbre recueil « Al-Muwatta » ?", listOf("Imam Al-Bukhari", "Imam Malik", "Imam Muslim", "Imam An-Nawawi"), 1, "Patrimoine classique — École malikite"),
-    QuizQuestion("Quel jour le jeûne est-il interdit selon la Sunna authentique ?", listOf("Le jour d'Arafat", "Le 10 Mouharram", "Les jours d'Aïd", "Le jeudi"), 2, "Sahih Al-Bukhari 1991"),
+    QuizQuestion(
+        "كم عدد سور القرآن الكريم؟",
+        "Combien de sourates compte le Saint Coran ?",
+        "How many surahs are in the Holy Quran?",
+        "¿Cuántas suras tiene el Sagrado Corán?",
+        listOf("110", "112", "114", "120"),
+        listOf("110", "112", "114", "120"),
+        listOf("110", "112", "114", "120"),
+        listOf("110", "112", "114", "120"),
+        2,
+        "إجماع المصحف الشريف (١١٤ سورة)", "Consensus of the Mushaf (114 surahs)"
+    ),
+    QuizQuestion(
+        "ما السورة التي لا تبدأ بالبسملة؟",
+        "Quelle sourate ne commence pas par la Basmala ?",
+        "Which surah does not start with the Basmala?",
+        "¿Qué sura no comienza con la Basmala?",
+        listOf("الفاتحة (1)", "التوبة (9)", "الكهف (18)", "الناس (114)"),
+        listOf("Al-Fatiha (1)", "At-Tawbah (9)", "Al-Kahf (18)", "An-Nas (114)"),
+        listOf("Al-Fatiha (1)", "At-Tawbah (9)", "Al-Kahf (18)", "An-Nas (114)"),
+        listOf("Al-Fatiha (1)", "At-Tawbah (9)", "Al-Kahf (18)", "An-Nas (114)"),
+        1,
+        "المصحف العثماني — سورة التوبة", "Uthmani Mushaf — Surah 9"
+    ),
+    QuizQuestion(
+        "ما أول ما نزل من القرآن في بدء الوحي؟",
+        "Quelle est la première révélation reçue ?",
+        "What was the very first Quranic revelation?",
+        "¿Cuál fue la primera revelación coránica?",
+        listOf("سورة الفاتحة", "أول سورة العلق (96: 1-5)", "سورة المزمل", "سورة الإخلاص"),
+        listOf("Al-Fatiha", "Al-'Alaq (96:1-5)", "Al-Muzzammil", "Al-Ikhlas"),
+        listOf("Al-Fatiha", "Al-'Alaq (96:1-5)", "Al-Muzzammil", "Al-Ikhlas"),
+        listOf("Al-Fatiha", "Al-'Alaq (96:1-5)", "Al-Muzzammil", "Al-Ikhlas"),
+        1,
+        "صحيح البخاري ٣", "Sahih Al-Bukhari 3"
+    ),
+    QuizQuestion(
+        "كم عدد آيات سورة الفاتحة؟",
+        "Combien de versets contient Sourate Al-Fatiha ?",
+        "How many verses are in Surah Al-Fatiha?",
+        "¿Cuántas aleyas contiene la Sura Al-Fatiha?",
+        listOf("5", "6", "7", "8"),
+        listOf("5", "6", "7", "8"),
+        listOf("5", "6", "7", "8"),
+        listOf("5", "6", "7", "8"),
+        2,
+        "سورة الحجر ٨٧ (السبع المثاني)", "Quran 15:87 (As-Sab' al-Mathani)"
+    ),
+    QuizQuestion(
+        "ما السورة التي تُعدّ ركناً في كل ركعة من الصلاة؟",
+        "Quel est le pilier obligatoire dans chaque rak'a ?",
+        "Which surah is an obligatory pillar in every rak'ah?",
+        "¿Qué sura es un pilar obligatorio en cada rak'ah?",
+        listOf("سورة الإخلاص", "سورة الفاتحة", "سورة الملك", "آية الكرسي"),
+        listOf("Sourate Al-Ikhlas", "Sourate Al-Fatiha", "Sourate Al-Mulk", "Ayat al-Kursi"),
+        listOf("Surah Al-Ikhlas", "Surah Al-Fatiha", "Surah Al-Mulk", "Ayat al-Kursi"),
+        listOf("Sura Al-Ikhlas", "Sura Al-Fatiha", "Sura Al-Mulk", "Ayat al-Kursi"),
+        1,
+        "صحيح البخاري ٧٥٦", "Sahih Al-Bukhari 756"
+    ),
+    QuizQuestion(
+        "في أي شهر قمري بدأ نزول القرآن الكريم؟",
+        "Dans quel mois lunaire le Coran a-t-il été révélé ?",
+        "In which lunar month did the Quran's revelation begin?",
+        "¿En qué mes lunar comenzó la revelación del Corán?",
+        listOf("محرم", "رجب", "رمضان", "ذو الحجة"),
+        listOf("Mouharram", "Rajab", "Ramadan", "Dhou al-Hijja"),
+        listOf("Muharram", "Rajab", "Ramadan", "Dhul-Hijjah"),
+        listOf("Muharram", "Rajab", "Ramadán", "Dhul-Hiyyah"),
+        2,
+        "سورة البقرة ١٨٥", "Quran 2:185"
+    ),
+    QuizQuestion(
+        "من هو مؤلف كتاب «الموطأ»؟",
+        "Quel est l'auteur du célèbre recueil « Al-Muwatta » ?",
+        "Who authored the famous collection 'Al-Muwatta'?",
+        "¿Quién es el autor de la colección «Al-Muwatta»?",
+        listOf("الإمام البخاري", "الإمام مالك", "الإمام مسلم", "الإمام النووي"),
+        listOf("Imam Al-Bukhari", "Imam Malik", "Imam Muslim", "Imam An-Nawawi"),
+        listOf("Imam Al-Bukhari", "Imam Malik", "Imam Muslim", "Imam An-Nawawi"),
+        listOf("Imam Al-Bukhari", "Imam Malik", "Imam Muslim", "Imam An-Nawawi"),
+        1,
+        "التراث الإسلامي — المذهب المالكي", "Classical Heritage — Maliki School"
+    ),
+    QuizQuestion(
+        "متى يُنهى عن الصيام وفق السنة النبوية؟",
+        "Quel jour le jeûne est-il interdit selon la Sunna ?",
+        "On which days is fasting prohibited according to the Sunnah?",
+        "¿Qué días está prohibido ayunar según la Sunna?",
+        listOf("يوم عرفة", "عاشوراء", "أيام العيدين", "يوم الخميس"),
+        listOf("Le jour d'Arafat", "Le 10 Mouharram", "Les jours d'Aïd", "Le jeudi"),
+        listOf("Day of Arafah", "10th Muharram", "Eid days", "Thursdays"),
+        listOf("Día de Arafah", "10 de Muharram", "Días de Eid", "Jueves"),
+        2,
+        "صحيح البخاري ١٩٩١", "Sahih Al-Bukhari 1991"
+    ),
 )
 
 @Composable
@@ -111,6 +416,8 @@ fun LearningScreen(
     onBack: () -> Unit,
 ) {
     BackHandler { onBack() }
+    val lang = settings.language
+    val arabicDigits = settings.useArabicIndicNumerals
     var tabIndex by remember { mutableIntStateOf(0) }
     var levelFilter by remember { mutableStateOf("Tous") }
     var flashcardIdx by remember { mutableIntStateOf(0) }
@@ -127,17 +434,22 @@ fun LearningScreen(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(4.dp)) {
             IconButton(onClick = onBack, modifier = Modifier.testTag("learning_back_btn")) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour")
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = pickLang(lang, "رجوع", "Retour", "Back", "Volver"))
             }
-            Text("Apprentissage islamique", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(
+                pickLang(lang, "التعلّم الإسلامي", "Apprentissage islamique", "Islamic Learning", "Aprendizaje islámico"),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
         }
 
+        val pathsCount = UniversalLibrarySearch.learningPaths.size.formatLocalized(arabicDigits)
         PrimaryScrollableTabRow(selectedTabIndex = tabIndex, edgePadding = 16.dp) {
-            Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }, text = { Text("Parcours (9)") })
-            Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }, text = { Text("Ablutions") })
-            Tab(selected = tabIndex == 2, onClick = { tabIndex = 2 }, text = { Text("Prière") })
-            Tab(selected = tabIndex == 3, onClick = { tabIndex = 3 }, text = { Text("Fiches") })
-            Tab(selected = tabIndex == 4, onClick = { tabIndex = 4 }, text = { Text("Quiz") })
+            Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }, text = { Text(pickLang(lang, "المسارات ($pathsCount)", "Parcours ($pathsCount)", "Paths ($pathsCount)", "Rutas ($pathsCount)")) })
+            Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }, text = { Text(pickLang(lang, "الوضوء", "Ablutions", "Wudu", "Abluciones")) })
+            Tab(selected = tabIndex == 2, onClick = { tabIndex = 2 }, text = { Text(pickLang(lang, "الصلاة", "Prière", "Prayer", "Oración")) })
+            Tab(selected = tabIndex == 3, onClick = { tabIndex = 3 }, text = { Text(pickLang(lang, "البطاقات", "Fiches", "Cards", "Tarjetas")) })
+            Tab(selected = tabIndex == 4, onClick = { tabIndex = 4 }, text = { Text(pickLang(lang, "اختبار", "Quiz", "Quiz", "Cuestionario")) })
         }
 
         LazyColumn(
@@ -149,12 +461,18 @@ fun LearningScreen(
                 0 -> {
                     item {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val levels = listOf("Tous", "Débutant", "Intermédiaire", "Avancé", "Enfants")
-                            lazyItems(levels) { lvl ->
+                            val levels = listOf(
+                                "Tous" to pickLang(lang, "الكل", "Tous", "All", "Todos"),
+                                "Débutant" to pickLang(lang, "مبتدئ", "Débutant", "Beginner", "Principiante"),
+                                "Intermédiaire" to pickLang(lang, "متوسط", "Intermédiaire", "Intermediate", "Intermedio"),
+                                "Avancé" to pickLang(lang, "متقدم", "Avancé", "Advanced", "Avanzado"),
+                                "Enfants" to pickLang(lang, "للأطفال", "Enfants", "Kids", "Niños"),
+                            )
+                            lazyItems(levels) { (key, label) ->
                                 FilterChip(
-                                    selected = levelFilter == lvl,
-                                    onClick = { levelFilter = lvl },
-                                    label = { Text(lvl) }
+                                    selected = levelFilter == key,
+                                    onClick = { levelFilter = key },
+                                    label = { Text(label) }
                                 )
                             }
                         }
@@ -163,8 +481,10 @@ fun LearningScreen(
                         levelFilter == "Tous" || it.level.equals(levelFilter, ignoreCase = true)
                     }
                     items(filteredPaths, key = { it.id }) { lp ->
-                        val completedCount = lp.steps.indices.count { i -> "${lp.id}_$i" in settings.completedLearningSteps }
-                        val pct = completedCount.toFloat() / lp.steps.size.coerceAtLeast(1)
+                        val steps = lp.stepsFor(lang)
+                        val completedCount = steps.indices.count { i -> "${lp.id}_$i" in settings.completedLearningSteps }
+                        val pct = completedCount.toFloat() / steps.size.coerceAtLeast(1)
+                        val levelLabel = lp.levelLabel(lang)
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(18.dp),
@@ -175,15 +495,19 @@ fun LearningScreen(
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(lp.titleAr, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                                        Text(lp.titleFr, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        if (lang != AppLanguage.AR) {
+                                            Text(lp.title(lang), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        }
                                     }
-                                    ProvenancePill(text = "${lp.level} · $completedCount/${lp.steps.size}")
+                                    ProvenancePill(
+                                        text = "$levelLabel · ${completedCount.formatLocalized(arabicDigits)}/${steps.size.formatLocalized(arabicDigits)}"
+                                    )
                                 }
                                 LinearProgressIndicator(
                                     progress = { pct },
                                     modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(5.dp))
                                 )
-                                lp.steps.forEachIndexed { i, stepLabel ->
+                                steps.forEachIndexed { i, stepLabel ->
                                     val key = "${lp.id}_$i"
                                     val isDone = key in settings.completedLearningSteps
                                     Row(
@@ -200,7 +524,10 @@ fun LearningScreen(
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(Modifier.width(8.dp))
-                                        Text(stepLabel, style = MaterialTheme.typography.bodySmall)
+                                        Text(
+                                            formatLocalizedDigits(stepLabel, arabicDigits),
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
                                     }
                                 }
                             }
@@ -208,7 +535,13 @@ fun LearningScreen(
                     }
                     item {
                         Text(
-                            "Support éducatif progressif — ne constitue pas une fatwa officielle.",
+                            pickLang(
+                                lang,
+                                "محتوى تعليمي تدريجي — لا يُعدّ فتوى شرعية رسمية.",
+                                "Support éducatif progressif — ne constitue pas une fatwa officielle.",
+                                "Progressive educational guide — not an official fatwa.",
+                                "Guía educativa progresiva — no constituye una fatwa oficial."
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -222,13 +555,19 @@ fun LearningScreen(
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                         ) {
                             Text(
-                                "Étapes essentielles des ablutions (Wudu) fondées sur le Coran et la Sunna. Pour les divergences détaillées d'école (ex. malikite / chaféite), consultez un ouvrage de Fiqh ou un savant qualifié.",
+                                pickLang(
+                                    lang,
+                                    "الخطوات الأساسية للوضوء وفق القرآن والسنة. للتفاصيل الفقهية بين المذاهب راجع كتب الفقه أو العلماء الموثوقين.",
+                                    "Étapes essentielles des ablutions (Wudu) fondées sur le Coran et la Sunna. Pour les divergences détaillées d'école, consultez un ouvrage de Fiqh ou un savant qualifié.",
+                                    "Essential steps of ablution (Wudu) based on Quran and Sunnah. Consult qualified scholars for school-specific details.",
+                                    "Pasos esenciales de la ablución (Wudu) basados en el Corán y la Sunna. Consulta a eruditos cualificados para detalles de cada escuela."
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.padding(12.dp)
                             )
                         }
                     }
-                    items(wuduSteps, key = { it.number }) { step -> StepCard(step) }
+                    items(wuduSteps, key = { it.number }) { step -> StepCard(step, lang, arabicDigits) }
                 }
 
                 2 -> {
@@ -238,33 +577,42 @@ fun LearningScreen(
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                         ) {
                             Text(
-                                "Repères fondamentaux de la prière quotidienne (Salah). En cas de question particulière, référez-vous aux savants reconnus.",
+                                pickLang(
+                                    lang,
+                                    "معالم أساسية لأداء الصلاة اليومية. لأي مسألة خاصة راجع أهل العلم الموثوقين.",
+                                    "Repères fondamentaux de la prière quotidienne (Salah). En cas de question particulière, référez-vous aux savants reconnus.",
+                                    "Core guide to daily prayer (Salah). Consult recognized scholars for specific rulings.",
+                                    "Guía fundamental de la oración diaria (Salah). Consulta a eruditos reconocidos para casos particulares."
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.padding(12.dp)
                             )
                         }
                     }
-                    items(salahSteps, key = { it.number }) { step -> StepCard(step) }
+                    items(salahSteps, key = { it.number }) { step -> StepCard(step, lang, arabicDigits) }
                     item {
                         Spacer(Modifier.height(4.dp))
+                        val memCount = memorization.size.formatLocalized(arabicDigits)
                         OutlinedButton(onClick = onOpenMemorization, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                             Icon(Icons.Filled.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.size(8.dp))
-                            Text("Ouvrir la mémorisation (${memorization.size} sourates suivies)")
+                            Text(
+                                pickLang(
+                                    lang,
+                                    "فتح متابعة الحفظ ($memCount سور)",
+                                    "Ouvrir la mémorisation ($memCount sourates suivies)",
+                                    "Open memorization ($memCount surahs tracked)",
+                                    "Abrir memorización ($memCount suras seguidas)"
+                                )
+                            )
                         }
                     }
                 }
 
                 3 -> {
-                    val cards = listOf(
-                        Triple("ما هو الركن الأعظم في الصلاة؟", "Lire Sourate Al-Fatiha dans chaque rak'a (pilier obligatoire selon la majorité).", "Sahih Al-Bukhari 756"),
-                        Triple("الأيام البيض (Jours blancs)", "Les 13e, 14e et 15e jours de chaque mois lunaire — jeûne recommandé.", "Sahih Al-Bukhari 1981"),
-                        Triple("أول ما نزل من القرآن", "Les 5 premiers versets de Sourate Al-'Alaq (96:1-5).", "Sahih Al-Bukhari 3"),
-                        Triple("الفرق بين حفص وورش", "Deux riwayat authentiques et distinctes de lecture du Coran — jamais mélangées.", "Sciences du Coran (Qira'at)"),
-                        Triple("الموطأ — Al-Muwatta", "Recueil fondateur de l'Imam Malik ibn Anas, référence majeure de l'école malikite.", "Patrimoine classique"),
-                    )
-                    val safeIdx = flashcardIdx.coerceIn(0, cards.lastIndex)
-                    val (front, back, ref) = cards[safeIdx]
+                    val safeIdx = flashcardIdx.coerceIn(0, flashcardsData.lastIndex)
+                    val card = flashcardsData[safeIdx]
+                    val cardPos = "${(safeIdx + 1).formatLocalized(arabicDigits)} / ${flashcardsData.size.formatLocalized(arabicDigits)}"
                     item {
                         Surface(
                             modifier = Modifier
@@ -280,16 +628,33 @@ fun LearningScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                ProvenancePill(text = "${safeIdx + 1} / ${cards.size} · ${if (flashcardFlipped) "Réponse" else "Question"}")
+                                ProvenancePill(
+                                    text = "$cardPos · ${
+                                        if (flashcardFlipped) pickLang(lang, "الإجابة", "Réponse", "Answer", "Respuesta")
+                                        else pickLang(lang, "السؤال", "Question", "Question", "Pregunta")
+                                    }"
+                                )
                                 Text(
-                                    text = if (flashcardFlipped) back else front,
+                                    text = formatLocalizedDigits(
+                                        if (flashcardFlipped) card.back(lang) else card.front(lang),
+                                        arabicDigits
+                                    ),
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold
                                 )
                                 if (flashcardFlipped) {
-                                    Text("Référence : $ref", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    val refText = formatLocalizedDigits(card.reference(lang), arabicDigits)
+                                    Text(
+                                        pickLang(lang, "المرجع: $refText", "Référence : $refText", "Reference: $refText", "Referencia: $refText"),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
                                 } else {
-                                    Text("Touchez pour révéler la réponse", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        pickLang(lang, "المس لإظهار الإجابة", "Touchez pour révéler la réponse", "Tap to reveal answer", "Toca para ver la respuesta"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                         }
@@ -297,29 +662,43 @@ fun LearningScreen(
                     item {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             OutlinedButton(
-                                onClick = { flashcardIdx = (safeIdx - 1 + cards.size) % cards.size; flashcardFlipped = false },
+                                onClick = { flashcardIdx = (safeIdx - 1 + flashcardsData.size) % flashcardsData.size; flashcardFlipped = false },
                                 shape = RoundedCornerShape(12.dp)
-                            ) { Text("Précédente") }
+                            ) { Text(pickLang(lang, "السابقة", "Précédente", "Previous", "Anterior")) }
                             Button(
-                                onClick = { flashcardIdx = (safeIdx + 1) % cards.size; flashcardFlipped = false },
+                                onClick = { flashcardIdx = (safeIdx + 1) % flashcardsData.size; flashcardFlipped = false },
                                 shape = RoundedCornerShape(12.dp)
-                            ) { Text("Suivante") }
+                            ) { Text(pickLang(lang, "التالية", "Suivante", "Next", "Siguiente")) }
                         }
                     }
                 }
 
                 4 -> {
                     item {
+                        val bestStr = "${settings.quizBestScore.formatLocalized(arabicDigits)}/${verifiedQuiz.size.formatLocalized(arabicDigits)}"
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Icon(Icons.Filled.Quiz, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                Text("Quiz vérifié avec références", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(
+                                    pickLang(lang, "اختبار موثّق بالمراجع", "Quiz vérifié avec références", "Verified Quiz with References", "Cuestionario verificado"),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
-                            ProvenancePill(text = "Record : ${settings.quizBestScore}/${verifiedQuiz.size}")
+                            ProvenancePill(
+                                text = pickLang(
+                                    lang,
+                                    "الأعلى: $bestStr",
+                                    "Record : $bestStr",
+                                    "Best: $bestStr",
+                                    "Récord: $bestStr"
+                                )
+                            )
                         }
                     }
                     if (finished) {
                         item {
+                            val scoreStr = "${score.formatLocalized(arabicDigits)} / ${verifiedQuiz.size.formatLocalized(arabicDigits)}"
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(18.dp),
@@ -331,21 +710,35 @@ fun LearningScreen(
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Icon(Icons.Filled.School, contentDescription = null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
-                                    Text("Score : $score / ${verifiedQuiz.size}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                                    Text("Chaque réponse était appuyée par sa référence exacte.", style = MaterialTheme.typography.bodySmall)
+                                    Text(
+                                        pickLang(lang, "النتيجة: $scoreStr", "Score : $scoreStr", "Score: $scoreStr", "Puntuación: $scoreStr"),
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        pickLang(
+                                            lang,
+                                            "كل إجابة مدعومة بمرجعها الموثّق.",
+                                            "Chaque réponse était appuyée par sa référence exacte.",
+                                            "Every answer was backed by its verified reference.",
+                                            "Cada respuesta está respaldada por su referencia exacta."
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
                                     Button(onClick = {
                                         quizIndex = 0
                                         score = 0
                                         selectedOption = null
                                         finished = false
                                     }, shape = RoundedCornerShape(12.dp)) {
-                                        Text("Recommencer")
+                                        Text(pickLang(lang, "إعادة المحاولة", "Recommencer", "Restart", "Reiniciar"))
                                     }
                                 }
                             }
                         }
                     } else {
                         val q = verifiedQuiz[quizIndex]
+                        val qProgress = "${(quizIndex + 1).formatLocalized(arabicDigits)} / ${verifiedQuiz.size.formatLocalized(arabicDigits)}"
                         item {
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
@@ -354,9 +747,13 @@ fun LearningScreen(
                                 border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
                             ) {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("Question ${quizIndex + 1} / ${verifiedQuiz.size}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-                                    Text(q.question, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                    q.options.forEachIndexed { idx, opt ->
+                                    Text(
+                                        pickLang(lang, "سؤال $qProgress", "Question $qProgress", "Question $qProgress", "Pregunta $qProgress"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                    Text(formatLocalizedDigits(q.question(lang), arabicDigits), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    q.options(lang).forEachIndexed { idx, opt ->
                                         val isPicked = selectedOption == idx
                                         val isRight = idx == q.correctIndex
                                         val bg = when {
@@ -381,7 +778,7 @@ fun LearningScreen(
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Text(opt, style = MaterialTheme.typography.bodyMedium)
+                                                Text(formatLocalizedDigits(opt, arabicDigits), style = MaterialTheme.typography.bodyMedium)
                                                 if (selectedOption != null && isRight) {
                                                     Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                                                 }
@@ -389,8 +786,9 @@ fun LearningScreen(
                                         }
                                     }
                                     if (selectedOption != null) {
+                                        val refText = formatLocalizedDigits(q.reference(lang), arabicDigits)
                                         Text(
-                                            "Référence : ${q.reference}",
+                                            pickLang(lang, "المرجع: $refText", "Référence : $refText", "Reference: $refText", "Referencia: $refText"),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.primary,
                                             fontWeight = FontWeight.SemiBold
@@ -408,7 +806,10 @@ fun LearningScreen(
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RoundedCornerShape(12.dp)
                                         ) {
-                                            Text(if (quizIndex + 1 < verifiedQuiz.size) "Question suivante" else "Voir le résultat")
+                                            Text(
+                                                if (quizIndex + 1 < verifiedQuiz.size) pickLang(lang, "السؤال التالي", "Question suivante", "Next question", "Siguiente pregunta")
+                                                else pickLang(lang, "عرض النتيجة", "Voir le résultat", "See result", "Ver resultado")
+                                            )
                                         }
                                     }
                                 }
@@ -422,7 +823,7 @@ fun LearningScreen(
 }
 
 @Composable
-private fun StepCard(step: LearningStep) {
+private fun StepCard(step: LearningStep, lang: AppLanguage, arabicDigits: Boolean) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -431,11 +832,27 @@ private fun StepCard(step: LearningStep) {
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("${step.number}. ${step.title}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                ProvenancePill(text = step.titleAr)
+                Text(
+                    "${step.number.formatLocalized(arabicDigits)}. ${step.title(lang)}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                if (lang != AppLanguage.AR) {
+                    ProvenancePill(text = step.titleAr)
+                }
             }
-            Text(step.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Source : ${step.reference}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+            Text(
+                formatLocalizedDigits(step.detail(lang), arabicDigits),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            val refText = formatLocalizedDigits(step.reference(lang), arabicDigits)
+            Text(
+                pickLang(lang, "المصدر: $refText", "Source : $refText", "Source: $refText", "Fuente: $refText"),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
         }
     }
 }

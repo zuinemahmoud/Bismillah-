@@ -128,6 +128,9 @@ fun HomeScreen(
         }
     }
 
+    val lang = settings.language
+    val arabicDigits = settings.useArabicIndicNumerals
+    val fmt: (String) -> String = { raw -> com.example.i18n.convertDigits(raw, arabicDigits) }
     val city = com.example.data.catalog.IslamicCatalogExtras.allCities.find { it.id == settings.selectedCityId }
         ?: com.example.data.catalog.IslamicCatalogExtras.allCities.first()
     val method = PrayerMethod.fromId(settings.calculationMethodId)
@@ -137,7 +140,14 @@ fun HomeScreen(
     }
     val (nextPrayerName, nextPrayerMs) = prayerTimes.nextPrayer(nowMs)
     val diffMinutes = ((nextPrayerMs - nowMs).coerceAtLeast(0L) / 60_000L)
-    val countdownText = "${diffMinutes / 60}h %02dm".format(diffMinutes % 60)
+    val hrs = diffMinutes / 60
+    val minsRem = diffMinutes % 60
+    val countdownText = fmt(
+        when (lang) {
+            AppLanguage.AR -> "$hrs س %02d د".format(minsRem)
+            else -> "${hrs}h %02dm".format(minsRem)
+        }
+    )
 
     val dayOfYear = remember { Calendar.getInstance().get(Calendar.DAY_OF_YEAR) }
     val hadithOfDay = IslamicCatalog.hadiths[dayOfYear % IslamicCatalog.hadiths.size]
@@ -160,20 +170,20 @@ fun HomeScreen(
 
     val activeRiwaya = remember(settings.activeRiwayaId) { RiwayaCatalog.byId(settings.activeRiwayaId) }
 
-    val lang = settings.language
     val quickTools = listOf(
+        QuickToolItem("audio_hub", pickLang(lang, "الصوتيات", "Audio", "Audio", "Audio"), Icons.Filled.GraphicEq),
         QuickToolItem("radio", s.radio, Icons.Filled.Radio),
         QuickToolItem("library", s.navLibrary, Icons.AutoMirrored.Filled.MenuBook),
-        QuickToolItem("podcasts", pickLang(lang, "البودكاست", "Podcasts", "Podcasts"), Icons.Filled.GraphicEq),
+        QuickToolItem("podcasts", pickLang(lang, "البودكاست", "Podcasts", "Podcasts", "Pódcasts"), Icons.Filled.GraphicEq),
         QuickToolItem("downloads", s.downloads, Icons.Filled.CloudDownload),
         QuickToolItem("calendar", s.hijriCalendar, Icons.Filled.CalendarMonth),
-        QuickToolItem("learning", pickLang(lang, "التعلّم", "Apprendre", "Learn"), Icons.Filled.School),
+        QuickToolItem("learning", pickLang(lang, "التعلّم", "Apprendre", "Learn", "Aprender"), Icons.Filled.School),
         QuickToolItem("qibla", s.qibla, Icons.Filled.Explore),
         QuickToolItem("tasbih", s.tasbih, Icons.Filled.TouchApp),
         QuickToolItem("tafsir", s.tafsir, Icons.AutoMirrored.Filled.MenuBook),
         QuickToolItem("tajwid", s.tajwid, Icons.Filled.Palette),
         QuickToolItem("memorization", s.memorization, Icons.Filled.RecordVoiceOver),
-        QuickToolItem("encyclopedia", pickLang(lang, "الموسوعة", "Encyclopédie", "Encyclopedia"), Icons.Filled.Star),
+        QuickToolItem("encyclopedia", pickLang(lang, "الموسوعة", "Encyclopédie", "Encyclopedia", "Enciclopedia"), Icons.Filled.Star),
         QuickToolItem("asma", s.asmaUlHusna, Icons.Filled.Star),
         QuickToolItem("zakat", s.zakat, Icons.Filled.Calculate),
         QuickToolItem("mosques", s.mosques, Icons.Filled.Mosque),
@@ -212,7 +222,7 @@ fun HomeScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Tune,
-                        contentDescription = pickLang(lang, "تخصيص الصفحة الرئيسية", "Personnaliser Ma journée", "Customize Home"),
+                        contentDescription = pickLang(lang, "تخصيص الصفحة الرئيسية", "Personnaliser Ma journée", "Customize Home", "Personalizar Inicio"),
                         tint = MaterialTheme.colorScheme.onBackground
                     )
                 }
@@ -239,7 +249,7 @@ fun HomeScreen(
             }
         }
 
-        // Universal Search trigger pill ("Ma journée")
+        // Universal Search trigger pill
         item {
             Surface(
                 modifier = Modifier
@@ -259,15 +269,58 @@ fun HomeScreen(
                     Text(
                         text = pickLang(
                             lang,
-                            "ابحث في القرآن، الأنبياء، الصحابة، الكتب…",
-                            "Rechercher : Coran, prophètes, compagnons, livres…",
-                            "Search: Quran, prophets, companions, books…"
+                            "ابحث في القرآن، الأنبياء، الصحابة، الكتب، الإذاعات…",
+                            "Rechercher : Coran, prophètes, livres, radios…",
+                            "Search: Quran, prophets, books, radios…",
+                            "Buscar: Corán, profetas, libros, radios…"
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+            }
+        }
+
+        // 4 Primary Separated Modules Strip: Reading, Audio & Radio, Written Library, Downloads
+        item(key = "home_main_modules") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val mainModules = listOf(
+                    Triple("quran", pickLang(lang, "القراءة", "Lecture", "Reading", "Lectura"), Icons.AutoMirrored.Filled.MenuBook),
+                    Triple("audio_hub", pickLang(lang, "الصوتيات", "Audio & Radio", "Audio & Radio", "Audio y Radio"), Icons.Filled.GraphicEq),
+                    Triple("library", pickLang(lang, "الكتب", "Livres", "Books", "Libros"), Icons.Filled.Bookmark),
+                    Triple("downloads", pickLang(lang, "التنزيلات", "Hors ligne", "Offline", "Descargas"), Icons.Filled.CloudDownload),
+                )
+                mainModules.forEach { (route, label, icon) ->
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onNavigateRoute(route) }
+                            .testTag("home_module_$route"),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -318,18 +371,12 @@ fun HomeScreen(
                         ) {
                             Column {
                                 Text(
-                                    text = hijri.format(settings.language.code),
+                                    text = hijri.format(settings.language.code, arabicDigits),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = LocalReadingVisuals.current.mushafBorder
                                 )
                                 Text(
-                                    text = "${if (settings.language == AppLanguage.AR) city.nameAr else city.nameLatin} · ${
-                                        when (settings.language) {
-                                            AppLanguage.AR -> method.labelAr
-                                            AppLanguage.EN -> method.labelEn
-                                            AppLanguage.FR -> method.labelFr
-                                        }
-                                    }",
+                                    text = "${city.name(settings.language)} · ${method.label(settings.language.code)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color.White.copy(alpha = 0.86f),
                                     maxLines = 1,
@@ -350,7 +397,7 @@ fun HomeScreen(
                                     color = Color.White.copy(alpha = 0.82f)
                                 )
                                 Text(
-                                    text = "${prayerDisplayName(nextPrayerName, s)} · ${prayerTimes.formatTime(nextPrayerMs)}",
+                                    text = "${prayerDisplayName(nextPrayerName, s)} · ${fmt(prayerTimes.formatTime(nextPrayerMs))}",
                                     style = MaterialTheme.typography.headlineMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
@@ -397,7 +444,7 @@ fun HomeScreen(
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "${s.activeDownloads} (${activeDl.size})",
+                                text = fmt("${s.activeDownloads} (${activeDl.size})"),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
@@ -455,7 +502,7 @@ fun HomeScreen(
                                         )
                                         Spacer(Modifier.height(4.dp))
                                         Text(
-                                            text = prayerTimes.formatTime(ms),
+                                            text = fmt(prayerTimes.formatTime(ms)),
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurface
@@ -465,11 +512,14 @@ fun HomeScreen(
                             }
                         }
                         Text(
-                            text = pickLang(
-                                lang,
-                                "اضغط على الصلاة لتسجيل إتمامها (${settings.dailyPrayersChecked.size}/5)",
-                                "Touchez une prière pour cocher votre suivi du jour (${settings.dailyPrayersChecked.size}/5)",
-                                "Tap a prayer to check off today's tracking (${settings.dailyPrayersChecked.size}/5)"
+                            text = fmt(
+                                pickLang(
+                                    lang,
+                                    "اضغط على الصلاة لتسجيل إتمامها (${settings.dailyPrayersChecked.size}/5)",
+                                    "Touchez une prière pour cocher votre suivi du jour (${settings.dailyPrayersChecked.size}/5)",
+                                    "Tap a prayer to check off today's tracking (${settings.dailyPrayersChecked.size}/5)",
+                                    "Toca una oración para marcar tu seguimiento de hoy (${settings.dailyPrayersChecked.size}/5)"
+                                )
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -500,17 +550,20 @@ fun HomeScreen(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    pickLang(lang, "الحفظ والمراجعة", "Hifz & Révision", "Hifz & Review"),
+                                    pickLang(lang, "الحفظ والمراجعة", "Hifz & Révision", "Hifz & Review", "Memorización y Repaso"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    pickLang(
-                                        lang,
-                                        "$memorizedAyahsCount آية مسجّلة · $dueHifzReviews للمراجعة اليوم",
-                                        "$memorizedAyahsCount verset(s) suivis · $dueHifzReviews révision(s) due(s)",
-                                        "$memorizedAyahsCount verse(s) tracked · $dueHifzReviews due today"
+                                    fmt(
+                                        pickLang(
+                                            lang,
+                                            "$memorizedAyahsCount آية مسجّلة · $dueHifzReviews للمراجعة اليوم",
+                                            "$memorizedAyahsCount verset(s) suivis · $dueHifzReviews révision(s) due(s)",
+                                            "$memorizedAyahsCount verse(s) tracked · $dueHifzReviews due today",
+                                            "$memorizedAyahsCount aleyas seguidas · $dueHifzReviews por repasar hoy"
+                                        )
                                     ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -543,7 +596,7 @@ fun HomeScreen(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    pickLang(lang, "الفقيه — اسأل بصوتك أو كتابةً", "الفقيه — Al-Faqih", "الفقيه — Al-Faqih"),
+                                    pickLang(lang, "الفقيه — اسأل بصوتك أو كتابةً", "الفقيه — Al-Faqih", "الفقيه — Al-Faqih", "الفقيه — Al-Faqih"),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
@@ -553,7 +606,8 @@ fun HomeScreen(
                                         lang,
                                         "بحث موثّق في القرآن والحديث والكتب (ليس مفتيًا)",
                                         "Assistant documentaire vocal & texte (hors fatwa officielle)",
-                                        "Source-grounded voice & text assistant (non-mufti)"
+                                        "Source-grounded voice & text assistant (non-mufti)",
+                                        "Asistente documental por voz y texto (no emite fatwas)"
                                     ),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -568,12 +622,14 @@ fun HomeScreen(
                     val isFri = calNow.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
                     val isWhite = hijri.day in 13..15
                     val isMonThu = calNow.get(Calendar.DAY_OF_WEEK) == Calendar.MONDAY || calNow.get(Calendar.DAY_OF_WEEK) == Calendar.THURSDAY
-                    val eventBanner = when {
-                        isFri -> pickLang(lang, "الجمعة المباركة — يُستحب قراءة سورة الكهف", "Vendredi — Lecture recommandée : Sourate Al-Kahf (18)", "Friday — Recommended: Surah Al-Kahf (18)")
-                        isWhite -> pickLang(lang, "الأيام البيض (${hijri.day}) — صيام مستحب", "Jour blanc (${hijri.day}e) — Jeûne recommandé", "White Day (${hijri.day}th) — Recommended fast")
-                        isMonThu -> pickLang(lang, "الإثنين / الخميس — صيام نافلة مستحب", "Lundi / Jeudi — Jeûne surérogatoire recommandé", "Monday / Thursday — Sunnah fast")
-                        else -> pickLang(lang, "التقويم الهجري والمناسبات الإسلامية", "Calendrier hégirien & prochains événements", "Hijri calendar & upcoming events")
-                    }
+                    val eventBanner = fmt(
+                        when {
+                            isFri -> pickLang(lang, "الجمعة المباركة — يُستحب قراءة سورة الكهف", "Vendredi — Lecture recommandée : Sourate Al-Kahf (18)", "Friday — Recommended: Surah Al-Kahf (18)", "Viernes — Lectura recomendada: Sura Al-Kahf (18)")
+                            isWhite -> pickLang(lang, "الأيام البيض (${hijri.day}) — صيام مستحب", "Jour blanc (${hijri.day}e) — Jeûne recommandé", "White Day (${hijri.day}th) — Recommended fast", "Día blanco (${hijri.day}) — Ayuno recomendado")
+                            isMonThu -> pickLang(lang, "الإثنين / الخميس — صيام نافلة مستحب", "Lundi / Jeudi — Jeûne surérogatoire recommandé", "Monday / Thursday — Sunnah fast", "Lunes / Jueves — Ayuno voluntario recomendado")
+                            else -> pickLang(lang, "التقويم الهجري والمناسبات الإسلامية", "Calendrier hégirien & prochains événements", "Hijri calendar & upcoming events", "Calendario islámico y próximos eventos")
+                        }
+                    )
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -590,7 +646,7 @@ fun HomeScreen(
                         ) {
                             Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(hijri.format(settings.language.code), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
+                                Text(hijri.format(settings.language.code, arabicDigits), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
                                 Text(eventBanner, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                             }
                         }
@@ -638,7 +694,7 @@ fun HomeScreen(
                                 )
                             }
                             ProvenancePill(
-                                text = "${activeRiwaya.nameFr.substringBefore(" '")} · ${if (isQuranCorpusReady) "114/114" else "${s.pageLabel} ${settings.lastPage}"}"
+                                text = fmt("${activeRiwaya.name(lang).substringBefore(" '")} · ${if (isQuranCorpusReady) "114/114" else "${s.pageLabel} ${settings.lastPage}"}")
                             )
                         }
                         Spacer(Modifier.height(8.dp))
@@ -648,14 +704,20 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
+                                val surahTitle = if (lang == AppLanguage.AR) "${lastSurah.number}. ${lastSurah.nameArabic}" else "${lastSurah.number}. ${lastSurah.nameLatin}"
+                                val surahSub = if (lang == AppLanguage.AR) {
+                                    "${s.versesCount}: ${settings.lastAyah}/${lastSurah.ayahCount}"
+                                } else {
+                                    "${lastSurah.nameArabic} · ${s.versesCount} ${settings.lastAyah}/${lastSurah.ayahCount}"
+                                }
                                 Text(
-                                    text = "${lastSurah.number}. ${lastSurah.nameLatin}",
+                                    text = fmt(surahTitle),
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "${lastSurah.nameArabic} · ${s.versesCount} ${settings.lastAyah}/${lastSurah.ayahCount}",
+                                    text = fmt(surahSub),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -683,7 +745,7 @@ fun HomeScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = "${settings.pagesReadToday} / ${settings.dailyGoalPages} ${s.pageLabel}",
+                                text = fmt("${settings.pagesReadToday} / ${settings.dailyGoalPages} ${s.pageLabel}"),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -731,18 +793,26 @@ fun HomeScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                pickLang(settings.language, "متابعة الاستماع", "Reprendre l'écoute", "Resume listening"),
+                                pickLang(settings.language, "متابعة الاستماع", "Reprendre l'écoute", "Resume listening", "Continuar escuchando"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.secondary
                             )
                             Text(lastPlayedPodcast.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val modeLabel = if (lastPlayedPodcast.isDownloaded) {
-                                pickLang(settings.language, "دون اتصال", "Hors ligne", "Offline")
+                                pickLang(settings.language, "دون اتصال", "Hors ligne", "Offline", "Sin conexión")
                             } else {
-                                pickLang(settings.language, "متصل", "En ligne", "Online")
+                                pickLang(settings.language, "متصل", "En ligne", "Online", "En línea")
                             }
                             Text(
-                                pickLang(settings.language, "الموضع: %d:%02d · $modeLabel", "Position : %d:%02d · $modeLabel", "Position: %d:%02d · $modeLabel").format(mins, secs),
+                                fmt(
+                                    pickLang(
+                                        settings.language,
+                                        "الموضع: %d:%02d · $modeLabel",
+                                        "Position : %d:%02d · $modeLabel",
+                                        "Position: %d:%02d · $modeLabel",
+                                        "Posición: %d:%02d · $modeLabel"
+                                    ).format(mins, secs)
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -788,7 +858,7 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = if (lang == AppLanguage.AR) reciter.nameArabic else reciter.nameLatin,
+                            text = reciter.name(lang),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -796,11 +866,7 @@ fun HomeScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = if (lang == AppLanguage.AR) {
-                                pickLang(lang, "تلاوة مرتّلة", "Récitation murattal", "Murattal recitation")
-                            } else {
-                                reciter.style
-                            },
+                            text = reciter.styleLabel(lang),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1
@@ -889,18 +955,18 @@ fun HomeScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = pickLang(lang, "كلمة اليوم من القرآن", "Découvrir aujourd'hui", "Word of the Day"),
+                            text = pickLang(lang, "كلمة اليوم من القرآن", "Découvrir aujourd'hui", "Word of the Day", "Palabra del día"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
-                        ProvenancePill(text = pickLang(lang, "الجذر: ${wordOfDay.root}", "Racine : ${wordOfDay.root}", "Root: ${wordOfDay.root}"))
+                        ProvenancePill(text = pickLang(lang, "الجذر: ${wordOfDay.root}", "Racine : ${wordOfDay.root}", "Root: ${wordOfDay.root}", "Raíz: ${wordOfDay.root}"))
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(wordOfDay.arabicWord, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         if (lang != AppLanguage.AR) {
                             Text(
-                                "${wordOfDay.transliteration} — ${if (lang == AppLanguage.EN) wordOfDay.meaningEn else wordOfDay.meaningFr}",
+                                "${wordOfDay.transliteration} — ${if (lang == AppLanguage.FR) wordOfDay.meaningFr else wordOfDay.meaningEn}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.weight(1f)
@@ -911,11 +977,14 @@ fun HomeScreen(
                         Text(wordOfDay.contextNoteFr, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Text(
-                        pickLang(
-                            lang,
-                            "مثال من القرآن: ${wordOfDay.exampleRef} (اضغط للقراءة)",
-                            "Exemple vérifié : Coran ${wordOfDay.exampleRef} (toucher pour lire)",
-                            "Verified example: Quran ${wordOfDay.exampleRef} (tap to read)"
+                        fmt(
+                            pickLang(
+                                lang,
+                                "مثال من القرآن: ${wordOfDay.exampleRef} (اضغط للقراءة)",
+                                "Exemple vérifié : Coran ${wordOfDay.exampleRef} (toucher pour lire)",
+                                "Verified example: Quran ${wordOfDay.exampleRef} (tap to read)",
+                                "Ejemplo verificado: Corán ${wordOfDay.exampleRef} (toca para leer)"
+                            )
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.secondary
@@ -944,7 +1013,7 @@ fun HomeScreen(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
-                        ProvenancePill(text = hadithOfDay.grading)
+                        ProvenancePill(text = hadithOfDay.gradingLabel(lang))
                     }
                     ArabicQuranText(
                         text = hadithOfDay.arabic,
@@ -952,13 +1021,13 @@ fun HomeScreen(
                     )
                     if (lang != AppLanguage.AR) {
                         Text(
-                            text = if (lang == AppLanguage.EN) hadithOfDay.en else hadithOfDay.fr,
+                            text = if (lang == AppLanguage.FR) hadithOfDay.fr else hadithOfDay.en,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Text(
-                        text = "${hadithOfDay.collection} · ${hadithOfDay.reference}",
+                        text = "${hadithOfDay.collectionLabel(lang)} · ${hadithOfDay.referenceLabel(lang, arabicDigits)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.secondary,
                         fontWeight = FontWeight.SemiBold
@@ -988,13 +1057,13 @@ fun HomeScreen(
                     )
                     if (lang != AppLanguage.AR) {
                         Text(
-                            text = if (lang == AppLanguage.EN) duaOfMoment.en else duaOfMoment.fr,
+                            text = if (lang == AppLanguage.FR) duaOfMoment.fr else duaOfMoment.en,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     Text(
-                        text = duaOfMoment.source,
+                        text = duaOfMoment.sourceLabel(lang, arabicDigits),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1008,6 +1077,7 @@ fun HomeScreen(
     if (showSearchSheet) {
         HomeUniversalSearchSheet(
             langCode = settings.language.code,
+            useArabicIndic = settings.useArabicIndicNumerals,
             recentSearches = recentSearches,
             onRecordSearch = onRecordRecentSearch,
             onDeleteRecent = onDeleteRecentSearch,

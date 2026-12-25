@@ -16,6 +16,15 @@ enum class EditorialTag(val labelAr: String, val labelFr: String, val labelEn: S
     fun label(lang: String): String = when (lang) {
         "ar" -> labelAr
         "en" -> labelEn
+        "es" -> when (this) {
+            CORAN -> "Noble Corán"
+            HADITH_AUTHENTIFIE -> "Hadiz autenticado"
+            HADITH_DISCUTE -> "Hadiz debatido"
+            BIOGRAPHIE_HISTORIQUE -> "Biografía histórica"
+            RECIT_TRADITIONNEL -> "Relato tradicional"
+            ESTIMATION_HISTORIQUE -> "Estimación histórica"
+            NON_VERIFIE -> "No verificado"
+        }
         else -> labelFr
     }
 }
@@ -27,7 +36,7 @@ data class TrilingualText(
 ) {
     fun get(lang: String): String = when (lang) {
         "ar" -> ar
-        "en" -> en
+        "en", "es" -> en
         else -> fr
     }
 }

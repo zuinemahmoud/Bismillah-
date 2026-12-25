@@ -70,9 +70,12 @@ import com.example.data.local.SurahEntity
 import com.example.data.local.TafsirCacheEntity
 import com.example.data.preferences.UserSettings
 import com.example.data.remote.TafsirStudyClient
+import com.example.i18n.AppLanguage
+import com.example.i18n.pickLang
 import com.example.ui.RafiqViewModel
 import com.example.ui.components.ArabicQuranText
 import com.example.ui.components.ProvenancePill
+import com.example.ui.components.formatLocalizedDigits
 import com.example.ui.theme.AmiriFontFamily
 import kotlinx.coroutines.launch
 
@@ -105,7 +108,10 @@ fun AyahStudySheet(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-    val lang = settings.language.code
+    val appLang = settings.language
+    val arabicDigits = settings.useArabicIndicNumerals
+    val lang = appLang.code
+    val refDigits = formatLocalizedDigits("${ayah.surahNumber}:${ayah.ayahNumber}", arabicDigits)
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedEditionId by remember { mutableStateOf("ar_muyassar") }
@@ -115,6 +121,9 @@ fun AyahStudySheet(
     var isLoadingSecondaryTafsir by remember { mutableStateOf(false) }
     var tafsirError by remember { mutableStateOf<String?>(null) }
     var activeOnlineTafsir by remember { mutableStateOf<TafsirCacheEntity?>(null) }
+    var revealTranslationsInSheet by remember(settings.showTranslationFr, settings.showTranslationEn) {
+        mutableStateOf(settings.showTranslationFr || settings.showTranslationEn)
+    }
 
     val cachedForAyah by viewModel.observeCachedTafsirsForAyah(ayah.surahNumber, ayah.ayahNumber)
         .collectAsStateWithLifecycle(initialValue = emptyList())
@@ -157,13 +166,20 @@ fun AyahStudySheet(
                     surahNumber = ayah.surahNumber,
                     ayahNumber = ayah.ayahNumber,
                     tafsirId = ed.id,
-                    tafsirName = "${ed.nameAr} — ${ed.nameFr}",
-                    author = ed.author,
+                    tafsirName = if (appLang == AppLanguage.AR) ed.nameAr else "${ed.nameAr} — ${ed.nameFr}",
+                    author = ed.localizedAuthor(appLang),
                     language = ed.language,
                     text = localEmbeddedText,
-                    source = "Cache local embarqué (${ayah.source})",
-                    license = ed.licenseNote,
-                    referenceLabel = "${ed.nameFr} · Coran ${ayah.surahNumber}:${ayah.ayahNumber}",
+                    source = pickLang(
+                        appLang,
+                        "مخبأ محليًا في التطبيق",
+                        "Cache local embarqué (${ayah.source})",
+                        "Bundled local cache (${ayah.source})",
+                        "Caché local integrada (${ayah.source})"
+                    ),
+                    license = ed.localizedLicense(appLang),
+                    referenceLabel = if (appLang == AppLanguage.AR) "${ed.nameAr} · $refDigits"
+                    else "${ed.nameFr} · ${pickLang(appLang, "القرآن", "Coran", "Quran", "Corán")} $refDigits",
                 )
             } else {
                 activeOnlineTafsir = null
@@ -172,12 +188,12 @@ fun AyahStudySheet(
     }
 
     val tabs = listOf(
-        if (lang == "ar") "الآية" else "الآية · Verset",
-        if (lang == "ar") "التفسير" else "التفسير · Tafsir",
-        if (lang == "ar") "أسباب النزول" else "Révélation",
-        if (lang == "ar") "السياق" else "Contexte",
-        if (lang == "ar") "الفوائد" else "Enseignements",
-        if (lang == "ar") "المفردات" else "Vocabulaire",
+        pickLang(appLang, "الآية", "الآية · Verset", "Verse", "Aleya"),
+        pickLang(appLang, "التفسير", "التفسير · Tafsir", "Tafsir", "Tafsir"),
+        pickLang(appLang, "أسباب النزول", "Révélation", "Revelation", "Revelación"),
+        pickLang(appLang, "السياق", "Contexte", "Context", "Contexto"),
+        pickLang(appLang, "الفوائد", "Enseignements", "Lessons", "Enseñanzas"),
+        pickLang(appLang, "المفردات", "Vocabulaire", "Vocabulary", "Vocabulario"),
     )
 
     fun triggerFetchTafsir(force: Boolean) {
@@ -187,10 +203,25 @@ fun AyahStudySheet(
             viewModel.fetchOrLoadTafsir(ayah.surahNumber, ayah.ayahNumber, selectedEditionId, forceRefresh = force)
                 .onSuccess { entry ->
                     activeOnlineTafsir = entry
-                    viewModel.showMessage("Tafsir mis en cache hors ligne (${entry.author}).")
+                    val authDisp = TafsirStudyClient.byId(entry.tafsirId).localizedAuthor(appLang)
+                    viewModel.showMessage(
+                        pickLang(
+                            appLang,
+                            "تم حفظ التفسير دون اتصال ($authDisp).",
+                            "Tafsir mis en cache hors ligne (${entry.author}).",
+                            "Tafsir cached offline (${entry.author}).",
+                            "Tafsir guardado sin conexión (${entry.author})."
+                        )
+                    )
                 }
                 .onFailure { err ->
-                    tafsirError = err.localizedMessage ?: "Réseau indisponible. Vérifiez votre connexion."
+                    tafsirError = err.localizedMessage ?: pickLang(
+                        appLang,
+                        "الشبكة غير متاحة. تحقق من اتصالك.",
+                        "Réseau indisponible. Vérifiez votre connexion.",
+                        "Network unavailable. Check your connection.",
+                        "Sin conexión de red. Verifica tu conexión."
+                    )
                 }
             isLoadingTafsir = false
         }
@@ -209,18 +240,39 @@ fun AyahStudySheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "${surah.nameArabic} · ${surah.nameLatin} (${ayah.surahNumber}:${ayah.ayahNumber})",
+                        text = if (appLang == AppLanguage.AR) "سورة ${surah.nameArabic} ($refDigits)"
+                        else "${surah.nameArabic} · ${surah.nameLatin} ($refDigits)",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
+                    val revLabel = if (surah.revelationType == "meccan") {
+                        pickLang(appLang, "مكية", "Mecquoise", "Meccan", "Mequí")
+                    } else {
+                        pickLang(appLang, "مدنية", "Médinoise", "Medinan", "Mediní")
+                    }
+                    val pDisp = formatLocalizedDigits(ayah.page.toString(), arabicDigits)
+                    val jDisp = formatLocalizedDigits(ayah.juz.toString(), arabicDigits)
+                    val hDisp = formatLocalizedDigits(ayah.hizb.toString(), arabicDigits)
                     Text(
-                        text = "Page ${ayah.page} · Juz ${ayah.juz} · Hizb ${ayah.hizb} · ${if (surah.revelationType == "meccan") "Mecquoise" else "Médinoise"}",
+                        text = pickLang(
+                            appLang,
+                            "صفحة $pDisp · جزء $jDisp · حزب $hDisp · $revLabel",
+                            "Page $pDisp · Juz $jDisp · Hizb $hDisp · $revLabel",
+                            "Page $pDisp · Juz $jDisp · Hizb $hDisp · $revLabel",
+                            "Página $pDisp · Yuz $jDisp · Hizb $hDisp · $revLabel"
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                ProvenancePill(text = if (cachedMap.isNotEmpty() || localEmbeddedText != null) "Hors ligne OK" else "À la demande")
+                ProvenancePill(
+                    text = if (cachedMap.isNotEmpty() || localEmbeddedText != null) {
+                        pickLang(appLang, "متاح دون اتصال", "Hors ligne OK", "Offline ready", "Sin conexión")
+                    } else {
+                        pickLang(appLang, "عند الطلب", "À la demande", "On demand", "Bajo demanda")
+                    }
+                )
             }
 
             Spacer(Modifier.height(8.dp))
@@ -231,39 +283,56 @@ fun AyahStudySheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item {
-                    QuickSheetChip(Icons.Filled.PlayArrow, "Écouter") {
+                    QuickSheetChip(Icons.Filled.PlayArrow, pickLang(appLang, "استماع", "Écouter", "Listen", "Escuchar")) {
                         viewModel.audio.playAyahQueue(ayah.surahNumber, ayah.ayahNumber, surah.ayahCount, settings.activeReciterId)
                     }
                 }
                 item {
-                    QuickSheetChip(Icons.Filled.ContentCopy, "Copier") {
-                        val copyStr = "${ayah.textUthmani}\n\n${ayah.translationFr}\n— ${surah.nameLatin} ${ayah.surahNumber}:${ayah.ayahNumber} (${ayah.source})"
+                    QuickSheetChip(Icons.Filled.ContentCopy, pickLang(appLang, "نسخ", "Copier", "Copy", "Copiar")) {
+                        val trPart = buildString {
+                            if (revealTranslationsInSheet && settings.showTranslationFr && ayah.translationFr.isNotBlank()) append("\n\n${ayah.translationFr}")
+                            if (revealTranslationsInSheet && settings.showTranslationEn && ayah.translationEn.isNotBlank()) append("\n\n${ayah.translationEn}")
+                        }
+                        val refName = if (appLang == AppLanguage.AR) "سورة ${surah.nameArabic}" else surah.nameLatin
+                        val copyStr = if (appLang == AppLanguage.AR) "${ayah.textUthmani}$trPart\n— $refName $refDigits" else "${ayah.textUthmani}$trPart\n— $refName $refDigits (${ayah.source})"
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("Quran Ayah", copyStr))
-                        viewModel.showMessage("Verset et référence copiés.")
+                        cm.setPrimaryClip(ClipData.newPlainText(if (appLang == AppLanguage.AR) "آية كريمة" else "Quran Ayah", copyStr))
+                        viewModel.showMessage(pickLang(appLang, "تم نسخ الآية والمرجع.", "Verset et référence copiés.", "Verse and reference copied.", "Aleya y referencia copiadas."))
                     }
                 }
                 item {
                     QuickSheetChip(
                         if (isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-                        if (isBookmarked) "Favori ✓" else "Favori"
+                        if (isBookmarked) pickLang(appLang, "محفوظة ✓", "Favori ✓", "Saved ✓", "Guardada ✓")
+                        else pickLang(appLang, "حفظ", "Favori", "Bookmark", "Guardar")
                     ) {
-                        viewModel.toggleBookmark(ayah.surahNumber, ayah.ayahNumber, "${surah.nameLatin} ${ayah.surahNumber}:${ayah.ayahNumber}", isBookmarked)
+                        val bmLabel = if (appLang == AppLanguage.AR) "سورة ${surah.nameArabic} $refDigits" else "${surah.nameLatin} $refDigits"
+                        viewModel.toggleBookmark(ayah.surahNumber, ayah.ayahNumber, bmLabel, isBookmarked)
                     }
                 }
                 item {
-                    QuickSheetChip(Icons.Filled.EditNote, "Note") {
+                    QuickSheetChip(Icons.Filled.EditNote, pickLang(appLang, "ملاحظة", "Note", "Note", "Nota")) {
                         onAddNote()
                     }
                 }
                 item {
-                    QuickSheetChip(Icons.Filled.Share, "Partager") {
-                        val shareStr = "${ayah.textUthmani}\n\n${ayah.translationFr}\n— Coran ${surah.nameLatin} ${ayah.surahNumber}:${ayah.ayahNumber}"
+                    QuickSheetChip(Icons.Filled.Share, pickLang(appLang, "مشاركة", "Partager", "Share", "Compartir")) {
+                        val trPart = buildString {
+                            if (revealTranslationsInSheet && settings.showTranslationFr && ayah.translationFr.isNotBlank()) append("\n\n${ayah.translationFr}")
+                            if (revealTranslationsInSheet && settings.showTranslationEn && ayah.translationEn.isNotBlank()) append("\n\n${ayah.translationEn}")
+                        }
+                        val refName = when (appLang) {
+                            AppLanguage.AR -> "سورة ${surah.nameArabic}"
+                            AppLanguage.ES -> "Corán ${surah.nameLatin}"
+                            AppLanguage.EN -> "Quran ${surah.nameLatin}"
+                            AppLanguage.FR -> "Coran ${surah.nameLatin}"
+                        }
+                        val shareStr = "${ayah.textUthmani}$trPart\n— $refName $refDigits"
                         val intent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, shareStr)
                         }
-                        context.startActivity(Intent.createChooser(intent, "Partager ce verset"))
+                        context.startActivity(Intent.createChooser(intent, pickLang(appLang, "مشاركة الآية", "Partager ce verset", "Share verse", "Compartir aleya")))
                     }
                 }
             }
@@ -303,14 +372,37 @@ fun AyahStudySheet(
                                         ArabicQuranText(text = ayah.textUthmani, ayahNumber = ayah.ayahNumber, tajwidEnabled = settings.tajwidColorsEnabled)
                                     }
                                     HorizontalDivider()
-                                    if (ayah.translationFr.isNotBlank()) {
-                                        Text("FR · ${ayah.translationFr}", style = MaterialTheme.typography.bodyMedium)
+                                    if (ayah.translationFr.isNotBlank() || ayah.translationEn.isNotBlank()) {
+                                        FilterChip(
+                                            selected = revealTranslationsInSheet,
+                                            onClick = { revealTranslationsInSheet = !revealTranslationsInSheet },
+                                            label = {
+                                                Text(
+                                                    if (revealTranslationsInSheet) pickLang(appLang, "إخفاء الترجمات", "Masquer les traductions", "Hide translations", "Ocultar traducciones")
+                                                    else pickLang(appLang, "عرض الترجمات", "Afficher les traductions", "Show translations", "Mostrar traducciones")
+                                                )
+                                            },
+                                            modifier = Modifier.testTag("ayah_sheet_toggle_translations")
+                                        )
                                     }
-                                    if (ayah.translationEn.isNotBlank()) {
-                                        Text("EN · ${ayah.translationEn}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (revealTranslationsInSheet) {
+                                        if (ayah.translationFr.isNotBlank()) {
+                                            val frPref = pickLang(appLang, "الفرنسية:", "FR ·", "FR ·", "FR ·")
+                                            Text("$frPref ${ayah.translationFr}", style = MaterialTheme.typography.bodyMedium)
+                                        }
+                                        if (ayah.translationEn.isNotBlank()) {
+                                            val enPref = pickLang(appLang, "الإنجليزية:", "EN ·", "EN ·", "EN ·")
+                                            Text("$enPref ${ayah.translationEn}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
                                     }
                                     Text(
-                                        "Texte protégé · Source : ${ayah.source} (${ayah.edition})",
+                                        pickLang(
+                                            appLang,
+                                            "نص قرآني محمي · المصدر: مجمع الملك فهد لطباعة المصحف الشريف",
+                                            "Texte protégé · Source : ${ayah.source} (${ayah.edition})",
+                                            "Protected text · Source: ${ayah.source} (${ayah.edition})",
+                                            "Texto protegido · Fuente: ${ayah.source} (${ayah.edition})"
+                                        ),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.secondary
                                     )
@@ -328,14 +420,12 @@ fun AyahStudySheet(
                             ) {
                                 TafsirStudyClient.editions.forEach { ed ->
                                     val isCached = cachedMap.containsKey(ed.id) || (ed.id == "ar_muyassar" && ayah.tafsirMuyassar.isNotBlank()) || (ed.id == "ar_jalalayn" && ayah.tafsirJalalayn.isNotBlank())
+                                    val chipLabel = if (appLang == AppLanguage.AR) ed.nameAr else ed.nameFr.substringAfter("Tafsir ").substringAfter("al-")
                                     FilterChip(
                                         selected = selectedEditionId == ed.id,
                                         onClick = { selectedEditionId = ed.id },
                                         label = {
-                                            Text(
-                                                if (isCached) "${ed.nameFr.substringAfter("Tafsir ").substringAfter("al-")} ✓" else ed.nameFr.substringAfter("Tafsir ").substringAfter("al-"),
-                                                maxLines = 1
-                                            )
+                                            Text(if (isCached) "$chipLabel ✓" else chipLabel, maxLines = 1)
                                         },
                                         modifier = Modifier.testTag("tafsir_chip_${ed.id}")
                                     )
@@ -352,14 +442,19 @@ fun AyahStudySheet(
                             ) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(ed.nameAr, fontFamily = AmiriFontFamily, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                    Text("${ed.nameFr} · ${ed.author}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                                    Text(ed.licenseNote, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (appLang != AppLanguage.AR) {
+                                        Text("${ed.nameFr} · ${ed.author}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                        Text(ed.localizedLicense(appLang), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    } else {
+                                        Text(ed.localizedAuthor(appLang), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                        Text(ed.localizedLicense(appLang), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                     HorizontalDivider()
 
                                     if (isLoadingTafsir) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                                            Text("Chargement depuis la source officielle...", style = MaterialTheme.typography.bodySmall)
+                                            Text(pickLang(appLang, "جاري التحميل من المصدر المعتمد...", "Chargement depuis la source officielle...", "Loading from official source...", "Cargando desde fuente oficial..."), style = MaterialTheme.typography.bodySmall)
                                         }
                                     } else if (activeOnlineTafsir != null) {
                                         val t = activeOnlineTafsir!!
@@ -372,7 +467,13 @@ fun AyahStudySheet(
                                         }
                                         Spacer(Modifier.height(4.dp))
                                         Text(
-                                            "Référence : ${t.referenceLabel} · Source : ${t.source}",
+                                            pickLang(
+                                                appLang,
+                                                "المرجع: ${ed.nameAr} · سورة ${surah.nameArabic} $refDigits",
+                                                "Référence : ${t.referenceLabel} · Source : ${t.source}",
+                                                "Reference: ${t.referenceLabel} · Source: ${t.source}",
+                                                "Referencia: ${t.referenceLabel} · Fuente: ${t.source}"
+                                            ),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.secondary
                                         )
@@ -382,14 +483,20 @@ fun AyahStudySheet(
                                         ) {
                                             Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(6.dp))
-                                            Text("Actualiser / enregistrer hors ligne")
+                                            Text(pickLang(appLang, "تحديث / حفظ دون اتصال", "Actualiser / enregistrer hors ligne", "Refresh / cache offline", "Actualizar / guardar sin conexión"))
                                         }
                                     } else {
                                         if (tafsirError != null) {
                                             Text(tafsirError!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                                         } else {
                                             Text(
-                                                "Ce tafsir n'est pas encore en cache local pour ${ayah.surahNumber}:${ayah.ayahNumber}. Chargez-le à la demande (il sera sauvegardé hors ligne).",
+                                                pickLang(
+                                                    appLang,
+                                                    "هذا التفسير غير محفوظ محليًا للآية $refDigits بعد. حمّله الآن ليُحفظ دون اتصال.",
+                                                    "Ce tafsir n'est pas encore en cache local pour $refDigits. Chargez-le à la demande (il sera sauvegardé hors ligne).",
+                                                    "This tafsir is not yet cached for $refDigits. Fetch it to store offline.",
+                                                    "Este tafsir aún no está guardado para $refDigits. Descárgalo para usarlo sin conexión."
+                                                ),
                                                 style = MaterialTheme.typography.bodySmall
                                             )
                                         }
@@ -400,7 +507,7 @@ fun AyahStudySheet(
                                         ) {
                                             Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                                             Spacer(Modifier.width(6.dp))
-                                            Text("Charger & mettre en cache hors ligne")
+                                            Text(pickLang(appLang, "تحميل وحفظ دون اتصال", "Charger & mettre en cache hors ligne", "Fetch & cache offline", "Descargar y guardar"))
                                         }
                                     }
                                 }
@@ -410,7 +517,12 @@ fun AyahStudySheet(
                             FilterChip(
                                 selected = compareTafsirEnabled,
                                 onClick = { compareTafsirEnabled = !compareTafsirEnabled },
-                                label = { Text(if (compareTafsirEnabled) "Masquer la comparaison" else "Comparer avec un 2ᵉ tafsir") },
+                                label = {
+                                    Text(
+                                        if (compareTafsirEnabled) pickLang(appLang, "إخفاء المقارنة", "Masquer la comparaison", "Hide comparison", "Ocultar comparación")
+                                        else pickLang(appLang, "مقارنة مع تفسير ثانٍ", "Comparer avec un 2ᵉ tafsir", "Compare with a 2nd tafsir", "Comparar con un 2.º tafsir")
+                                    )
+                                },
                                 modifier = Modifier.testTag("tafsir_compare_toggle")
                             )
                         }
@@ -440,7 +552,7 @@ fun AyahStudySheet(
                                                 selected = effectiveSecId == ed.id,
                                                 onClick = { secondaryEditionId = ed.id },
                                                 label = {
-                                                    val short = ed.nameFr.substringAfter("Tafsir ").substringAfter("al-")
+                                                    val short = if (appLang == AppLanguage.AR) ed.nameAr else ed.nameFr.substringAfter("Tafsir ").substringAfter("al-")
                                                     Text(if (hasLocal) "$short ✓" else short, maxLines = 1)
                                                 }
                                             )
@@ -453,14 +565,23 @@ fun AyahStudySheet(
                                         border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
                                     ) {
                                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Text("2ᵉ tafsir · ${secEd.nameAr}", fontFamily = AmiriFontFamily, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
-                                            Text("${secEd.nameFr} · ${secEd.author}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                            val ord2 = formatLocalizedDigits("2", arabicDigits)
+                                            Text(
+                                                pickLang(appLang, "التفسير الثاني · ${secEd.nameAr}", "2ᵉ tafsir · ${secEd.nameAr}", "2nd tafsir · ${secEd.nameAr}", "$ord2.º tafsir · ${secEd.nameAr}"),
+                                                fontFamily = AmiriFontFamily,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.secondary
+                                            )
+                                            if (appLang != AppLanguage.AR) {
+                                                Text("${secEd.nameFr} · ${secEd.author}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                            }
                                             HorizontalDivider()
                                             val displayText = secCached?.text ?: secEmbedded
                                             if (isLoadingSecondaryTafsir) {
                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                                    Text("Chargement du 2ᵉ tafsir...", style = MaterialTheme.typography.bodySmall)
+                                                    Text(pickLang(appLang, "جاري تحميل التفسير الثاني...", "Chargement du 2ᵉ tafsir...", "Loading 2nd tafsir...", "Cargando 2.º tafsir..."), style = MaterialTheme.typography.bodySmall)
                                                 }
                                             } else if (displayText != null) {
                                                 if (secEd.language == "ar") {
@@ -471,7 +592,13 @@ fun AyahStudySheet(
                                                     Text(displayText, style = MaterialTheme.typography.bodyMedium)
                                                 }
                                                 Text(
-                                                    "Source : ${secCached?.source ?: "Cache local embarqué"} · ${secEd.author}",
+                                                    pickLang(
+                                                        appLang,
+                                                        "المصدر: ${secEd.localizedAuthor(appLang)}",
+                                                        "Source : ${secCached?.source ?: "Cache local embarqué"} · ${secEd.author}",
+                                                        "Source: ${secCached?.source ?: "Bundled cache"} · ${secEd.author}",
+                                                        "Fuente: ${secCached?.source ?: "Caché local"} · ${secEd.author}"
+                                                    ),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.secondary
                                                 )
@@ -481,8 +608,16 @@ fun AyahStudySheet(
                                                         scope.launch {
                                                             isLoadingSecondaryTafsir = true
                                                             viewModel.fetchOrLoadTafsir(ayah.surahNumber, ayah.ayahNumber, effectiveSecId, forceRefresh = false)
-                                                                .onSuccess { viewModel.showMessage("2ᵉ tafsir mis en cache hors ligne.") }
-                                                                .onFailure { viewModel.showMessage(it.localizedMessage ?: "Échec du chargement.") }
+                                                                .onSuccess {
+                                                                    viewModel.showMessage(
+                                                                        pickLang(appLang, "تم حفظ التفسير الثاني دون اتصال.", "2ᵉ tafsir mis en cache hors ligne.", "2nd tafsir cached offline.", "2.º tafsir guardado sin conexión.")
+                                                                    )
+                                                                }
+                                                                .onFailure {
+                                                                    viewModel.showMessage(
+                                                                        it.localizedMessage ?: pickLang(appLang, "تعذر التحميل.", "Échec du chargement.", "Failed to load.", "Error al cargar.")
+                                                                    )
+                                                                }
                                                             isLoadingSecondaryTafsir = false
                                                         }
                                                     },
@@ -490,7 +625,7 @@ fun AyahStudySheet(
                                                 ) {
                                                     Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                                                     Spacer(Modifier.width(6.dp))
-                                                    Text("Charger ce 2ᵉ tafsir")
+                                                    Text(pickLang(appLang, "تحميل التفسير الثاني", "Charger ce 2ᵉ tafsir", "Load 2nd tafsir", "Cargar 2.º tafsir"))
                                                 }
                                             }
                                         }
@@ -510,25 +645,29 @@ fun AyahStudySheet(
                                     color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
                                 ) {
                                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        ProvenancePill(text = "Règle anti-invention")
+                                        ProvenancePill(text = pickLang(appLang, "قاعدة عدم الاختلاق", "Règle anti-invention", "No-fabrication rule", "Regla de rigor"))
                                         Text(
                                             AsbabAlNuzulCatalog.NO_AUTHENTICATED_SABAB_AR,
                                             fontFamily = AmiriFontFamily,
                                             style = MaterialTheme.typography.bodyLarge,
                                             color = MaterialTheme.colorScheme.primary
                                         )
+                                        when (appLang) {
+                                            AppLanguage.FR -> Text(AsbabAlNuzulCatalog.NO_AUTHENTICATED_SABAB_FR, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                            AppLanguage.EN -> Text(AsbabAlNuzulCatalog.NO_AUTHENTICATED_SABAB_EN, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                            AppLanguage.ES -> Text(AsbabAlNuzulCatalog.NO_AUTHENTICATED_SABAB_ES, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                            AppLanguage.AR -> Unit
+                                        }
+                                        val tab2 = formatLocalizedDigits("2", arabicDigits)
+                                        val tab4 = formatLocalizedDigits("4", arabicDigits)
                                         Text(
-                                            AsbabAlNuzulCatalog.NO_AUTHENTICATED_SABAB_FR,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            AsbabAlNuzulCatalog.NO_AUTHENTICATED_SABAB_EN,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Text(
-                                            "Toutes les آيات n'ont pas nécessairement une cause de révélation particulière rapportée. Vous pouvez consulter le Tafsir (onglet 2) ou le Contexte (onglet 4).",
+                                            pickLang(
+                                                appLang,
+                                                "ليست لكل آية سبب نزول خاص منقول. يمكنك مراجعة التفسير (التبويب $tab2) أو السياق (التبويب $tab4).",
+                                                "Toutes les آيات n'ont pas nécessairement une cause de révélation particulière rapportée. Vous pouvez consulter le Tafsir (onglet $tab2) ou le Contexte (onglet $tab4).",
+                                                "Not every ayah has a specific reported occasion of revelation. Check Tafsir (tab $tab2) or Context (tab $tab4).",
+                                                "No toda aleya tiene una causa de revelación específica. Revisa Tafsir (pestaña $tab2) o Contexto (pestaña $tab4)."
+                                            ),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -544,16 +683,56 @@ fun AyahStudySheet(
                                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         ProvenancePill(text = sabab.tag.label(lang))
                                         Text(sabab.titleAr, fontFamily = AmiriFontFamily, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                        Text(sabab.titleFr, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                        if (appLang != AppLanguage.AR) {
+                                            Text(sabab.titleFr, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                        }
                                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                             ArabicQuranText(text = sabab.arabicNarrative, fontSizeOverrideSp = 18f)
                                         }
-                                        HorizontalDivider()
-                                        Text(sabab.summaryFr, style = MaterialTheme.typography.bodyMedium)
-                                        Text(sabab.summaryEn, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text("Personnes impliquées : ${sabab.figuresInvolved}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-                                        Text("Authenticité : ${sabab.authenticityNote}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                        Text("Référence : ${sabab.reference}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                        when (appLang) {
+                                            AppLanguage.FR -> {
+                                                HorizontalDivider()
+                                                Text(sabab.summaryFr, style = MaterialTheme.typography.bodyMedium)
+                                            }
+                                            AppLanguage.EN, AppLanguage.ES -> {
+                                                HorizontalDivider()
+                                                Text(sabab.summaryEn, style = MaterialTheme.typography.bodyMedium)
+                                            }
+                                            AppLanguage.AR -> Unit
+                                        }
+                                        Text(
+                                            pickLang(
+                                                appLang,
+                                                "الأشخاص المذكورون: ${sabab.localizedFigures(appLang)}",
+                                                "Personnes impliquées : ${sabab.figuresInvolved}",
+                                                "Figures involved: ${sabab.figuresInvolved}",
+                                                "Personas involucradas: ${sabab.figuresInvolved}"
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            pickLang(
+                                                appLang,
+                                                "درجة التوثيق: ${sabab.localizedAuthenticity(appLang)}",
+                                                "Authenticité : ${sabab.authenticityNote}",
+                                                "Authenticity: ${sabab.localizedAuthenticity(appLang)}",
+                                                "Autenticidad: ${sabab.localizedAuthenticity(appLang)}"
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            pickLang(
+                                                appLang,
+                                                "المرجع: ${formatLocalizedDigits(sabab.localizedReference(appLang), arabicDigits)}",
+                                                "Référence : ${sabab.reference}",
+                                                "Reference: ${sabab.reference}",
+                                                "Referencia: ${sabab.reference}"
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
                                     }
                                 }
                             }
@@ -569,23 +748,69 @@ fun AyahStudySheet(
                                 color = MaterialTheme.colorScheme.surfaceContainerLow
                             ) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("Place dans la sourate ${surah.nameLatin}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                    Text("Verset ${ayah.ayahNumber} sur ${surah.ayahCount} · Révélation ${if (surah.revelationType == "meccan") "mecquoise" else "médinoise"} · Page ${ayah.page} · Juz ${ayah.juz}", style = MaterialTheme.typography.bodySmall)
-                                    Text("Sens du titre de la sourate : ${surah.meaningFr} (${surah.meaningEn})", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        pickLang(appLang, "موضع الآية في سورة ${surah.nameArabic}", "Place dans la sourate ${surah.nameLatin}", "Position in Surah ${surah.nameLatin}", "Posición en la sura ${surah.nameLatin}"),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    val revLabel = if (surah.revelationType == "meccan") {
+                                        pickLang(appLang, "مكية", "mecquoise", "Meccan", "Mequí")
+                                    } else {
+                                        pickLang(appLang, "مدنية", "médinoise", "Medinan", "Mediní")
+                                    }
+                                    val ayN = formatLocalizedDigits(ayah.ayahNumber.toString(), arabicDigits)
+                                    val ayTot = formatLocalizedDigits(surah.ayahCount.toString(), arabicDigits)
+                                    val pD = formatLocalizedDigits(ayah.page.toString(), arabicDigits)
+                                    val jD = formatLocalizedDigits(ayah.juz.toString(), arabicDigits)
+                                    Text(
+                                        pickLang(
+                                            appLang,
+                                            "الآية $ayN من $ayTot · $revLabel · صفحة $pD · جزء $jD",
+                                            "Verset $ayN sur $ayTot · Révélation $revLabel · Page $pD · Juz $jD",
+                                            "Verse $ayN of $ayTot · $revLabel · Page $pD · Juz $jD",
+                                            "Aleya $ayN de $ayTot · $revLabel · Página $pD · Yuz $jD"
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    if (appLang != AppLanguage.AR) {
+                                        Text(
+                                            pickLang(appLang, "", "Sens du titre de la sourate : ${surah.meaningFr}", "Surah title meaning: ${surah.meaningEn}", "Significado del nombre: ${surah.meaningEn}"),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                             }
                         }
                         prevAyah?.let { prev ->
+                            val prevRef = formatLocalizedDigits("${prev.surahNumber}:${prev.ayahNumber}", arabicDigits)
                             item {
-                                ContextAyahCard("Verset précédent (${prev.surahNumber}:${prev.ayahNumber})", prev)
+                                ContextAyahCard(
+                                    pickLang(appLang, "الآية السابقة ($prevRef)", "Verset précédent ($prevRef)", "Previous verse ($prevRef)", "Aleya anterior ($prevRef)"),
+                                    prev,
+                                    showTranslation = revealTranslationsInSheet,
+                                    lang = appLang
+                                )
                             }
                         }
                         item {
-                            ContextAyahCard("Verset actuel (${ayah.surahNumber}:${ayah.ayahNumber})", ayah, highlighted = true)
+                            ContextAyahCard(
+                                pickLang(appLang, "الآية الحالية ($refDigits)", "Verset actuel ($refDigits)", "Current verse ($refDigits)", "Aleya actual ($refDigits)"),
+                                ayah,
+                                highlighted = true,
+                                showTranslation = revealTranslationsInSheet,
+                                lang = appLang
+                            )
                         }
                         nextAyah?.let { next ->
+                            val nextRef = formatLocalizedDigits("${next.surahNumber}:${next.ayahNumber}", arabicDigits)
                             item {
-                                ContextAyahCard("Verset suivant (${next.surahNumber}:${next.ayahNumber})", next)
+                                ContextAyahCard(
+                                    pickLang(appLang, "الآية التالية ($nextRef)", "Verset suivant ($nextRef)", "Next verse ($nextRef)", "Aleya siguiente ($nextRef)"),
+                                    next,
+                                    showTranslation = revealTranslationsInSheet,
+                                    lang = appLang
+                                )
                             }
                         }
                     }
@@ -600,30 +825,62 @@ fun AyahStudySheet(
                                 border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
                             ) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    ProvenancePill(text = "Distinction stricte : Savants vs IA")
+                                    ProvenancePill(text = pickLang(appLang, "فصل واضح: أقوال العلماء والمساعد الذكي", "Distinction stricte : Savants vs IA", "Strict split: Scholars vs AI", "Distinción: Eruditos vs IA"))
+                                    val tab2 = formatLocalizedDigits("2", arabicDigits)
                                     Text(
-                                        "Les enseignements spirituels, moraux et juridiques ci-dessous doivent être lus à la lumière des tafsirs classiques (onglet 2). L'application n'attribue jamais de synthèse pédagogique ou générée par IA à un savant.",
+                                        pickLang(
+                                            appLang,
+                                            "تُفهم الفوائد الإيمانية والتربوية في ضوء التفاسير المعتمدة (التبويب $tab2). لا ينسب التطبيق أبدًا صياغة المساعد الذكي إلى عالم بعينه.",
+                                            "Les enseignements spirituels, moraux et juridiques ci-dessous doivent être lus à la lumière des tafsirs classiques (onglet $tab2). L'application n'attribue jamais de synthèse pédagogique ou générée par IA à un savant.",
+                                            "Spiritual and moral lessons should be read in light of classical tafsirs (tab $tab2). AI summaries are never attributed to a scholar.",
+                                            "Las enseñanzas espirituales deben leerse a la luz de los tafsires clásicos (pestaña $tab2). Nunca se atribuyen resúmenes de IA a un erudito."
+                                        ),
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                     if (ayah.tafsirMuyassar.isNotBlank()) {
-                                        Text("Extrait vérifié (At-Tafsir al-Muyassar) :", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                        Text(
+                                            pickLang(appLang, "مقتطف موثق (التفسير الميسر):", "Extrait vérifié (At-Tafsir al-Muyassar) :", "Verified excerpt (At-Tafsir al-Muyassar):", "Extracto verificado (At-Tafsir al-Muyassar):"),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
                                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                             ArabicQuranText(text = ayah.tafsirMuyassar, fontSizeOverrideSp = 17f)
                                         }
                                     }
                                     HorizontalDivider()
-                                    Text("Approfondir avec l'assistant documentaire :", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                                     Text(
-                                        "Posez une question complémentaire à l'IA configurée dans Paramètres. L'assistant distinguera les sources classiques citées de sa propre synthèse et n'inventera aucune cause de révélation.",
+                                        pickLang(appLang, "تعمّق مع المساعد الموثق (الفقيه):", "Approfondir avec l'assistant documentaire :", "Explore further with the assistant:", "Profundizar con el asistente:"),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        pickLang(
+                                            appLang,
+                                            "اطرح سؤالًا تكميليًا للفقيه المهيأ في الإعدادات. سيميز بين المصادر المعتمدة وتلخيصه دون اختلاق أسباب نزول.",
+                                            "Posez une question complémentaire à l'IA configurée dans Paramètres. L'assistant distinguera les sources classiques citées de sa propre synthèse et n'inventera aucune cause de révélation.",
+                                            "Ask a follow-up question to the configured assistant. It distinguishes classical sources from its own summary and never invents revelation causes.",
+                                            "Haz una pregunta al asistente. Distingue las fuentes clásicas de su resumen y nunca inventa causas de revelación."
+                                        ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Button(
                                         onClick = {
-                                            val tafsirCtx = activeOnlineTafsir?.let { "Tafsir disponible (${it.author}) : ${it.text.take(600)}" }
-                                                ?: ayah.tafsirMuyassar.takeIf { it.isNotBlank() }?.let { "Al-Muyassar : ${it.take(600)}" }
-                                                ?: "Aucun tafsir détaillé encore mis en cache."
-                                            val prompt = "Explique-moi le verset ${surah.nameLatin} (${ayah.surahNumber}:${ayah.ayahNumber}) : « ${ayah.textUthmani} » (FR : ${ayah.translationFr}). $tafsirCtx. Cite uniquement les sources classiques sûres, distingue clairement le tafsir des savants de ta synthèse, et n'invente aucune circonstance de révélation."
+                                            val tafsirCtx = activeOnlineTafsir?.let {
+                                                val edAuth = TafsirStudyClient.byId(it.tafsirId).localizedAuthor(appLang)
+                                                if (appLang == AppLanguage.AR) "التفسير ($edAuth): ${it.text.take(600)}"
+                                                else "Tafsir ($edAuth): ${it.text.take(600)}"
+                                            }
+                                                ?: ayah.tafsirMuyassar.takeIf { it.isNotBlank() }?.let { "الميسر: ${it.take(600)}" }
+                                                ?: ""
+                                            val prompt = pickLang(
+                                                appLang,
+                                                "اشرح لي الآية ${ayah.surahNumber}:${ayah.ayahNumber} من سورة ${surah.nameArabic}: « ${ayah.textUthmani} ». $tafsirCtx. اعتمد فقط على المصادر الموثوقة وميّز بين التفسير المأثور وتلخيصك دون اختلاق أسباب نزول.",
+                                                "Explique-moi le verset ${surah.nameLatin} (${ayah.surahNumber}:${ayah.ayahNumber}) : « ${ayah.textUthmani} » (FR : ${ayah.translationFr}). $tafsirCtx. Cite uniquement les sources classiques sûres, distingue clairement le tafsir des savants de ta synthèse, et n'invente aucune circonstance de révélation.",
+                                                "Explain Surah ${surah.nameLatin} (${ayah.surahNumber}:${ayah.ayahNumber}): \"${ayah.textUthmani}\" (${ayah.translationEn}). $tafsirCtx. Cite only reliable classical sources, separate scholar tafsir from your summary, and never invent revelation causes.",
+                                                "Explica la sura ${surah.nameLatin} (${ayah.surahNumber}:${ayah.ayahNumber}): \"${ayah.textUthmani}\" (${ayah.translationEn}). $tafsirCtx. Cita solo fuentes clásicas fiables y nunca inventes causas de revelación."
+                                            )
                                             onExplainWithAi(prompt)
                                         },
                                         shape = RoundedCornerShape(12.dp),
@@ -631,7 +888,7 @@ fun AyahStudySheet(
                                     ) {
                                         Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(8.dp))
-                                        Text("Explique-moi ce verset (IA documentaire)")
+                                        Text(pickLang(appLang, "اشرح لي هذه الآية (الفقيه)", "Explique-moi ce verset (IA documentaire)", "Explain this verse (AI)", "Explícame esta aleya (IA)"))
                                     }
                                 }
                             }
@@ -649,12 +906,24 @@ fun AyahStudySheet(
                                 ) {
                                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(
-                                            "Aucun terme de ce verset ne figure encore dans le lexique local vérifié.",
+                                            pickLang(
+                                                appLang,
+                                                "لا توجد مفردات من هذه الآية في المعجم المحلي الموثّق بعد.",
+                                                "Aucun terme de ce verset ne figure encore dans le lexique local vérifié.",
+                                                "No words from this verse are in the verified local lexicon yet.",
+                                                "Aún no hay palabras de esta aleya en el léxico local verificado."
+                                            ),
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                         Text(
-                                            "Pour éviter toute racine ou définition erronée, seuls les termes vérifiés du lexique embarqué sont affichés ici.",
+                                            pickLang(
+                                                appLang,
+                                                "تفاديًا لأي خطأ في الجذور أو المعاني، تُعرض هنا فقط المفردات الموثقة في المعجم المدمج.",
+                                                "Pour éviter toute racine ou définition erronée, seuls les termes vérifiés du lexique embarqué sont affichés ici.",
+                                                "To avoid inaccurate roots or definitions, only verified bundled entries are displayed here.",
+                                                "Para evitar raíces o definiciones inexactas, solo se muestran términos verificados."
+                                            ),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -672,11 +941,19 @@ fun AyahStudySheet(
                                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                             Text(w.arabicWord, fontFamily = AmiriFontFamily, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                            ProvenancePill(text = "Racine : ${w.root}")
+                                            ProvenancePill(text = pickLang(appLang, "الجذر: ${w.root}", "Racine : ${w.root}", "Root: ${w.root}", "Raíz: ${w.root}"))
                                         }
-                                        Text("${w.transliteration} — ${w.meaningFr}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                        Text(w.meaningEn, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text(w.contextNoteFr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (appLang != AppLanguage.AR) {
+                                            Text(
+                                                if (appLang == AppLanguage.EN || appLang == AppLanguage.ES) "${w.transliteration} — ${w.meaningEn}"
+                                                else "${w.transliteration} — ${w.meaningFr}",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            if (appLang == AppLanguage.FR) {
+                                                Text(w.contextNoteFr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -711,7 +988,13 @@ private fun QuickSheetChip(
 }
 
 @Composable
-private fun ContextAyahCard(label: String, ayah: AyahEntity, highlighted: Boolean = false) {
+private fun ContextAyahCard(
+    label: String,
+    ayah: AyahEntity,
+    highlighted: Boolean = false,
+    showTranslation: Boolean = false,
+    lang: AppLanguage = AppLanguage.AR,
+) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -723,8 +1006,11 @@ private fun ContextAyahCard(label: String, ayah: AyahEntity, highlighted: Boolea
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 ArabicQuranText(text = ayah.textUthmani, fontSizeOverrideSp = 18f)
             }
-            if (ayah.translationFr.isNotBlank()) {
-                Text(ayah.translationFr, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (showTranslation) {
+                val tr = if (lang == AppLanguage.EN || lang == AppLanguage.ES) ayah.translationEn else ayah.translationFr
+                if (tr.isNotBlank()) {
+                    Text(tr, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }

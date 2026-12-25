@@ -16,6 +16,11 @@ enum class HifzMasteryLevel(
     fun label(lang: String): String = when (lang) {
         "ar" -> labelAr
         "en" -> labelEn
+        "es" -> when (this) {
+            LEARNING -> "En aprendizaje"
+            REVIEWING -> "En repaso"
+            MASTERED -> "Consolidado"
+        }
         else -> labelFr
     }
 
@@ -32,6 +37,11 @@ enum class ReviewQuality(val key: String, val labelAr: String, val labelFr: Stri
     fun label(lang: String): String = when (lang) {
         "ar" -> labelAr
         "en" -> labelEn
+        "es" -> when (this) {
+            HARD -> "Requiere práctica"
+            GOOD -> "Bien"
+            EASY -> "Firme"
+        }
         else -> labelFr
     }
 }
@@ -178,6 +188,13 @@ enum class HifzMaskMode(val key: String, val labelAr: String, val labelFr: Strin
     fun label(lang: String): String = when (lang) {
         "ar" -> labelAr
         "en" -> labelEn
+        "es" -> when (this) {
+            VISIBLE -> "Texto completo"
+            FIRST_WORDS -> "Inicio de aleya"
+            ALTERNATE_WORDS -> "1 palabra de cada 2"
+            FIRST_AND_LAST -> "Inicio y fin"
+            HIDDEN -> "Oculto"
+        }
         else -> labelFr
     }
 }

@@ -18,10 +18,27 @@ data class ReciterInfo(
     fun ayahUrl(globalAyahNumber: Int): String =
         "https://cdn.islamic.network/quran/audio/128/$id/$globalAyahNumber.mp3"
 
+    fun name(lang: AppLanguage): String = if (lang == AppLanguage.AR) nameArabic else nameLatin
+
+    fun styleLabel(lang: AppLanguage): String = if (lang == AppLanguage.AR) {
+        when (style.lowercase()) {
+            "murattal" -> "مرتّل"
+            "mujawwad" -> "مجوّد"
+            "murattal doux" -> "ترتيل هادئ"
+            "murattal expressif" -> "ترتيل مؤثر"
+            else -> "مرتّل"
+        }
+    } else style
+
+    fun rightsNoteLabel(lang: AppLanguage): String = if (lang == AppLanguage.AR) {
+        "بث صوتي عام موثّق لتلاوات القرآن الكريم"
+    } else rightsNote
+
     fun description(lang: AppLanguage): String = when (lang) {
         AppLanguage.AR -> descriptionAr
         AppLanguage.FR -> descriptionFr
         AppLanguage.EN -> descriptionEn
+        AppLanguage.ES -> descriptionEn
     }
 }
 
@@ -37,7 +54,15 @@ data class TafsirEditionInfo(
     val source: String,
     val license: String,
     val verifiedAt: String = "2026-12",
-)
+) {
+    fun title(lang: AppLanguage): String = when (lang) {
+        AppLanguage.AR -> titleAr
+        AppLanguage.FR -> titleFr
+        AppLanguage.EN, AppLanguage.ES -> titleEn
+    }
+
+    fun author(lang: AppLanguage): String = if (lang == AppLanguage.AR) authorAr else authorLatin
+}
 
 data class CityPreset(
     val id: String,
@@ -48,7 +73,91 @@ data class CityPreset(
     val longitude: Double,
     val timeZoneId: String,
     val defaultMethodId: String,
-)
+) {
+    fun name(lang: AppLanguage): String = if (lang == AppLanguage.AR) nameAr else nameLatin
+
+    fun countryLabel(lang: AppLanguage): String = when (lang) {
+        AppLanguage.AR -> when (country) {
+            "Morocco" -> "المغرب"
+            "Algeria" -> "الجزائر"
+            "Tunisia" -> "تونس"
+            "Mauritania" -> "موريتانيا"
+            "Senegal" -> "السنغال"
+            "Nigeria" -> "نيجيريا"
+            "France" -> "فرنسا"
+            "Belgium" -> "بلجيكا"
+            "UK" -> "المملكة المتحدة"
+            "Canada" -> "كندا"
+            "USA" -> "الولايات المتحدة"
+            "Spain" -> "إسبانيا"
+            "Netherlands" -> "هولندا"
+            "Germany" -> "ألمانيا"
+            "Italy" -> "إيطاليا"
+            "Switzerland" -> "سويسرا"
+            "Jordan" -> "الأردن"
+            "Palestine" -> "فلسطين"
+            "Qatar" -> "قطر"
+            "UAE" -> "الإمارات"
+            "Kuwait" -> "الكويت"
+            "Saudi Arabia" -> "المملكة العربية السعودية"
+            "Egypt" -> "مصر"
+            "Turkey" -> "تركيا"
+            "Indonesia" -> "إندونيسيا"
+            "Malaysia" -> "ماليزيا"
+            "Pakistan" -> "باكستان"
+            else -> country
+        }
+        AppLanguage.FR -> when (country) {
+            "Morocco" -> "Maroc"
+            "Algeria" -> "Algérie"
+            "Tunisia" -> "Tunisie"
+            "Mauritania" -> "Mauritanie"
+            "Senegal" -> "Sénégal"
+            "Belgium" -> "Belgique"
+            "UK" -> "Royaume-Uni"
+            "USA" -> "États-Unis"
+            "Spain" -> "Espagne"
+            "Netherlands" -> "Pays-Bas"
+            "Germany" -> "Allemagne"
+            "Italy" -> "Italie"
+            "Switzerland" -> "Suisse"
+            "Jordan" -> "Jordanie"
+            "UAE" -> "Émirats arabes unis"
+            "Kuwait" -> "Koweït"
+            "Saudi Arabia" -> "Arabie saoudite"
+            "Egypt" -> "Égypte"
+            "Turkey" -> "Turquie"
+            "Indonesia" -> "Indonésie"
+            "Malaysia" -> "Malaisie"
+            else -> country
+        }
+        AppLanguage.ES -> when (country) {
+            "Morocco" -> "Marruecos"
+            "Algeria" -> "Argelia"
+            "Tunisia" -> "Túnez"
+            "France" -> "Francia"
+            "Belgium" -> "Bélgica"
+            "UK" -> "Reino Unido"
+            "USA" -> "Estados Unidos"
+            "Spain" -> "España"
+            "Netherlands" -> "Países Bajos"
+            "Germany" -> "Alemania"
+            "Italy" -> "Italia"
+            "Switzerland" -> "Suiza"
+            "Jordan" -> "Jordania"
+            "Palestine" -> "Palestina"
+            "Qatar" -> "Catar"
+            "UAE" -> "Emiratos Árabes Unidos"
+            "Saudi Arabia" -> "Arabia Saudita"
+            "Egypt" -> "Egipto"
+            "Turkey" -> "Turquía"
+            "Malaysia" -> "Malasia"
+            "Pakistan" -> "Pakistán"
+            else -> country
+        }
+        AppLanguage.EN -> country
+    }
+}
 
 data class HadithEntry(
     val id: String,
@@ -60,7 +169,46 @@ data class HadithEntry(
     val fr: String,
     val en: String,
     val topic: String,
-)
+) {
+    fun collectionLabel(lang: AppLanguage): String = if (lang == AppLanguage.AR) collectionAr else collection
+
+    fun gradingLabel(lang: AppLanguage): String = when (lang) {
+        AppLanguage.AR -> when {
+            grading.contains("Hasan Sahih", ignoreCase = true) -> "حسن صحيح"
+            grading.contains("Sahih", ignoreCase = true) -> "صحيح"
+            grading.contains("Hasan", ignoreCase = true) -> "حسن"
+            else -> "محدّث"
+        }
+        AppLanguage.FR -> grading
+        AppLanguage.EN -> when {
+            grading.contains("Hasan Sahih", ignoreCase = true) -> "Hasan Sahih"
+            grading.contains("Sahih", ignoreCase = true) -> "Sahih (Authentic)"
+            else -> grading
+        }
+        AppLanguage.ES -> when {
+            grading.contains("Hasan Sahih", ignoreCase = true) -> "Hasan Sahih"
+            grading.contains("Sahih", ignoreCase = true) -> "Sahih (Auténtico)"
+            else -> grading
+        }
+    }
+
+    fun referenceLabel(lang: AppLanguage, useArabicIndic: Boolean): String {
+        val localized = if (lang == AppLanguage.AR) {
+            reference
+                .replace("Bukhari", "البخاري")
+                .replace("Muslim", "مسلم")
+                .replace("Abu Dawud", "أبو داود")
+                .replace("Tirmidhi", "الترمذي")
+                .replace("An-Nasa'i", "النسائي")
+                .replace("Ibn Majah", "ابن ماجه")
+                .replace("Muwatta Malik · Livre du bon caractère", "موطأ مالك · كتاب حسن الخلق")
+                .replace("Al-Adab Al-Mufrad", "الأدب المفرد")
+        } else {
+            reference
+        }
+        return com.example.i18n.convertDigits(localized, useArabicIndic)
+    }
+}
 
 data class DhikrEntry(
     val id: String,
@@ -71,7 +219,25 @@ data class DhikrEntry(
     val en: String,
     val source: String,
     val repeatCount: Int = 1,
-)
+) {
+    fun sourceLabel(lang: AppLanguage, useArabicIndic: Boolean): String {
+        val localized = if (lang == AppLanguage.AR) {
+            source
+                .replace("Sahih Al-Bukhari", "صحيح البخاري")
+                .replace("Sahih Muslim", "صحيح مسلم")
+                .replace("Abu Dawud", "سنن أبي داود")
+                .replace("At-Tirmidhi", "سنن الترمذي")
+                .replace("Ibn Majah", "سنن ابن ماجه")
+                .replace("Coran", "القرآن الكريم")
+                .replace("(Sahih)", "(صحيح)")
+                .replace("(Hasan)", "(حسن)")
+                .replace("fois matin/soir", "مرات صباحًا ومساءً")
+        } else {
+            source
+        }
+        return com.example.i18n.convertDigits(localized, useArabicIndic)
+    }
+}
 
 data class TajwidRule(
     val id: String,

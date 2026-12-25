@@ -212,6 +212,17 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- Elapsed progress between previous and next prayer -->
+        <ProgressBar
+            android:id="@+id/widget_prayer_progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_marginTop="4dp"
+            android:max="100"
+            android:progress="55"
+            android:progressDrawable="@drawable/bg_widget_gold_progress" />
+
         <!-- All 5 daily prayers row -->
         <TextView
             android:id="@+id/widget_all_prayers"

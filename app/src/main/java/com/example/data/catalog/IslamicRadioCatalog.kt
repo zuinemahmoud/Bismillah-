@@ -23,12 +23,12 @@ enum class RadioCategory {
     RECITERS;
 
     fun label(lang: AppLanguage): String = when (this) {
-        ALL -> pickLang(lang, "الكل", "Toutes", "All")
-        FAVORITES -> pickLang(lang, "المفضلة", "Favoris", "Favorites")
-        HARAMAIN -> pickLang(lang, "الحرمين والعالم", "Coran & Monde", "Quran & World")
-        KNOWLEDGE -> pickLang(lang, "تفسير وحديث وسيرة", "Tafsir, Hadith & Sîra", "Tafsir, Hadith & Sira")
-        TRANSLATIONS -> pickLang(lang, "ترجمات معاني القرآن", "Traductions", "Translations")
-        RECITERS -> pickLang(lang, "قراء العالم", "Récitateurs", "Reciters")
+        ALL -> pickLang(lang, "الكل", "Toutes", "All", "Todas")
+        FAVORITES -> pickLang(lang, "المفضلة", "Favoris", "Favorites", "Favoritas")
+        HARAMAIN -> pickLang(lang, "الحرمين والعالم", "Coran & Monde", "Quran & World", "Corán y Mundo")
+        KNOWLEDGE -> pickLang(lang, "تفسير وحديث وسيرة", "Tafsir, Hadith & Sîra", "Tafsir, Hadith & Sira", "Tafsir, Hadiz y Sira")
+        TRANSLATIONS -> pickLang(lang, "ترجمات معاني القرآن", "Traductions", "Translations", "Traducciones")
+        RECITERS -> pickLang(lang, "قراء العالم", "Récitateurs", "Reciters", "Recitadores")
     }
 }
 
@@ -45,8 +45,10 @@ data class WorldRadioStation(
     val source: String = "MP3Quran",
     val isLiveProbed: Boolean = false,
 ) {
-    fun name(lang: AppLanguage): String = pickLang(lang, nameAr, nameFr, nameEn)
-    fun desc(lang: AppLanguage): String = pickLang(lang, descAr, descFr, descEn)
+    fun name(lang: AppLanguage): String = pickLang(lang, nameAr, nameFr, nameEn, nameEn)
+    fun desc(lang: AppLanguage): String = pickLang(lang, descAr, descFr, descEn, descEn)
+    fun sourceLabel(lang: AppLanguage): String =
+        if (lang == AppLanguage.AR && source.equals("MP3Quran", ignoreCase = true)) "إذاعات القرآن" else source
 }
 
 /**
@@ -675,7 +677,7 @@ object IslamicRadioCatalog {
         when (language) {
             AppLanguage.AR -> parseAndMergeMp3QuranJson(rawJson, null, null, language)
             AppLanguage.FR -> parseAndMergeMp3QuranJson(null, rawJson, null, language)
-            AppLanguage.EN -> parseAndMergeMp3QuranJson(null, null, rawJson, language)
+            AppLanguage.EN, AppLanguage.ES -> parseAndMergeMp3QuranJson(null, null, rawJson, language)
         }
 
     fun parseAndMergeMp3QuranJson(
@@ -725,7 +727,7 @@ object IslamicRadioCatalog {
             val fallbackName = when (fallbackLanguage) {
                 AppLanguage.AR -> arMap[id]?.first ?: enMap[id]?.first ?: frMap[id]?.first
                 AppLanguage.FR -> frMap[id]?.first ?: enMap[id]?.first ?: arMap[id]?.first
-                AppLanguage.EN -> enMap[id]?.first ?: frMap[id]?.first ?: arMap[id]?.first
+                AppLanguage.EN, AppLanguage.ES -> enMap[id]?.first ?: frMap[id]?.first ?: arMap[id]?.first
             } ?: continue
             val nAr = arMap[id]?.first ?: fallbackName
             val nFr = frMap[id]?.first ?: enMap[id]?.first ?: fallbackName

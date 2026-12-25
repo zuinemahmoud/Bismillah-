@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.i18n.AppLanguage
@@ -165,6 +166,14 @@ data class UserSettings(
     val widgetThemeKey: String = "emerald_glass",
     val widgetAnimatedMotifs: Boolean = true,
     val widgetShowCountdownSeconds: Boolean = true,
+    // Salaat First & El-Mohafez inspired settings & Khatma tracker
+    val useArabicIndicNumerals: Boolean = false,
+    val muteAllNotifications: Boolean = false,
+    val khatmaWirdPages: Int = 20,
+    val khatmaCompletedWirds: Int = 0,
+    val khatmaTotalSeconds: Long = 0L,
+    val khatmaReminderHour: Int = 9,
+    val khatmaReminderMin: Int = 0,
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -310,6 +319,13 @@ class UserPreferencesRepository(private val context: Context) {
         val WIDGET_THEME_KEY = stringPreferencesKey("widget_theme_key")
         val WIDGET_ANIMATED_MOTIFS = booleanPreferencesKey("widget_animated_motifs")
         val WIDGET_SHOW_COUNTDOWN_SECONDS = booleanPreferencesKey("widget_show_countdown_seconds")
+        val USE_ARABIC_INDIC_NUMERALS = booleanPreferencesKey("use_arabic_indic_numerals")
+        val MUTE_ALL_NOTIFICATIONS = booleanPreferencesKey("mute_all_notifications")
+        val KHATMA_WIRD_PAGES = intPreferencesKey("khatma_wird_pages")
+        val KHATMA_COMPLETED_WIRDS = intPreferencesKey("khatma_completed_wirds")
+        val KHATMA_TOTAL_SECONDS = longPreferencesKey("khatma_total_seconds")
+        val KHATMA_REMINDER_HOUR = intPreferencesKey("khatma_reminder_hour")
+        val KHATMA_REMINDER_MIN = intPreferencesKey("khatma_reminder_min")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { p ->
@@ -466,6 +482,13 @@ class UserPreferencesRepository(private val context: Context) {
             widgetThemeKey = p[Keys.WIDGET_THEME_KEY] ?: "emerald_glass",
             widgetAnimatedMotifs = p[Keys.WIDGET_ANIMATED_MOTIFS] ?: true,
             widgetShowCountdownSeconds = p[Keys.WIDGET_SHOW_COUNTDOWN_SECONDS] ?: true,
+            useArabicIndicNumerals = p[Keys.USE_ARABIC_INDIC_NUMERALS] ?: false,
+            muteAllNotifications = p[Keys.MUTE_ALL_NOTIFICATIONS] ?: false,
+            khatmaWirdPages = (p[Keys.KHATMA_WIRD_PAGES] ?: 20).coerceIn(1, 100),
+            khatmaCompletedWirds = (p[Keys.KHATMA_COMPLETED_WIRDS] ?: 0).coerceAtLeast(0),
+            khatmaTotalSeconds = (p[Keys.KHATMA_TOTAL_SECONDS] ?: 0L).coerceAtLeast(0L),
+            khatmaReminderHour = (p[Keys.KHATMA_REMINDER_HOUR] ?: 9).coerceIn(0, 23),
+            khatmaReminderMin = (p[Keys.KHATMA_REMINDER_MIN] ?: 0).coerceIn(0, 59),
         )
     }
 
@@ -768,6 +791,36 @@ class UserPreferencesRepository(private val context: Context) {
         p[Keys.WIDGET_SHOW_COUNTDOWN_SECONDS] = enabled
     }
 
+    suspend fun setUseArabicIndicNumerals(useArabicIndic: Boolean) = context.dataStore.edit { p ->
+        p[Keys.USE_ARABIC_INDIC_NUMERALS] = useArabicIndic
+    }
+
+    suspend fun setMuteAllNotifications(muted: Boolean) = context.dataStore.edit { p ->
+        p[Keys.MUTE_ALL_NOTIFICATIONS] = muted
+    }
+
+    suspend fun setKhatmaConfig(wirdPages: Int? = null, reminderHour: Int? = null, reminderMin: Int? = null) =
+        context.dataStore.edit { p ->
+            wirdPages?.let { p[Keys.KHATMA_WIRD_PAGES] = it.coerceIn(1, 100) }
+            reminderHour?.let { p[Keys.KHATMA_REMINDER_HOUR] = it.coerceIn(0, 23) }
+            reminderMin?.let { p[Keys.KHATMA_REMINDER_MIN] = it.coerceIn(0, 59) }
+        }
+
+    suspend fun incrementKhatmaWird() = context.dataStore.edit { p ->
+        p[Keys.KHATMA_COMPLETED_WIRDS] = ((p[Keys.KHATMA_COMPLETED_WIRDS] ?: 0) + 1)
+    }
+
+    suspend fun addKhatmaStudySeconds(seconds: Long) = context.dataStore.edit { p ->
+        if (seconds > 0L) {
+            p[Keys.KHATMA_TOTAL_SECONDS] = (p[Keys.KHATMA_TOTAL_SECONDS] ?: 0L) + seconds
+        }
+    }
+
+    suspend fun resetKhatmaWirds() = context.dataStore.edit { p ->
+        p[Keys.KHATMA_COMPLETED_WIRDS] = 0
+        p[Keys.KHATMA_TOTAL_SECONDS] = 0L
+    }
+
     suspend fun resetHomeLayoutDefaults() = context.dataStore.edit { p ->
         p[Keys.HOME_LAYOUT_PRESET] = "complete"
         p[Keys.HOME_CARD_ORDER] = ""
@@ -844,6 +897,8 @@ class UserPreferencesRepository(private val context: Context) {
         if (p.has("lastSurah")) prefs[Keys.LAST_SURAH] = p.optInt("lastSurah", 1).coerceIn(1, 114)
         if (p.has("lastAyah")) prefs[Keys.LAST_AYAH] = p.optInt("lastAyah", 1).coerceAtLeast(1)
         if (p.has("lastPage")) prefs[Keys.LAST_PAGE] = p.optInt("lastPage", 1).coerceIn(1, 604)
+        if (p.has("useArabicIndicNumerals")) prefs[Keys.USE_ARABIC_INDIC_NUMERALS] = p.optBoolean("useArabicIndicNumerals", false)
+        if (p.has("muteAllNotifications")) prefs[Keys.MUTE_ALL_NOTIFICATIONS] = p.optBoolean("muteAllNotifications", false)
     }
 
     companion object {

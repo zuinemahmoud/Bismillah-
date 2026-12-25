@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,14 +24,30 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DoNotDisturbOn
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,25 +62,45 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.catalog.IslamicCatalogExtras
+import com.example.data.catalog.RiwayaCatalog
 import com.example.data.local.CorrectionReportEntity
 import com.example.data.preferences.UserSettings
+import com.example.domain.AsrJuristic
+import com.example.domain.PrayerMethod
+import com.example.domain.PrayerName
+import com.example.domain.PrayerTimeCalculator
 import com.example.i18n.AppLanguage
 import com.example.i18n.LocalStrings
+import com.example.i18n.pickLang
+import com.example.service.PrayerQuietModeManager
 import com.example.ui.RafiqViewModel
-import com.example.ui.components.ArabicQuranText
-import com.example.ui.theme.AmiriFontFamily
-import com.example.ui.theme.ArabicFontChoice
+import com.example.ui.components.formatLocalizedDigits
 import com.example.ui.theme.ThemeMode
-import com.example.ui.theme.ThemePalette
-import com.example.ui.theme.resolveThemePalette
+import java.util.Calendar
+import java.util.TimeZone
+
+private enum class SettingsSection {
+    GENERAL,
+    PRAYER,
+    QUIET_AUTOMATIONS,
+    APPEARANCE,
+    QURAN,
+    AI,
+    BACKUP,
+    PRIVACY,
+    DIAGNOSTICS
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -71,170 +112,545 @@ fun SettingsScreen(
     onReplayOnboarding: () -> Unit = {},
     onBack: () -> Unit,
 ) {
-    BackHandler { onBack() }
     val s = LocalStrings.current
+    val lang = settings.language
+    val arabicDigits = settings.useArabicIndicNumerals
+    var activeSection by remember { mutableStateOf<SettingsSection?>(null) }
     var showConfirmDelete by remember { mutableStateOf(false) }
 
+    BackHandler {
+        if (activeSection != null) activeSection = null else onBack()
+    }
+
+    val headerTitle = when (activeSection) {
+        null -> s.settings
+        SettingsSection.GENERAL -> pickLang(lang, "إعدادات عامة", "Paramètres généraux", "General Settings", "Ajustes generales")
+        SettingsSection.PRAYER -> pickLang(lang, "إعدادات الموقع والصلاة", "Localisation & Prières", "Location & Prayer Times", "Ubicación y horarios")
+        SettingsSection.QUIET_AUTOMATIONS -> pickLang(lang, "الوضع الصامت والتذكيرات", "Mode silencieux & Rappels", "Quiet Mode & Reminders", "Modo silencio y avisos")
+        SettingsSection.APPEARANCE -> pickLang(lang, "المظهر والخطوط والودجات", "Thèmes, Polices & Widgets", "Appearance, Fonts & Widgets", "Temas, fuentes y widgets")
+        SettingsSection.QURAN -> pickLang(lang, "إعدادات القرآن والرواية", "Coran & Riwāya", "Quran & Riwaya Settings", "Corán y Riwaya")
+        SettingsSection.AI -> pickLang(lang, "الفقيه — الذكاء الاصطناعي", "Al-Faqih · Connexions IA", "Al-Faqih · AI Connections", "Al-Faqih · Conexiones IA")
+        SettingsSection.BACKUP -> pickLang(lang, "النسخ الاحتياطي", "Sauvegardes SHA-256", "Independent Backups", "Copias de seguridad")
+        SettingsSection.PRIVACY -> pickLang(lang, "إعدادات الخصوصية والبيانات", "Confidentialité & Données", "Privacy & Local Data", "Privacidad y datos")
+        SettingsSection.DIAGNOSTICS -> pickLang(lang, "فحوصات النظام", "Diagnostics système", "System Diagnostics", "Diagnóstico del sistema")
+    }
+
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 100.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-                Text(s.settings, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { if (activeSection != null) activeSection = null else onBack() },
+                    modifier = Modifier.testTag("settings_back_btn")
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = pickLang(lang, "رجوع", "Retour", "Back", "Volver"),
+                        tint = MaterialTheme.colorScheme.secondary
+                    )
+                }
+                Text(
+                    text = headerTitle,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
 
-        // Language (independent from Quran text!)
-        item {
-            SettingsCard(title = s.languageLabel) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppLanguage.entries.forEach { lang ->
-                        FilterChip(
-                            selected = settings.language == lang,
-                            onClick = { viewModel.setLanguage(lang) },
-                            label = { Text(lang.nativeName) },
-                            modifier = Modifier.testTag("lang_${lang.code}")
+        when (activeSection) {
+            null -> {
+                // Category 1: عام (General & Adhkar)
+                item { SettingsCategoryHeader(pickLang(lang, "عام", "Général", "General", "General")) }
+                item {
+                    val hijriCal = remember(settings.hijriOffsetDays) {
+                        Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, settings.hijriOffsetDays) }
+                    }
+                    val hijri = remember(settings.hijriOffsetDays) { PrayerTimeCalculator.gregorianToHijri(hijriCal) }
+                    val numSample = if (arabicDigits) "١، ٢، ٣..." else "1, 2, 3..."
+                    SettingsHubRow(
+                        icon = Icons.Filled.Settings,
+                        title = pickLang(lang, "إعدادات عامة", "Paramètres généraux", "General Settings", "Ajustes generales"),
+                        subtitle = pickLang(
+                            lang,
+                            "${lang.nativeName} · ${hijri.format(lang.code, arabicDigits)} · الأرقام ($numSample)",
+                            "${lang.nativeName} · ${hijri.format(lang.code, arabicDigits)} · Chiffres ($numSample)",
+                            "${lang.nativeName} · ${hijri.format(lang.code, arabicDigits)} · Numerals ($numSample)",
+                            "${lang.nativeName} · ${hijri.format(lang.code, arabicDigits)} · Dígitos ($numSample)"
+                        ),
+                        testTag = "settings_cat_general",
+                        onClick = { activeSection = SettingsSection.GENERAL }
+                    )
+                }
+                item {
+                    SettingsHubRow(
+                        icon = Icons.Filled.Schedule,
+                        title = pickLang(lang, "تذكير بالأذكار والوضع الصامت", "Rappels Adhkar & Mode silencieux", "Adhkar Reminders & Quiet Mode", "Avisos Adhkar y modo silencio"),
+                        subtitle = formatLocalizedDigits(
+                            pickLang(
+                                lang,
+                                if (settings.muteAllNotifications) "جميع التنبيهات معطّلة حاليًا"
+                                else if (settings.quietModeEnabled) "الوضع الصامت مفعّل (${settings.quietModeDurationMin} د)"
+                                else "التحكم في التذكيرات التلقائية والقائمة العائمة",
+                                "Rappels quotidiens et mode calme automatique",
+                                "Daily reminders, Quiet Mode & floating quick menu",
+                                "Avisos diarios, modo silencio y menú flotante"
+                            ),
+                            arabicDigits
+                        ),
+                        testTag = "settings_cat_automations",
+                        onClick = { activeSection = SettingsSection.QUIET_AUTOMATIONS }
+                    )
+                }
+
+                // Category 2: حساب أوقات الصلاة والإشعارات
+                item {
+                    Spacer(Modifier.height(4.dp))
+                    SettingsCategoryHeader(pickLang(lang, "حساب أوقات الصلاة والإشعارات", "Calcul des prières & notifications", "Prayer Calculation & Alerts", "Cálculo de oración y alertas"))
+                }
+                item {
+                    val city = remember(settings.selectedCityId) {
+                        IslamicCatalogExtras.allCities.find { it.id == settings.selectedCityId }
+                            ?: IslamicCatalogExtras.allCities.first()
+                    }
+                    val method = remember(settings.calculationMethodId) { PrayerMethod.fromId(settings.calculationMethodId) }
+                    SettingsHubRow(
+                        icon = Icons.Filled.LocationOn,
+                        title = pickLang(lang, "الموقع وطريقة الحساب", "Localisation & Méthode de calcul", "Location & Prayer Method", "Ubicación y método"),
+                        subtitle = "${city.name(lang)} · ${method.label(lang.code)}",
+                        testTag = "settings_cat_prayer",
+                        onClick = { activeSection = SettingsSection.PRAYER }
+                    )
+                }
+
+                // Category 3: القرآن والمظهر والذكاء الاصطناعي
+                item {
+                    Spacer(Modifier.height(4.dp))
+                    SettingsCategoryHeader(pickLang(lang, "القرآن والمظهر والذكاء الاصطناعي", "Coran, Thèmes & IA", "Quran, Themes & AI", "Corán, temas e IA"))
+                }
+                item {
+                    SettingsHubRow(
+                        icon = Icons.Filled.Palette,
+                        title = pickLang(lang, "المظهر والخطوط والودجات", "Thèmes (14), Polices (10) & Widgets", "Themes (14), Fonts (10) & Widgets", "Temas (14), fuentes (10) y widgets"),
+                        subtitle = "${settings.themePalette.label(lang.code)} · ${settings.arabicFont.localizedLabel(lang.code)}",
+                        testTag = "settings_cat_appearance",
+                        onClick = { activeSection = SettingsSection.APPEARANCE }
+                    )
+                }
+                item {
+                    val activeRiwaya = remember(settings.activeRiwayaId) { RiwayaCatalog.byId(settings.activeRiwayaId) }
+                    val sizeNum = formatLocalizedDigits(settings.arabicFontSizeSp.toInt().toString(), arabicDigits)
+                    SettingsHubRow(
+                        icon = Icons.Filled.MenuBook,
+                        title = pickLang(lang, "إعدادات القرآن والرواية", "Paramètres du Coran & Riwāya", "Quran & Riwaya Settings", "Ajustes del Corán y Riwaya"),
+                        subtitle = "${activeRiwaya.name(lang)} · " + pickLang(lang, "$sizeNum نقطة", "$sizeNum sp", "$sizeNum sp", "$sizeNum sp"),
+                        testTag = "settings_cat_quran",
+                        onClick = { activeSection = SettingsSection.QURAN }
+                    )
+                }
+                item {
+                    SettingsHubRow(
+                        icon = Icons.Filled.AutoAwesome,
+                        title = pickLang(lang, "الفقيه — اتصالات الذكاء الاصطناعي", "Al-Faqih · Connexions IA", "Al-Faqih · AI Providers", "Al-Faqih · Conexiones IA"),
+                        subtitle = pickLang(
+                            lang,
+                            if (settings.aiEnabled) "مفعّل · اتصالات مشفّرة بالمخزن الآمن" else "معطّل حاليًا",
+                            if (settings.aiEnabled) "Activé · Clés chiffrées Keystore" else "Désactivé",
+                            if (settings.aiEnabled) "Enabled · Keystore encrypted" else "Disabled",
+                            if (settings.aiEnabled) "Activado · Cifrado Keystore" else "Desactivado"
+                        ),
+                        testTag = "settings_cat_ai",
+                        onClick = { activeSection = SettingsSection.AI }
+                    )
+                }
+
+                // Category 4: أخرى (Backups, Privacy, Diagnostics)
+                item {
+                    Spacer(Modifier.height(4.dp))
+                    SettingsCategoryHeader(pickLang(lang, "أخرى", "Autres", "Other", "Otros"))
+                }
+                item {
+                    SettingsHubRow(
+                        icon = Icons.Filled.Backup,
+                        title = pickLang(lang, "النسخ الاحتياطي والبيانات", "Sauvegardes indépendantes (SHA-256)", "Dual Backups (SHA-256)", "Copias de seguridad (SHA-256)"),
+                        subtitle = pickLang(lang, "نسخة رئيسية ونسخة احتياطية مستقلة", "Sauvegardes principale & secours vérifiées", "Primary & secondary verified snapshots", "Copias principal y secundaria verificadas"),
+                        testTag = "settings_cat_backup",
+                        onClick = { activeSection = SettingsSection.BACKUP }
+                    )
+                }
+                item {
+                    SettingsHubRow(
+                        icon = Icons.Filled.PrivacyTip,
+                        title = pickLang(lang, "إعدادات الخصوصية والبيانات", "Confidentialité & réinitialisation", "Privacy & Local Data", "Privacidad y datos locales"),
+                        subtitle = pickLang(lang, "التحميل عبر الواي فاي وحذف البيانات المحلية", "Wi-Fi uniquement & gestion des données", "Wi-Fi only downloads & local reset", "Solo Wi-Fi y gestión de datos"),
+                        testTag = "settings_cat_privacy",
+                        onClick = { activeSection = SettingsSection.PRIVACY }
+                    )
+                }
+                item {
+                    SettingsHubRow(
+                        icon = Icons.Filled.BugReport,
+                        title = pickLang(lang, "فحوصات النظام", "Diagnostics système", "System Diagnostics", "Diagnóstico del sistema"),
+                        subtitle = pickLang(lang, "فحص التنبيهات، القرآن دون اتصال، عدم الإزعاج والودجات", "Vérifier permissions, corpus & widgets", "Inspect permissions, corpus, DND & widgets", "Revisar permisos, corpus y widgets"),
+                        testTag = "settings_cat_diagnostics",
+                        onClick = { activeSection = SettingsSection.DIAGNOSTICS }
+                    )
+                }
+            }
+
+            SettingsSection.GENERAL -> {
+                // Master Notification Mute (matching Salaat First Screenshot 233040 / 233048)
+                item {
+                    SettingsCard(title = pickLang(lang, "التنبيهات العامة", "Alertes globales", "Global Alerts", "Alertas globales")) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(
+                                    text = pickLang(lang, "تعطيل جميع التنبيهات", "Désactiver toutes les alertes", "Disable All Notifications", "Desactivar todas las alertas"),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = pickLang(
+                                        lang,
+                                        "تعطيل جميع تنبيهات التطبيق، بما في ذلك إدارة الوضع الصامت",
+                                        "Désactive toutes les alarmes Adhan et la gestion du mode silencieux",
+                                        "Disables all prayer notifications and Quiet Mode automation",
+                                        "Desactiva todas las alertas de Adhan y el modo silencioso automático"
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = settings.muteAllNotifications,
+                                onCheckedChange = { viewModel.setMuteAllNotifications(it) },
+                                modifier = Modifier.testTag("settings_mute_all_switch")
+                            )
+                        }
+                    }
+                }
+
+                // Hijri Calendar + ±2 offset
+                item {
+                    val hijriCal = remember(settings.hijriOffsetDays) {
+                        Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, settings.hijriOffsetDays) }
+                    }
+                    val hijri = remember(settings.hijriOffsetDays) { PrayerTimeCalculator.gregorianToHijri(hijriCal) }
+                    SettingsCard(title = pickLang(lang, "التقويم الهجري", "Calendrier Hégirien", "Hijri Calendar", "Calendario hégira")) {
+                        Text(
+                            text = formatLocalizedDigits(
+                                "${hijri.year}-${"%02d".format(hijri.month)}-${"%02d".format(hijri.day)} · ${hijri.format(lang.code, arabicDigits)}",
+                                arabicDigits
+                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        Text(
+                            text = pickLang(lang, "تصحيح التاريخ الهجري (± يومين):", "Ajustement hégirien (±2 jours) :", "Hijri offset (±2 days):", "Ajuste hégira (±2 días):"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(-2, -1, 0, 1, 2).forEach { off ->
+                                FilterChip(
+                                    selected = settings.hijriOffsetDays == off,
+                                    onClick = { viewModel.setHijriOffsetDays(off) },
+                                    label = {
+                                        val txt = if (off > 0) "+$off" else off.toString()
+                                        Text(formatLocalizedDigits(txt, arabicDigits))
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Language selector (Arabic primary default)
+                item {
+                    SettingsCard(title = s.languageLabel) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            AppLanguage.entries.forEach { l ->
+                                FilterChip(
+                                    selected = settings.language == l,
+                                    onClick = { viewModel.setLanguage(l) },
+                                    label = { Text(l.nativeName) },
+                                    modifier = Modifier.testTag("lang_${l.code}")
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Numeral System (1, 2, 3... vs ١, ٢, ٣...)
+                item {
+                    SettingsCard(title = pickLang(lang, "نظام الأرقام", "Système numérique", "Numeral System", "Sistema numérico")) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = !settings.useArabicIndicNumerals,
+                                onClick = { viewModel.setUseArabicIndicNumerals(false) },
+                                label = { Text("1, 2, 3...") },
+                                modifier = Modifier.testTag("settings_numerals_latin")
+                            )
+                            FilterChip(
+                                selected = settings.useArabicIndicNumerals,
+                                onClick = { viewModel.setUseArabicIndicNumerals(true) },
+                                label = { Text("١، ٢، ٣...") },
+                                modifier = Modifier.testTag("settings_numerals_arabic")
+                            )
+                        }
+                    }
+                }
+            }
+
+            SettingsSection.QUIET_AUTOMATIONS -> {
+                item {
+                    QuietModeAndAutomationsCard(
+                        settings = settings,
+                        onUpdateQuietMode = { enabled, duration, useDnd ->
+                            viewModel.updateQuietMode(enabled, duration, useDnd)
+                        },
+                        onToggleAutomation = { key, enabled -> viewModel.setAutomationEnabled(key, enabled) },
+                        onToggleFloatingMenu = { viewModel.setFloatingMenuEnabled(it) }
+                    )
+                }
+            }
+
+            SettingsSection.PRAYER -> {
+                item {
+                    val activeCity = remember(settings.selectedCityId) {
+                        IslamicCatalogExtras.allCities.find { it.id == settings.selectedCityId }
+                            ?: IslamicCatalogExtras.allCities.first()
+                    }
+                    SettingsCard(title = pickLang(lang, "المدينة المختارة", "Ville sélectionnée", "Selected City", "Ciudad seleccionada")) {
+                        Text(
+                            text = "${activeCity.name(lang)} (${activeCity.countryLabel(lang)})",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            IslamicCatalogExtras.allCities.take(8).forEach { c ->
+                                FilterChip(
+                                    selected = settings.selectedCityId == c.id,
+                                    onClick = { viewModel.setCity(c.id) },
+                                    label = { Text(c.name(lang)) }
+                                )
+                            }
+                        }
+                    }
+                }
+                item {
+                    SettingsCard(title = pickLang(lang, "طريقة حساب المواقيت والمذهب", "Méthode de calcul & Asr", "Calculation Method & Asr", "Método de cálculo y Asr")) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            PrayerMethod.entries.forEach { m ->
+                                FilterChip(
+                                    selected = settings.calculationMethodId == m.id,
+                                    onClick = { viewModel.setCalculationMethod(m.id) },
+                                    label = { Text(m.label(lang.code)) }
+                                )
+                            }
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AsrJuristic.entries.forEach { j ->
+                                FilterChip(
+                                    selected = settings.asrJuristic == j.id,
+                                    onClick = { viewModel.setAsrJuristic(j.id) },
+                                    label = { Text(j.label(lang.code)) }
+                                )
+                            }
+                        }
+                    }
+                }
+                item {
+                    SettingsCard(title = pickLang(lang, "تنبيهات الصلوات", "Alertes par prière", "Per-Prayer Alerts", "Alertas por oración")) {
+                        listOf(
+                            PrayerName.FAJR to pickLang(lang, "الفجر", "Fajr", "Fajr", "Fajr"),
+                            PrayerName.DHUHR to pickLang(lang, "الظهر", "Dhuhr", "Dhuhr", "Dhuhr"),
+                            PrayerName.ASR to pickLang(lang, "العصر", "Asr", "Asr", "Asr"),
+                            PrayerName.MAGHRIB to pickLang(lang, "المغرب", "Maghrib", "Maghrib", "Maghrib"),
+                            PrayerName.ISHA to pickLang(lang, "العشاء", "Isha", "Isha", "Isha"),
+                        ).forEach { (pName, pLabel) ->
+                            val isOn = when (pName) {
+                                PrayerName.FAJR -> settings.adhanFajr
+                                PrayerName.DHUHR -> settings.adhanDhuhr
+                                PrayerName.ASR -> settings.adhanAsr
+                                PrayerName.MAGHRIB -> settings.adhanMaghrib
+                                else -> settings.adhanIsha
+                            }
+                            ToggleRow(pLabel, isOn) { viewModel.setPrayerAdhanEnabled(pName, it) }
+                        }
+                    }
+                }
+            }
+
+            SettingsSection.APPEARANCE -> {
+                item {
+                    SettingsCard(title = s.appearance) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            listOf(
+                                ThemeMode.SYSTEM to s.themeSystem,
+                                ThemeMode.LIGHT to s.themeLight,
+                                ThemeMode.DARK to s.themeDark,
+                                ThemeMode.OLED to s.themeOled,
+                            ).forEach { (mode, label) ->
+                                FilterChip(
+                                    selected = settings.themeMode == mode,
+                                    onClick = { viewModel.setThemeMode(mode) },
+                                    label = { Text(label) },
+                                    modifier = Modifier.testTag("theme_${mode.key}")
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        ToggleRow(s.highContrast, settings.highContrast) { viewModel.setHighContrast(it) }
+                        ToggleRow(s.nightComfort, settings.nightComfortWarmth) { viewModel.setNightComfort(it) }
+                    }
+                }
+                item {
+                    ThemeAndFontGalleryCard(
+                        settings = settings,
+                        onSelectPalette = { viewModel.setThemePalette(it) },
+                        onSelectFont = { viewModel.setArabicFont(it) },
+                        onOpenWidgets = onOpenWidgets,
+                        onReplayOnboarding = {
+                            viewModel.setOnboardingCompleted(false)
+                            onReplayOnboarding()
+                        }
+                    )
+                }
+            }
+
+            SettingsSection.QURAN -> {
+                item {
+                    SettingsCard(title = s.arabicSize) {
+                        val arabicSpNum = formatLocalizedDigits(settings.arabicFontSizeSp.toInt().toString(), arabicDigits)
+                        val fontUnit = pickLang(lang, "نقطة", "sp", "sp", "sp")
+                        Text("${s.arabicSize}: $arabicSpNum $fontUnit", style = MaterialTheme.typography.labelLarge)
+                        Slider(
+                            value = settings.arabicFontSizeSp,
+                            onValueChange = { viewModel.setArabicFontSize(it) },
+                            valueRange = 20f..40f
+                        )
+                        Text("${s.textSize}: ${formatLocalizedDigits((settings.latinFontScale * 100).toInt().toString(), arabicDigits)}%", style = MaterialTheme.typography.labelLarge)
+                        Slider(
+                            value = settings.latinFontScale,
+                            onValueChange = { viewModel.setLatinFontScale(it) },
+                            valueRange = 0.85f..1.25f
+                        )
+                        Text("${s.lineSpacing}: ${formatLocalizedDigits("%.2f×".format(settings.lineHeightMultiplier), arabicDigits)}", style = MaterialTheme.typography.labelLarge)
+                        Slider(
+                            value = settings.lineHeightMultiplier,
+                            onValueChange = { viewModel.setLineHeightMultiplier(it) },
+                            valueRange = 1.55f..2.5f
+                        )
+                        val spacingNum = formatLocalizedDigits(settings.ayahSpacingDp.toInt().toString(), arabicDigits)
+                        Text(
+                            pickLang(
+                                lang,
+                                "المسافة بين الآيات: $spacingNum نقطة",
+                                "Espacement entre versets : $spacingNum dp",
+                                "Ayah spacing: $spacingNum dp",
+                                "Espaciado entre aleyas: $spacingNum dp"
+                            ),
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                        Slider(
+                            value = settings.ayahSpacingDp,
+                            onValueChange = { viewModel.setAyahSpacingDp(it) },
+                            valueRange = 6f..28f
+                        )
+                        Text("${s.dailyGoalPages}: ${formatLocalizedDigits(settings.dailyGoalPages.toString(), arabicDigits)}", style = MaterialTheme.typography.labelLarge)
+                        Slider(
+                            value = settings.dailyGoalPages.toFloat(),
+                            onValueChange = { viewModel.setDailyGoal(it.toInt()) },
+                            valueRange = 1f..20f
                         )
                     }
                 }
+                item {
+                    RiwayaSettingsCard(viewModel = viewModel, settings = settings)
+                }
             }
-        }
 
-        // Theme Mode + 4 Soft Color Palettes with visual preview cards
-        item {
-            val systemDark = isSystemInDarkTheme()
-            SettingsCard(title = s.appearance) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    listOf(
-                        ThemeMode.SYSTEM to s.themeSystem,
-                        ThemeMode.LIGHT to s.themeLight,
-                        ThemeMode.DARK to s.themeDark,
-                        ThemeMode.OLED to s.themeOled,
-                    ).forEach { (mode, label) ->
-                        FilterChip(
-                            selected = settings.themeMode == mode,
-                            onClick = { viewModel.setThemeMode(mode) },
-                            label = { Text(label) },
-                            modifier = Modifier.testTag("theme_${mode.key}")
-                        )
+            SettingsSection.AI -> {
+                item {
+                    SettingsCard(title = s.aiSettings) {
+                        ToggleRow(s.assistantTitle, settings.aiEnabled) { viewModel.setAiEnabled(it) }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                ToggleRow(s.highContrast, settings.highContrast) { viewModel.setHighContrast(it) }
-                ToggleRow(s.nightComfort, settings.nightComfortWarmth) { viewModel.setNightComfort(it) }
-            }
-        }
-
-        // 14-Theme Gallery + 10 Authentic Quranic/Maghrebi Fonts + Widgets + Replay Guide
-        item {
-            ThemeAndFontGalleryCard(
-                settings = settings,
-                onSelectPalette = { viewModel.setThemePalette(it) },
-                onSelectFont = { viewModel.setArabicFont(it) },
-                onOpenWidgets = onOpenWidgets,
-                onReplayOnboarding = {
-                    viewModel.setOnboardingCompleted(false)
-                    onReplayOnboarding()
-                }
-            )
-        }
-
-        // Opt-in Prayer Quiet Mode (DND) + Daily Automations + Floating Quick Menu
-        item {
-            QuietModeAndAutomationsCard(
-                settings = settings,
-                onUpdateQuietMode = { enabled, duration, useDnd ->
-                    viewModel.updateQuietMode(enabled, duration, useDnd)
-                },
-                onToggleAutomation = { key, enabled -> viewModel.setAutomationEnabled(key, enabled) },
-                onToggleFloatingMenu = { viewModel.setFloatingMenuEnabled(it) }
-            )
-        }
-
-        // Legacy appearance sliders kept cleanly inside Quran reading typography card
-        item {
-            SettingsCard(title = s.arabicSize) {
-                Text("${s.arabicSize}: ${settings.arabicFontSizeSp.toInt()} sp", style = MaterialTheme.typography.labelLarge)
-                Slider(
-                    value = settings.arabicFontSizeSp,
-                    onValueChange = { viewModel.setArabicFontSize(it) },
-                    valueRange = 20f..40f
-                )
-                Text("${s.textSize}: ${(settings.latinFontScale * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
-                Slider(
-                    value = settings.latinFontScale,
-                    onValueChange = { viewModel.setLatinFontScale(it) },
-                    valueRange = 0.85f..1.25f
-                )
-                Text("${s.lineSpacing}: %.2f×".format(settings.lineHeightMultiplier), style = MaterialTheme.typography.labelLarge)
-                Slider(
-                    value = settings.lineHeightMultiplier,
-                    onValueChange = { viewModel.setLineHeightMultiplier(it) },
-                    valueRange = 1.55f..2.5f
-                )
-                Text("Espacement entre versets : ${settings.ayahSpacingDp.toInt()} dp", style = MaterialTheme.typography.labelLarge)
-                Slider(
-                    value = settings.ayahSpacingDp,
-                    onValueChange = { viewModel.setAyahSpacingDp(it) },
-                    valueRange = 6f..28f
-                )
-                Text("${s.dailyGoalPages}: ${settings.dailyGoalPages}", style = MaterialTheme.typography.labelLarge)
-                Slider(
-                    value = settings.dailyGoalPages.toFloat(),
-                    onValueChange = { viewModel.setDailyGoal(it.toInt()) },
-                    valueRange = 1f..20f
-                )
-            }
-        }
-
-        // Riwaya Selection (strictly separate Hafs / Warsh / downloadable readings)
-        item {
-            RiwayaSettingsCard(viewModel = viewModel, settings = settings)
-        }
-
-        // Dual Independent AI Providers (Custom OpenAI-compatible + optional Firebase Gemini)
-        item {
-            SettingsCard(title = "${s.aiSettings} & ${s.privacySection}") {
-                ToggleRow(s.assistantTitle, settings.aiEnabled) { viewModel.setAiEnabled(it) }
-                ToggleRow(s.wifiOnly, settings.wifiOnlyDownloads) { viewModel.setWifiOnlyDownloads(it) }
-            }
-        }
-
-        item {
-            DualAiSettingsSection(viewModel = viewModel, settings = settings)
-        }
-
-        // Dual Independent Backups with SHA-256 verification
-        item {
-            DualBackupSettingsSection(viewModel = viewModel)
-        }
-
-        // Danger zone: Clear personal local data
-        item {
-            SettingsCard(title = "Confidentialité & réinitialisation locale") {
-                OutlinedButton(
-                    onClick = { showConfirmDelete = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text(s.deletePersonalData, color = MaterialTheme.colorScheme.error)
+                item {
+                    DualAiSettingsSection(viewModel = viewModel, settings = settings)
                 }
             }
-        }
 
-        // Provenance & Correction Log
-        if (reports.isNotEmpty()) {
-            item {
-                SettingsCard(title = "Signalements documentaires (${reports.size})") {
-                    reports.forEach { r ->
-                        Text("• ${r.reference} (${r.status}): ${r.description}", style = MaterialTheme.typography.bodySmall)
+            SettingsSection.BACKUP -> {
+                item {
+                    DualBackupSettingsSection(viewModel = viewModel, settings = settings)
+                }
+            }
+
+            SettingsSection.PRIVACY -> {
+                item {
+                    SettingsCard(title = pickLang(lang, "الشبكة والبيانات الشخصية", "Réseau & Données locales", "Network & Local Data", "Red y datos locales")) {
+                        ToggleRow(s.wifiOnly, settings.wifiOnlyDownloads) { viewModel.setWifiOnlyDownloads(it) }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = { showConfirmDelete = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(s.deletePersonalData, color = MaterialTheme.colorScheme.error)
+                        }
                     }
+                }
+                if (reports.isNotEmpty()) {
+                    item {
+                        SettingsCard(
+                            title = formatLocalizedDigits(
+                                pickLang(
+                                    lang,
+                                    "بلاغات المراجعة المصدرية (${reports.size})",
+                                    "Signalements documentaires (${reports.size})",
+                                    "Documentary reports (${reports.size})",
+                                    "Informes documentales (${reports.size})"
+                                ),
+                                arabicDigits
+                            )
+                        ) {
+                            reports.forEach { r ->
+                                Text("• ${r.reference} (${r.status}): ${r.description}", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
+
+            SettingsSection.DIAGNOSTICS -> {
+                item {
+                    SystemDiagnosticsPanel(
+                        viewModel = viewModel,
+                        settings = settings,
+                        onOpenWidgets = onOpenWidgets
+                    )
                 }
             }
         }
@@ -244,7 +660,17 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showConfirmDelete = false },
             title = { Text(s.deletePersonalData) },
-            text = { Text("Delete all locally stored bookmarks, notes, and reading history? Downloaded Quran texts and audio remain intact.") },
+            text = {
+                Text(
+                    pickLang(
+                        lang,
+                        "هل تريد حذف جميع الإشارات المرجعية والملاحظات وسجل القراءة المحفوظة محليًا؟ تبقى نصوص القرآن والصوتيات المحمّلة سليمة.",
+                        "Supprimer tous les favoris, notes et l'historique local ? Les textes coraniques et audios téléchargés restent intacts.",
+                        "Delete all locally stored bookmarks, notes, and reading history? Downloaded Quran texts and audio remain intact.",
+                        "¿Eliminar todos los marcadores, notas e historial local? Los textos del Corán y audios descargados permanecen intactos."
+                    )
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.clearPersonalData()
@@ -253,6 +679,195 @@ fun SettingsScreen(
             },
             dismissButton = { TextButton(onClick = { showConfirmDelete = false }) { Text(s.cancelBtn) } }
         )
+    }
+}
+
+@Composable
+private fun SystemDiagnosticsPanel(
+    viewModel: RafiqViewModel,
+    settings: UserSettings,
+    onOpenWidgets: () -> Unit,
+) {
+    val context = LocalContext.current
+    val lang = settings.language
+    val arabicDigits = settings.useArabicIndicNumerals
+    val corpusReady by viewModel.isQuranCorpusReady.collectAsStateWithLifecycle()
+    val hasDnd = PrayerQuietModeManager.hasPolicyAccess(context)
+    val hasNotifPerm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    } else true
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    val tzOffsetHours = remember {
+        val raw = TimeZone.getDefault().rawOffset / 3_600_000.0
+        val sign = if (raw >= 0) "+" else ""
+        if (raw % 1.0 == 0.0) "$sign${raw.toInt()}" else "$sign$raw"
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SettingsCard(title = pickLang(lang, "حالة الأنظمة الأساسية", "État des composants", "Core System Health", "Estado del sistema")) {
+            DiagnosticRow(
+                label = formatLocalizedDigits(
+                    pickLang(lang, "مصحف القرآن الكامل دون اتصال (6236 آية)", "Corpus coranique hors ligne (6 236 versets)", "Offline Quran Corpus (6,236 verses)", "Corpus coránico sin conexión (6236 aleyas)"),
+                    arabicDigits
+                ),
+                ok = corpusReady,
+                statusText = if (corpusReady) pickLang(lang, "جاهز", "Prêt", "Ready", "Listo") else pickLang(lang, "قيد التحميل", "En cours", "Loading", "Cargando")
+            )
+            HorizontalDivider()
+            DiagnosticRow(
+                label = pickLang(lang, "الرواية النشطة", "Riwāya active", "Active Riwaya", "Riwaya activa"),
+                ok = true,
+                statusText = RiwayaCatalog.byId(settings.activeRiwayaId).name(lang)
+            )
+            HorizontalDivider()
+            DiagnosticRow(
+                label = pickLang(lang, "إذن الإشعارات (الأذان والتذكيرات)", "Permission Notifications", "Notification Permission", "Permiso de notificaciones"),
+                ok = hasNotifPerm,
+                statusText = if (hasNotifPerm) pickLang(lang, "ممنوح", "Accordé", "Granted", "Concedido") else pickLang(lang, "مطلوب", "Requis", "Required", "Requerido")
+            )
+            if (!hasNotifPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                OutlinedButton(onClick = { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+                    Text(pickLang(lang, "منح إذن الإشعارات", "Autoriser les notifications", "Grant Permission", "Conceder permiso"))
+                }
+            }
+            HorizontalDivider()
+            DiagnosticRow(
+                label = pickLang(lang, "إذن عدم الإزعاج (الوضع الصامت)", "Accès Ne pas déranger (DND)", "DND Policy Access", "Acceso No Molestar"),
+                ok = hasDnd,
+                statusText = if (hasDnd) pickLang(lang, "مفعّل", "Accordé", "Granted", "Concedido") else pickLang(lang, "غير ممنوح", "Non accordé", "Not Granted", "No concedido")
+            )
+            if (!hasDnd) {
+                OutlinedButton(onClick = { context.startActivity(PrayerQuietModeManager.openPolicyAccessSettings(context)) }) {
+                    Text(pickLang(lang, "فتح إعدادات عدم الإزعاج", "Ouvrir paramètres DND", "Open DND Settings", "Abrir ajustes No Molestar"))
+                }
+            }
+            HorizontalDivider()
+            DiagnosticRow(
+                label = pickLang(lang, "حالة التنبيهات العامة", "Alertes globales", "Master Notifications", "Notificaciones generales"),
+                ok = !settings.muteAllNotifications,
+                statusText = if (settings.muteAllNotifications) pickLang(lang, "معطّلة", "Désactivées", "Muted", "Silenciadas") else pickLang(lang, "نشطة", "Actives", "Active", "Activas")
+            )
+            if (settings.muteAllNotifications) {
+                OutlinedButton(onClick = { viewModel.setMuteAllNotifications(false) }) {
+                    Icon(Icons.Filled.NotificationsOff, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(pickLang(lang, "إعادة تفعيل التنبيهات", "Réactiver les alertes", "Re-enable Notifications", "Reactivar alertas"))
+                }
+            }
+            HorizontalDivider()
+            DiagnosticRow(
+                label = pickLang(lang, "المنطقة الزمنية للجهاز", "Fuseau horaire", "Device Timezone", "Zona horaria"),
+                ok = true,
+                statusText = if (lang == AppLanguage.AR) {
+                    formatLocalizedDigits("توقيت النظام ($tzOffsetHours)", arabicDigits)
+                } else {
+                    formatLocalizedDigits(TimeZone.getDefault().id, arabicDigits)
+                }
+            )
+        }
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = {
+                    viewModel.refreshWidgetsNow()
+                    viewModel.showMessage(
+                        formatLocalizedDigits(
+                            pickLang(lang, "تم تحديث جميع الودجات (7)", "Les 7 widgets ont été actualisés", "All 7 widgets refreshed", "Los 7 widgets actualizados"),
+                            arabicDigits
+                        )
+                    )
+                },
+                modifier = Modifier.weight(1f).testTag("diag_refresh_widgets_btn")
+            ) {
+                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(pickLang(lang, "تحديث الودجات", "Actualiser Widgets", "Refresh Widgets", "Actualizar widgets"))
+            }
+            OutlinedButton(onClick = onOpenWidgets, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Filled.Widgets, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(pickLang(lang, "معرض الودجات", "Galerie Widgets", "Widget Gallery", "Galería widgets"))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticRow(label: String, ok: Boolean, statusText: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = if (ok) Icons.Filled.CheckCircle else Icons.Filled.WarningAmber,
+                contentDescription = null,
+                tint = if (ok) Color(0xFF2E7D32) else MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(label, style = MaterialTheme.typography.bodySmall)
+        }
+        Text(
+            text = statusText,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+        )
+    }
+}
+
+@Composable
+private fun SettingsCategoryHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        color = Color(0xFFD4A024),
+        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+    )
+}
+
+@Composable
+private fun SettingsHubRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = Color(0xFFD4A024), modifier = Modifier.size(22.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                contentDescription = null,
+                tint = Color(0xFFD4A024)
+            )
+        }
     }
 }
 

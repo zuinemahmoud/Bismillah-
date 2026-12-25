@@ -4,14 +4,24 @@ import android.content.Context
 import android.graphics.Color
 import android.widget.Chronometer
 import android.widget.FrameLayout
+import android.widget.ProgressBar
 import android.widget.RemoteViews
 import android.widget.ViewFlipper
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.catalog.UniversalLibrarySearch
 import com.example.data.preferences.UserSettings
+import com.example.domain.HijriDate
 import com.example.i18n.AppLanguage
+import com.example.i18n.AppStrings
+import com.example.i18n.convertDigits
+import com.example.i18n.formatLocalizedSize
+import com.example.i18n.stringsFor
+import com.example.service.AudioPlaybackState
+import com.example.ui.components.formatLocalizedDigits
 import com.example.widget.WidgetStyleHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,6 +33,8 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class ArabicAndWidgetTest {
 
+    private val latinRegex = Regex("[A-Za-z]")
+
     @Test
     fun arabicIsPrimaryDefaultAndTranslationsAreOffByDefault() {
         val defaults = UserSettings()
@@ -30,10 +42,105 @@ class ArabicAndWidgetTest {
         assertTrue(defaults.language.isRtl)
         assertFalse(defaults.showTranslationFr)
         assertFalse(defaults.showTranslationEn)
+        assertFalse(defaults.useArabicIndicNumerals)
+        assertFalse(defaults.muteAllNotifications)
+        assertEquals(20, defaults.khatmaWirdPages)
         assertEquals(45, defaults.widgetOpacityPercent)
         assertEquals(WidgetStyleHelper.THEME_EMERALD, defaults.widgetThemeKey)
         assertTrue(defaults.widgetAnimatedMotifs)
         assertTrue(defaults.widgetShowCountdownSeconds)
+    }
+
+    @Test
+    fun arabicStringsContainZeroLatinLetters() {
+        val arStrings = stringsFor(AppLanguage.AR)
+        AppStrings::class.java.declaredFields
+            .filter { it.type == String::class.java }
+            .forEach { field ->
+                field.isAccessible = true
+                val value = field.get(arStrings) as? String ?: ""
+                assertFalse(
+                    "Arabic AppStrings.${field.name} leaked Latin characters: '$value'",
+                    latinRegex.containsMatchIn(value)
+                )
+            }
+    }
+
+    @Test
+    fun spanishStringsArePopulatedAndDistinct() {
+        val es = stringsFor(AppLanguage.ES)
+        val en = stringsFor(AppLanguage.EN)
+        assertEquals(AppLanguage.ES, es.lang)
+        assertFalse(es.isBlankCheckFails(es.prayerTimes, es.libraryTitle, es.assistantTitle, es.navHome))
+        assertNotEquals(en.navHome, es.navHome)
+        assertNotEquals(en.prayerTimes, es.prayerTimes)
+        assertEquals("Español", AppLanguage.ES.nativeName)
+    }
+
+    private fun AppStrings.isBlankCheckFails(vararg values: String): Boolean = values.any { it.isBlank() }
+
+    @Test
+    fun numeralLocalizationFormatsLatinAndArabicIndicDigits() {
+        assertEquals("14:30", formatLocalizedDigits("14:30", useArabicIndic = false))
+        assertEquals("١٤:٣٠", formatLocalizedDigits("14:30", useArabicIndic = true))
+        assertEquals("05:12", formatLocalizedDigits("٠٥:١٢", useArabicIndic = false))
+        assertEquals("١ ك.ب", formatLocalizedSize(250L, AppLanguage.AR, useArabicIndic = true))
+        assertEquals("12 KB", formatLocalizedSize(12L * 1024L, AppLanguage.EN, useArabicIndic = false))
+    }
+
+    @Test
+    fun hijriDateFormatsAcrossArabicIndicAndSpanish() {
+        val date = HijriDate(day = 15, month = 9, year = 1448)
+        val arIndic = date.format("ar", useArabicIndic = true)
+        assertTrue(arIndic.contains("١٥") && arIndic.contains("١٤٤٨") && arIndic.contains("رمضان"))
+        assertFalse(latinRegex.containsMatchIn(arIndic))
+
+        val esDate = date.format("es", useArabicIndic = false)
+        assertTrue(esDate.contains("15") && esDate.contains("1448") && esDate.contains("Ramadán"))
+    }
+
+    @Test
+    fun universalSearchSupportsArabicIndicAyahJumpWithZeroLatinInArabicMode() {
+        val arResults = UniversalLibrarySearch.search(
+            query = "٢:٢٥٥",
+            limit = 20,
+            lang = AppLanguage.AR,
+            useArabicIndic = true
+        )
+        assertTrue("Expected Ayat al-Kursi direct jump result", arResults.any { it.quranSurahRef == 2 && it.quranAyahRef == 255 })
+        arResults.forEach { r ->
+            assertFalse("Result ${r.id} titleAr leaked Latin: ${r.titleAr}", latinRegex.containsMatchIn(r.titleAr))
+            assertFalse("Result ${r.id} titleFr leaked Latin: ${r.titleFr}", latinRegex.containsMatchIn(r.titleFr))
+            assertFalse("Result ${r.id} subtitle leaked Latin: ${r.subtitle}", latinRegex.containsMatchIn(r.subtitle))
+            assertFalse("Result ${r.id} reference leaked Latin: ${r.reference}", latinRegex.containsMatchIn(r.reference))
+            assertFalse("Result ${r.id} type leaked Latin", latinRegex.containsMatchIn(r.type.label(AppLanguage.AR)))
+        }
+
+        val esResults = UniversalLibrarySearch.search(
+            query = "2:255",
+            limit = 20,
+            lang = AppLanguage.ES,
+            useArabicIndic = false
+        )
+        assertTrue("Expected Ayat al-Kursi direct jump result in ES", esResults.any { it.quranSurahRef == 2 && it.quranAyahRef == 255 })
+    }
+
+    @Test
+    fun audioPlaybackStateDisplaysPureArabicWhenArabicSelected() {
+        val state = AudioPlaybackState(
+            title = "Al-Fatiha · الفاتحة",
+            subtitle = "Alafasy · Offline",
+            reciterId = "ar.alafasy",
+            surahNumber = 1,
+            currentAyahNumber = 3,
+            isOffline = true
+        )
+        val titleAr = state.displayTitle(AppLanguage.AR, arabicDigits = true)
+        val subtitleAr = state.displaySubtitle(AppLanguage.AR)
+        assertFalse("Audio title leaked Latin in AR: $titleAr", latinRegex.containsMatchIn(titleAr))
+        assertFalse("Audio subtitle leaked Latin in AR: $subtitleAr", latinRegex.containsMatchIn(subtitleAr))
+        assertTrue(titleAr.contains("١:٣"))
+        assertTrue(subtitleAr.contains("دون اتصال"))
     }
 
     @Test
@@ -50,21 +157,32 @@ class ArabicAndWidgetTest {
     fun widgetPalettesMaintainHighContrastText() {
         val emerald = WidgetStyleHelper.resolvePalette(WidgetStyleHelper.THEME_EMERALD)
         val midnight = WidgetStyleHelper.resolvePalette(WidgetStyleHelper.THEME_MIDNIGHT)
+        val obsidianGold = WidgetStyleHelper.resolvePalette(WidgetStyleHelper.THEME_OBSIDIAN_GOLD)
         val gold = WidgetStyleHelper.resolvePalette(WidgetStyleHelper.THEME_GOLD)
         val pearl = WidgetStyleHelper.resolvePalette(WidgetStyleHelper.THEME_PEARL)
 
         assertEquals(Color.WHITE, emerald.primaryTextColor)
         assertEquals(Color.WHITE, midnight.primaryTextColor)
+        assertEquals(Color.WHITE, obsidianGold.primaryTextColor)
         assertNotNull(gold.accentTextColor)
         assertTrue("Pearl glass must use dark ink for readability", pearl.primaryTextColor != Color.WHITE)
     }
 
     @Test
-    fun allFiveGlassmorphicWidgetsInflateWithAnimatedMotifsAndCountdown() {
+    fun widgetElapsedProgressCalculatesBoundedPercentages() {
+        assertEquals(50, WidgetStyleHelper.computeElapsedProgressPercent(150L, 100L, 200L))
+        assertEquals(5, WidgetStyleHelper.computeElapsedProgressPercent(100L, 100L, 200L))
+        assertEquals(100, WidgetStyleHelper.computeElapsedProgressPercent(250L, 100L, 200L))
+    }
+
+    @Test
+    fun allSevenGlassmorphicWidgetsInflateWithAnimatedMotifsAndCountdown() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val parent = FrameLayout(ctx)
         val layouts = listOf(
             R.layout.widget_prayer,
+            R.layout.widget_prayer_compact,
+            R.layout.widget_prayer_circle,
             R.layout.widget_quran_resume,
             R.layout.widget_tasbih,
             R.layout.widget_adhkar,
@@ -83,14 +201,22 @@ class ArabicAndWidgetTest {
             assertNotNull("static fallback missing in $layoutId", inflated.findViewById(R.id.widget_motif_static))
         }
 
-        // Verify live countdown Chronometer exists on main prayer widget
         val prayerView = RemoteViews(ctx.packageName, R.layout.widget_prayer).apply(ctx, parent)
         assertNotNull(prayerView.findViewById<Chronometer>(R.id.widget_chronometer))
+        assertNotNull(prayerView.findViewById<ProgressBar>(R.id.widget_prayer_progress))
         assertNotNull(prayerView.findViewById(R.id.widget_btn_opacity))
         assertNotNull(prayerView.findViewById(R.id.widget_btn_refresh))
         assertNotNull(prayerView.findViewById(R.id.widget_action_quran))
         assertNotNull(prayerView.findViewById(R.id.widget_action_qibla))
         assertNotNull(prayerView.findViewById(R.id.widget_action_adhkar))
         assertNotNull(prayerView.findViewById(R.id.widget_action_tasbih))
+
+        val compactView = RemoteViews(ctx.packageName, R.layout.widget_prayer_compact).apply(ctx, parent)
+        assertNotNull(compactView.findViewById<Chronometer>(R.id.widget_chronometer))
+        assertNotNull(compactView.findViewById<ProgressBar>(R.id.widget_compact_progress))
+
+        val circleView = RemoteViews(ctx.packageName, R.layout.widget_prayer_circle).apply(ctx, parent)
+        assertNotNull(circleView.findViewById<Chronometer>(R.id.widget_chronometer))
+        assertNotNull(circleView.findViewById<ProgressBar>(R.id.widget_circle_progress))
     }
 }

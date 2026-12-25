@@ -22,6 +22,7 @@ import com.example.domain.PrayerName
 import com.example.domain.PrayerTimeCalculator
 import com.example.i18n.AppLanguage
 import com.example.i18n.pickLang
+import com.example.ui.components.formatLocalizedDigits
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.util.Calendar
@@ -37,6 +38,7 @@ object WidgetStyleHelper {
     const val THEME_MIDNIGHT = "midnight_glass"
     const val THEME_GOLD = "gold_glass"
     const val THEME_PEARL = "pearl_glass"
+    const val THEME_OBSIDIAN_GOLD = "obsidian_gold"
 
     val OPACITY_PRESETS = listOf(20, 45, 70, 90)
 
@@ -70,6 +72,13 @@ object WidgetStyleHelper {
             accentTextColor = Color.parseColor("#8C6214"),
             pillTextColor = Color.parseColor("#183229"),
         )
+        THEME_OBSIDIAN_GOLD -> WidgetPalette(
+            bgTintDrawable = R.drawable.bg_widget_tint_obsidian_gold,
+            primaryTextColor = Color.parseColor("#FFFFFF"),
+            secondaryTextColor = Color.parseColor("#C7CBD6"),
+            accentTextColor = Color.parseColor("#E5BA47"),
+            pillTextColor = Color.parseColor("#FFFFFF"),
+        )
         else -> WidgetPalette(
             bgTintDrawable = R.drawable.bg_widget_tint_emerald,
             primaryTextColor = Color.parseColor("#FFFFFF"),
@@ -77,6 +86,23 @@ object WidgetStyleHelper {
             accentTextColor = Color.parseColor("#DFB753"),
             pillTextColor = Color.parseColor("#FFFFFF"),
         )
+    }
+
+    fun computeElapsedProgressPercent(nowMs: Long, prevMs: Long, nextMs: Long): Int {
+        val span = (nextMs - prevMs).coerceAtLeast(1L)
+        val elapsed = (nowMs - prevMs).coerceIn(0L, span)
+        return ((elapsed * 100L) / span).toInt().coerceIn(5, 100)
+    }
+
+    fun computeElapsedProgressPercent(times: com.example.domain.DailyPrayerTimes, nowMs: Long): Int {
+        val five = times.listOfFive()
+        val nextIdx = five.indexOfFirst { it.second > nowMs }
+        val (prevMs, nextMs) = when {
+            nextIdx == 0 -> (times.fajrMillis - 6 * 3_600_000L) to times.fajrMillis
+            nextIdx > 0 -> five[nextIdx - 1].second to five[nextIdx].second
+            else -> times.ishaMillis to times.tomorrowFajrMillis
+        }
+        return computeElapsedProgressPercent(nowMs, prevMs, nextMs)
     }
 
     fun applyGlassBackground(views: RemoteViews, settings: UserSettings): WidgetPalette {
@@ -116,6 +142,8 @@ object WidgetStyleHelper {
         val mgr = AppWidgetManager.getInstance(appCtx)
         val providers = listOf(
             PrayerWidgetProvider::class.java,
+            PrayerCompactWidgetProvider::class.java,
+            PrayerCircleWidgetProvider::class.java,
             QuranResumeWidgetProvider::class.java,
             TasbihWidgetProvider::class.java,
             AdhkarWidgetProvider::class.java,
@@ -217,32 +245,36 @@ class PrayerWidgetProvider : AppWidgetProvider() {
         val (nextName, nextMs) = times.nextPrayer(now)
         val remainingMs = (nextMs - now).coerceAtLeast(0L)
         val diffMin = remainingMs / 60_000L
-        val staticCountdown = if (lang == AppLanguage.AR) {
-            "${diffMin / 60} س ${diffMin % 60} د"
-        } else {
-            "${diffMin / 60}h ${diffMin % 60}m"
-        }
+        val useArDigits = settings.useArabicIndicNumerals
+        fun fmtDigits(raw: String): String = formatLocalizedDigits(raw, useArDigits)
+        val staticCountdown = fmtDigits(
+            if (lang == AppLanguage.AR) {
+                "${diffMin / 60} س ${diffMin % 60} د"
+            } else {
+                "${diffMin / 60}h ${diffMin % 60}m"
+            }
+        )
 
         val cal = Calendar.getInstance(TimeZone.getTimeZone(city.timeZoneId))
             .apply { add(Calendar.DAY_OF_MONTH, settings.hijriOffsetDays) }
-        val hijri = PrayerTimeCalculator.gregorianToHijri(cal).format(lang.code)
+        val hijri = PrayerTimeCalculator.gregorianToHijri(cal).format(lang.code, useArDigits)
 
         fun prayerLabel(p: PrayerName): String = when (p) {
-            PrayerName.FAJR -> pickLang(lang, "الفجر", "Fajr", "Fajr")
-            PrayerName.SUNRISE -> pickLang(lang, "الشروق", "Chorouq", "Sunrise")
-            PrayerName.DHUHR -> pickLang(lang, "الظهر", "Dhuhr", "Dhuhr")
-            PrayerName.ASR -> pickLang(lang, "العصر", "Asr", "Asr")
-            PrayerName.MAGHRIB -> pickLang(lang, "المغرب", "Maghrib", "Maghrib")
-            PrayerName.ISHA -> pickLang(lang, "العشاء", "Isha", "Isha")
+            PrayerName.FAJR -> pickLang(lang, "الفجر", "Fajr", "Fajr", "Fajr")
+            PrayerName.SUNRISE -> pickLang(lang, "الشروق", "Chorouq", "Sunrise", "Amanecer")
+            PrayerName.DHUHR -> pickLang(lang, "الظهر", "Dhuhr", "Dhuhr", "Dhuhr")
+            PrayerName.ASR -> pickLang(lang, "العصر", "Asr", "Asr", "Asr")
+            PrayerName.MAGHRIB -> pickLang(lang, "المغرب", "Maghrib", "Maghrib", "Maghrib")
+            PrayerName.ISHA -> pickLang(lang, "العشاء", "Isha", "Isha", "Isha")
         }
 
-        val cityLabel = if (lang == AppLanguage.AR) city.nameAr else city.nameLatin
-        val brandLabel = pickLang(lang, "بِسْمِ اللَّهِ", "BISMILLAH", "BISMILLAH")
-        val remainingLabel = pickLang(lang, "المتبقي", "Reste", "Left")
-        val quranLabel = pickLang(lang, "القرآن", "Coran", "Quran")
-        val qiblaLabel = pickLang(lang, "القبلة", "Qibla", "Qibla")
-        val companionLabel = pickLang(lang, "الرفيق", "Compagnon", "Companion")
-        val tasbihLabel = pickLang(lang, "تسبيح", "Tasbih", "Tasbih")
+        val cityLabel = city.name(lang)
+        val brandLabel = pickLang(lang, "بِسْمِ اللَّهِ", "BISMILLAH", "BISMILLAH", "BISMILLAH")
+        val remainingLabel = pickLang(lang, "المتبقي", "Reste", "Left", "Restante")
+        val quranLabel = pickLang(lang, "القرآن", "Coran", "Quran", "Corán")
+        val qiblaLabel = pickLang(lang, "القبلة", "Qibla", "Qibla", "Alquibla")
+        val companionLabel = pickLang(lang, "الرفيق", "Compagnon", "Companion", "Compañero")
+        val tasbihLabel = pickLang(lang, "تسبيح", "Tasbih", "Tasbih", "Tasbih")
 
         val summary = listOf(
             PrayerName.FAJR to times.fajrMillis,
@@ -269,6 +301,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
         val openTasbihPi = WidgetStyleHelper.openRouteIntent(appCtx, 8007, "tasbih")
 
         val chronoBase = SystemClock.elapsedRealtime() + remainingMs
+        val progressPct = WidgetStyleHelper.computeElapsedProgressPercent(times, now)
 
         appWidgetIds.forEach { widgetId ->
             val views = RemoteViews(appCtx.packageName, R.layout.widget_prayer).apply {
@@ -280,16 +313,18 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                 setTextViewText(R.id.widget_city, cityLabel)
                 setTextColor(R.id.widget_city, palette.accentTextColor)
 
-                setTextViewText(R.id.widget_hijri, hijri)
+                setTextViewText(R.id.widget_hijri, fmtDigits(hijri))
                 setTextColor(R.id.widget_hijri, palette.secondaryTextColor)
 
-                setTextViewText(R.id.widget_next_prayer, "${prayerLabel(nextName)} · ${times.formatTime(nextMs)}")
+                setTextViewText(R.id.widget_next_prayer, fmtDigits("${prayerLabel(nextName)} · ${times.formatTime(nextMs)}"))
                 setTextColor(R.id.widget_next_prayer, palette.primaryTextColor)
 
                 setTextViewText(R.id.widget_remaining_label, remainingLabel)
                 setTextColor(R.id.widget_remaining_label, palette.accentTextColor)
 
-                setTextViewText(R.id.widget_all_prayers, summary)
+                setProgressBar(R.id.widget_prayer_progress, 100, progressPct, false)
+
+                setTextViewText(R.id.widget_all_prayers, fmtDigits(summary))
                 setTextColor(R.id.widget_all_prayers, palette.secondaryTextColor)
 
                 setTextColor(R.id.widget_btn_opacity, palette.accentTextColor)

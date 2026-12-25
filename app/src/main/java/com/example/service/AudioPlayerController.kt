@@ -46,11 +46,71 @@ data class AudioPlaybackState(
     val sleepTimerRemainingSec: Int = 0,
     val errorMessage: String? = null,
     val isPodcast: Boolean = false,
+    val isOffline: Boolean = false,
     val activeEpisodeId: String? = null,
     val activeRadioId: String? = null,
     val queueCount: Int = 0,
 ) {
     val hasActiveTrack: Boolean get() = title.isNotBlank()
+
+    fun displayTitle(lang: com.example.i18n.AppLanguage, arabicDigits: Boolean): String {
+        val raw = if (lang == com.example.i18n.AppLanguage.AR && surahNumber > 0) {
+            val surah = QuranCatalog.surahByNumber(surahNumber)
+            val base = if (surah != null) "سورة ${surah.nameArabic}" else "سورة $surahNumber"
+            if (currentAyahNumber > 0) "$base · $surahNumber:$currentAyahNumber" else base
+        } else {
+            title
+        }
+        return com.example.i18n.convertDigits(raw, arabicDigits)
+    }
+
+    fun displaySubtitle(lang: com.example.i18n.AppLanguage): String {
+        if (!isRadio && !isPodcast && surahNumber > 0) {
+            val reciter = IslamicCatalog.reciters.find { it.id == reciterId }
+            if (reciter != null) {
+                val baseName = if (lang == com.example.i18n.AppLanguage.AR) reciter.nameArabic else reciter.nameLatin
+                val offlineTag = if (isOffline) {
+                    " · " + com.example.i18n.pickLang(lang, "دون اتصال", "Hors ligne", "Offline", "Sin conexión")
+                } else ""
+                return "$baseName$offlineTag"
+            }
+        }
+        if (lang == com.example.i18n.AppLanguage.AR) {
+            return subtitle
+                .replace("Bismillah Audio", "صوتيات بسم الله")
+                .replace(" · Hors ligne", " · دون اتصال")
+                .replace(" · Offline", " · دون اتصال")
+        }
+        return subtitle
+    }
+
+    fun localizedError(lang: com.example.i18n.AppLanguage): String? {
+        val err = errorMessage ?: return null
+        return when {
+            err == "INVALID_RADIO_URL" -> com.example.i18n.pickLang(
+                lang,
+                "رابط البث الإذاعي غير صالح.",
+                "Lien radio invalide.",
+                "Invalid radio stream URL.",
+                "URL de radio no válida."
+            )
+            err == "AUDIO_SERVICE_UNAVAILABLE" -> com.example.i18n.pickLang(
+                lang,
+                "خدمة الصوت غير متوفرة حالياً.",
+                "Service audio indisponible.",
+                "Audio service unavailable.",
+                "Servicio de audio no disponible."
+            )
+            err.startsWith("STREAM_UNAVAILABLE") -> com.example.i18n.pickLang(
+                lang,
+                "تعذّر تشغيل البث الصوتي — تحقق من الاتصال.",
+                "Flux audio indisponible — vérifiez votre connexion.",
+                "Audio stream unavailable — check connection.",
+                "Flujo de audio no disponible — revisa tu conexión."
+            )
+            else -> err
+        }
+    }
 }
 
 class AudioPlayerController(private val context: Context) {
@@ -192,8 +252,9 @@ class AudioPlayerController(private val context: Context) {
         } else {
             reciter.surahUrl(surahNumber).toUri()
         }
+        val offlineReady = offlineFile.exists() && offlineFile.length() > 10_000L
         val label = "${surah.nameLatin} · ${surah.nameArabic}"
-        val subtitle = "${reciter.nameLatin}${if (offlineFile.exists()) " · Offline" else ""}"
+        val subtitle = "${reciter.nameLatin}${if (offlineReady) " · Offline" else ""}"
         val extras = Bundle().apply {
             putInt("surah", surahNumber)
             putInt("ayah", 0)
@@ -216,8 +277,11 @@ class AudioPlayerController(private val context: Context) {
             _state.update {
                 it.copy(
                     isRadio = false,
+                    isPodcast = false,
+                    isOffline = offlineReady,
                     isAyahSyncMode = false,
                     activeRadioId = null,
+                    activeEpisodeId = null,
                     reciterId = reciter.id,
                     surahNumber = surahNumber,
                     currentAyahNumber = 0,
@@ -271,8 +335,11 @@ class AudioPlayerController(private val context: Context) {
             _state.update {
                 it.copy(
                     isRadio = false,
+                    isPodcast = false,
+                    isOffline = false,
                     isAyahSyncMode = true,
                     activeRadioId = null,
+                    activeEpisodeId = null,
                     reciterId = reciter.id,
                     surahNumber = surahNumber,
                     currentAyahNumber = from,

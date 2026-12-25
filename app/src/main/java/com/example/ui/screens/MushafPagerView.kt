@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -56,6 +57,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -67,16 +74,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.catalog.QuranCatalog
+import com.example.data.catalog.RiwayaCatalog
 import com.example.data.local.AyahEntity
 import com.example.data.local.BookmarkEntity
 import com.example.data.preferences.UserSettings
 import com.example.i18n.AppLanguage
 import com.example.i18n.LocalStrings
+import com.example.i18n.convertDigits
 import com.example.i18n.pickLang
 import com.example.service.AudioPlaybackState
 import com.example.ui.RafiqViewModel
 import com.example.ui.components.ArabicQuranText
-import com.example.ui.components.toArabicIndicDigits
+import com.example.ui.components.formatLocalizedDigits
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.LocalReadingVisuals
 import kotlinx.coroutines.launch
@@ -115,6 +124,8 @@ fun MushafPagerView(
     onOpenStudySheet: (AyahEntity) -> Unit,
     onSelectQuickActions: (AyahEntity) -> Unit,
     onPageChanged: (page: Int, firstAyah: AyahEntity?) -> Unit,
+    externalJumpPage: Int? = null,
+    externalJumpTick: Int = 0,
 ) {
     val s = LocalStrings.current
     val visuals = LocalReadingVisuals.current
@@ -128,6 +139,14 @@ fun MushafPagerView(
     LaunchedEffect(initialPage) {
         val target = initialPage.coerceIn(1, 604) - 1
         if (pagerState.currentPage != target && kotlin.math.abs(pagerState.currentPage - target) > 1) {
+            pagerState.scrollToPage(target)
+        }
+    }
+
+    // Explicit jump triggered by side Index Drawer / User Log sheet
+    LaunchedEffect(externalJumpTick) {
+        if (externalJumpTick > 0 && externalJumpPage != null) {
+            val target = (externalJumpPage.coerceIn(1, 604) - 1)
             pagerState.scrollToPage(target)
         }
     }
@@ -221,7 +240,7 @@ fun MushafPagerView(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = pickLang(settings.language, "الصفحة السابقة", "Page précédente", "Previous page")
+                        contentDescription = pickLang(settings.language, "الصفحة السابقة", "Page précédente", "Previous page", "Página anterior")
                     )
                 }
 
@@ -244,11 +263,14 @@ fun MushafPagerView(
                             val m = QuranCatalog.surahByNumber(it.surahNumber)
                             if (settings.language == AppLanguage.AR) m?.nameArabic else m?.nameLatin
                         }.orEmpty()
+                        val pDisplay = formatLocalizedDigits(currentPageNum.toString(), settings.useArabicIndicNumerals)
+                        val tDisplay = formatLocalizedDigits("604", settings.useArabicIndicNumerals)
+                        val jDisplay = firstAyah?.juz?.let { formatLocalizedDigits(it.toString(), settings.useArabicIndicNumerals) }
                         Text(
                             text = buildString {
-                                append("${s.pageLabel} $currentPageNum / 604")
-                                if (firstAyah != null) {
-                                    append(" · ${s.juzLabel} ${firstAyah.juz}")
+                                append("${s.pageLabel} $pDisplay / $tDisplay")
+                                if (jDisplay != null) {
+                                    append(" · ${s.juzLabel} $jDisplay")
                                     if (surahLabel.isNotBlank()) append(" · $surahLabel")
                                 }
                             },
@@ -272,7 +294,7 @@ fun MushafPagerView(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = pickLang(settings.language, "الصفحة التالية", "Page suivante", "Next page")
+                        contentDescription = pickLang(settings.language, "الصفحة التالية", "Page suivante", "Next page", "Página siguiente")
                     )
                 }
             }
@@ -283,6 +305,7 @@ fun MushafPagerView(
         MushafJumpDialog(
             currentPage = currentPageNum,
             language = settings.language,
+            arabicDigits = settings.useArabicIndicNumerals,
             viewModel = viewModel,
             onJumpToPage = { page ->
                 showJumpDialog = false
@@ -348,8 +371,10 @@ private fun MushafSinglePage(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val jHdr = juzLabel?.let { formatLocalizedDigits(it.toString(), settings.useArabicIndicNumerals) } ?: "—"
+                        val hHdr = hizbLabel?.let { formatLocalizedDigits(it.toString(), settings.useArabicIndicNumerals) } ?: "—"
                         Text(
-                            text = "${s.juzLabel} ${juzLabel ?: "—"} · ${s.hizbLabel} ${hizbLabel ?: "—"}",
+                            text = "${s.juzLabel} $jHdr · ${s.hizbLabel} $hHdr",
                             style = MaterialTheme.typography.labelMedium,
                             color = visuals.mushafBorder,
                             fontWeight = FontWeight.SemiBold
@@ -378,12 +403,14 @@ private fun MushafSinglePage(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
+                            val pageDisp = formatLocalizedDigits(pageNumber.toString(), settings.useArabicIndicNumerals)
                             Text(
                                 text = pickLang(
                                     settings.language,
-                                    "جارٍ تحميل الصفحة $pageNumber…",
-                                    "Chargement de la page $pageNumber…",
-                                    "Loading page $pageNumber…"
+                                    "جارٍ تحميل الصفحة $pageDisp…",
+                                    "Chargement de la page $pageDisp…",
+                                    "Loading page $pageDisp…",
+                                    "Cargando página $pageDisp…"
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -413,34 +440,16 @@ private fun MushafSinglePage(
                         val meta = QuranCatalog.surahByNumber(sn)
                         val startsHere = groupAyahs.firstOrNull()?.ayahNumber == 1
                         if (startsHere && meta != null) {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                                border = BorderStroke(1.dp, visuals.mushafBorder)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 10.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text(
-                                        text = "سُورَةُ ${meta.nameArabic}",
-                                        fontFamily = AmiriFontFamily,
-                                        fontSize = 23.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Text(
-                                        text = if (settings.language == AppLanguage.AR) {
-                                            "${meta.ayahCount} ${s.versesCount} · ${if (meta.revelationType == "Meccan") s.mechan else s.medinan}"
-                                        } else {
-                                            "${meta.nameLatin} · ${meta.ayahCount} ${s.versesCount} · ${if (meta.revelationType == "Meccan") s.mechan else s.medinan}"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
+                            ElMohafezSurahHeader(
+                                surahNameAr = meta.nameArabic,
+                                subtitle = if (settings.language == AppLanguage.AR) {
+                                    "${formatLocalizedDigits(meta.ayahCount.toString(), settings.useArabicIndicNumerals)} ${s.versesCount} · ${if (meta.revelationType == "meccan") s.mechan else s.medinan}"
+                                } else {
+                                    "${meta.nameLatin} · ${formatLocalizedDigits(meta.ayahCount.toString(), settings.useArabicIndicNumerals)} ${s.versesCount} · ${if (meta.revelationType == "meccan") s.mechan else s.medinan}"
+                                },
+                                borderColor = visuals.mushafBorder,
+                                paperColor = visuals.mushafPaper
+                            )
                             if (sn != 1 && sn != 9) {
                                 ArabicQuranText(
                                     text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
@@ -510,9 +519,9 @@ private fun MushafSinglePage(
                                                 Icon(
                                                     imageVector = if (isMasked) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
                                                     contentDescription = if (isMasked) {
-                                                        pickLang(settings.language, "إظهار الآية", "Révéler le verset", "Reveal verse")
+                                                        pickLang(settings.language, "إظهار الآية", "Révéler le verset", "Reveal verse", "Mostrar aleya")
                                                     } else {
-                                                        pickLang(settings.language, "إخفاء الآية", "Masquer le verset", "Hide verse")
+                                                        pickLang(settings.language, "إخفاء الآية", "Masquer le verset", "Hide verse", "Ocultar aleya")
                                                     },
                                                     modifier = Modifier.size(18.dp),
                                                     tint = MaterialTheme.colorScheme.primary
@@ -535,7 +544,7 @@ private fun MushafSinglePage(
                                                 tint = MaterialTheme.colorScheme.secondary
                                             )
                                             Text(
-                                                text = "${ayah.surahNumber}:${ayah.ayahNumber}",
+                                                text = formatLocalizedDigits("${ayah.surahNumber}:${ayah.ayahNumber}", settings.useArabicIndicNumerals),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.secondary
                                             )
@@ -586,7 +595,7 @@ private fun MushafSinglePage(
                                     .testTag("mushaf_ayah_chip_${a.ayahNumber}")
                             ) {
                                 Text(
-                                    text = "﴿${a.ayahNumber.toArabicIndicDigits()}﴾",
+                                    text = "﴿${formatLocalizedDigits(a.ayahNumber.toString(), settings.useArabicIndicNumerals)}﴾",
                                     fontFamily = AmiriFontFamily,
                                     fontSize = 14.sp,
                                     color = MaterialTheme.colorScheme.primary,
@@ -597,15 +606,130 @@ private fun MushafSinglePage(
                     }
 
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "— ${s.pageLabel} ${pageNumber.toArabicIndicDigits()} ($pageNumber) —",
-                        fontFamily = AmiriFontFamily,
-                        fontSize = 15.sp,
-                        color = visuals.mushafBorder,
-                        modifier = Modifier.testTag("mushaf_page_footer_$pageNumber")
-                    )
+                    HorizontalDivider(color = visuals.mushafBorder.copy(alpha = 0.35f))
+                    val riwayaInfo = remember(settings.activeRiwayaId) { RiwayaCatalog.byId(settings.activeRiwayaId) }
+                    val jStr = formatLocalizedDigits((juzLabel ?: 1).toString(), settings.useArabicIndicNumerals)
+                    val hStr = formatLocalizedDigits((hizbLabel ?: 1).toString(), settings.useArabicIndicNumerals)
+                    val pBadge = formatLocalizedDigits(pageNumber.toString(), settings.useArabicIndicNumerals)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp)
+                            .testTag("mushaf_page_footer_$pageNumber"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (settings.language == AppLanguage.AR) riwayaInfo.nameAr else riwayaInfo.name(settings.language).substringBefore(" '"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = visuals.mushafBorder.copy(alpha = 0.16f),
+                            border = BorderStroke(0.8.dp, visuals.mushafBorder.copy(alpha = 0.7f))
+                        ) {
+                            Text(
+                                text = "﴿$pBadge﴾",
+                                fontFamily = AmiriFontFamily,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                            )
+                        }
+                        Text(
+                            text = "${s.juzLabel} $jStr · ${s.hizbLabel} $hStr",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = visuals.mushafBorder
+                        )
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ElMohafezSurahHeader(
+    surahNameAr: String,
+    subtitle: String,
+    borderColor: Color,
+    paperColor: Color,
+) {
+    val gold = Color(0xFFD4A024)
+    val darkMedallion = MaterialTheme.colorScheme.surfaceContainerLowest
+    val accentGreen = MaterialTheme.colorScheme.primary
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(66.dp)
+        ) {
+            val w = size.width
+            val h = size.height
+            // Outer scalloped-corner ornate border
+            drawRoundRect(
+                color = darkMedallion,
+                topLeft = Offset(4f, 4f),
+                size = Size(w - 8f, h - 8f),
+                cornerRadius = CornerRadius(24f, 24f)
+            )
+            drawRoundRect(
+                color = gold.copy(alpha = 0.85f),
+                topLeft = Offset(4f, 4f),
+                size = Size(w - 8f, h - 8f),
+                cornerRadius = CornerRadius(24f, 24f),
+                style = Stroke(width = 3f)
+            )
+            drawRoundRect(
+                color = borderColor.copy(alpha = 0.45f),
+                topLeft = Offset(12f, 10f),
+                size = Size(w - 24f, h - 20f),
+                cornerRadius = CornerRadius(18f, 18f),
+                style = Stroke(width = 1.5f)
+            )
+            // Left and right floral golden rosettes
+            val rosetteOffsets = listOf(w * 0.10f, w * 0.90f)
+            rosetteOffsets.forEach { cx ->
+                val cy = h / 2f
+                drawCircle(color = accentGreen.copy(alpha = 0.25f), radius = 20f, center = Offset(cx, cy))
+                drawCircle(color = gold.copy(alpha = 0.9f), radius = 14f, center = Offset(cx, cy), style = Stroke(width = 2.2f))
+                val diamond = Path().apply {
+                    moveTo(cx, cy - 10f)
+                    lineTo(cx + 10f, cy)
+                    lineTo(cx, cy + 10f)
+                    lineTo(cx - 10f, cy)
+                    close()
+                }
+                drawPath(diamond, color = gold.copy(alpha = 0.65f))
+            }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.68f)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "سُورَةُ $surahNameAr",
+                fontFamily = AmiriFontFamily,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -614,30 +738,44 @@ private fun MushafSinglePage(
 private fun MushafJumpDialog(
     currentPage: Int,
     language: AppLanguage,
+    arabicDigits: Boolean,
     viewModel: RafiqViewModel,
     onJumpToPage: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var pageInput by remember { mutableStateOf(currentPage.toString()) }
+    var pageInput by remember { mutableStateOf(formatLocalizedDigits(currentPage.toString(), arabicDigits)) }
     var juzInput by remember { mutableStateOf("") }
     var hizbInput by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
+    val r1 = formatLocalizedDigits("1", arabicDigits)
+    val r30 = formatLocalizedDigits("30", arabicDigits)
+    val r60 = formatLocalizedDigits("60", arabicDigits)
+    val r604 = formatLocalizedDigits("604", arabicDigits)
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(pickLang(language, "الانتقال إلى صفحة / جزء / حزب", "Aller à une page / Juz / Hizb", "Jump to page / Juz / Hizb"))
+            Text(
+                pickLang(
+                    language,
+                    "الانتقال إلى صفحة / جزء / حزب",
+                    "Aller à une page / Juz / Hizb",
+                    "Jump to page / Juz / Hizb",
+                    "Ir a página / Yuz / Hizb"
+                )
+            )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = pageInput,
                     onValueChange = {
-                        pageInput = it.filter { ch -> ch.isDigit() }.take(3)
+                        pageInput = it.filter { ch -> ch.isDigit() || ch in '٠'..'٩' }.take(3)
                         errorMsg = null
                     },
-                    label = { Text(pickLang(language, "الصفحة (1 – 604)", "Page (1 – 604)", "Page (1 – 604)")) },
+                    label = { Text(pickLang(language, "الصفحة ($r1 – $r604)", "Page ($r1 – $r604)", "Page ($r1 – $r604)", "Página ($r1 – $r604)")) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth().testTag("mushaf_jump_page_input")
@@ -645,16 +783,16 @@ private fun MushafJumpDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = juzInput,
-                        onValueChange = { juzInput = it.filter { ch -> ch.isDigit() }.take(2) },
-                        label = { Text(pickLang(language, "الجزء (1–30)", "Juz (1–30)", "Juz (1–30)")) },
+                        onValueChange = { juzInput = it.filter { ch -> ch.isDigit() || ch in '٠'..'٩' }.take(2) },
+                        label = { Text(pickLang(language, "الجزء ($r1–$r30)", "Juz ($r1–$r30)", "Juz ($r1–$r30)", "Yuz ($r1–$r30)")) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = hizbInput,
-                        onValueChange = { hizbInput = it.filter { ch -> ch.isDigit() }.take(2) },
-                        label = { Text(pickLang(language, "الحزب (1–60)", "Hizb (1–60)", "Hizb (1–60)")) },
+                        onValueChange = { hizbInput = it.filter { ch -> ch.isDigit() || ch in '٠'..'٩' }.take(2) },
+                        label = { Text(pickLang(language, "الحزب ($r1–$r60)", "Hizb ($r1–$r60)", "Hizb ($r1–$r60)", "Hizb ($r1–$r60)")) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f)
@@ -665,13 +803,13 @@ private fun MushafJumpDialog(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { onJumpToPage(1) }, modifier = Modifier.weight(1f)) {
-                        Text(pickLang(language, "ص 1", "p. 1", "p. 1"))
+                        Text(pickLang(language, "ص $r1", "p. $r1", "p. $r1", "p. $r1"))
                     }
                     OutlinedButton(onClick = { onJumpToPage(293) }, modifier = Modifier.weight(1f)) {
-                        Text(pickLang(language, "الكهف", "Al-Kahf", "Al-Kahf"))
+                        Text(pickLang(language, "الكهف", "Al-Kahf", "Al-Kahf", "Al-Kahf"))
                     }
                     OutlinedButton(onClick = { onJumpToPage(604) }, modifier = Modifier.weight(1f)) {
-                        Text(pickLang(language, "ص 604", "p. 604", "p. 604"))
+                        Text(pickLang(language, "ص $r604", "p. $r604", "p. $r604", "p. $r604"))
                     }
                 }
             }
@@ -679,36 +817,39 @@ private fun MushafJumpDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    val j = juzInput.toIntOrNull()
-                    val h = hizbInput.toIntOrNull()
-                    val p = pageInput.toIntOrNull()
+                    val j = convertDigits(juzInput, false).toIntOrNull()
+                    val h = convertDigits(hizbInput, false).toIntOrNull()
+                    val p = convertDigits(pageInput, false).toIntOrNull()
                     scope.launch {
                         when {
                             j != null && j in 1..30 -> {
                                 val target = viewModel.getFirstPageForJuz(j)
+                                val jDisp = formatLocalizedDigits(j.toString(), arabicDigits)
                                 if (target != null) onJumpToPage(target)
-                                else errorMsg = pickLang(language, "الجزء $j غير متوفر دون اتصال.", "Juz $j introuvable hors ligne.", "Juz $j unavailable offline.")
+                                else errorMsg = pickLang(language, "الجزء $jDisp غير متوفر دون اتصال.", "Juz $jDisp introuvable hors ligne.", "Juz $jDisp unavailable offline.", "Yuz $jDisp no disponible sin conexión.")
                             }
                             h != null && h in 1..60 -> {
                                 val target = viewModel.getFirstPageForHizb(h)
+                                val hDisp = formatLocalizedDigits(h.toString(), arabicDigits)
                                 if (target != null) onJumpToPage(target)
-                                else errorMsg = pickLang(language, "الحزب $h غير متوفر دون اتصال.", "Hizb $h introuvable hors ligne.", "Hizb $h unavailable offline.")
+                                else errorMsg = pickLang(language, "الحزب $hDisp غير متوفر دون اتصال.", "Hizb $hDisp introuvable hors ligne.", "Hizb $hDisp unavailable offline.", "Hizb $hDisp no disponible sin conexión.")
                             }
                             p != null && p in 1..604 -> onJumpToPage(p)
                             else -> errorMsg = pickLang(
                                 language,
-                                "أدخل صفحة (1–604) أو جزءاً (1–30) أو حزباً (1–60).",
-                                "Entrez une page (1–604), un Juz (1–30) ou un Hizb (1–60).",
-                                "Enter a page (1–604), Juz (1–30), or Hizb (1–60)."
+                                "أدخل صفحة ($r1–$r604) أو جزءاً ($r1–$r30) أو حزباً ($r1–$r60).",
+                                "Entrez une page ($r1–$r604), un Juz ($r1–$r30) ou un Hizb ($r1–$r60).",
+                                "Enter a page ($r1–$r604), Juz ($r1–$r30), or Hizb ($r1–$r60).",
+                                "Ingresa una página ($r1–$r604), Yuz ($r1–$r30) o Hizb ($r1–$r60)."
                             )
                         }
                     }
                 },
                 modifier = Modifier.testTag("mushaf_jump_confirm_btn")
-            ) { Text(pickLang(language, "فتح", "Ouvrir", "Open")) }
+            ) { Text(pickLang(language, "فتح", "Ouvrir", "Open", "Abrir")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(pickLang(language, "إلغاء", "Annuler", "Cancel")) }
+            TextButton(onClick = onDismiss) { Text(pickLang(language, "إلغاء", "Annuler", "Cancel", "Cancelar")) }
         }
     )
 }

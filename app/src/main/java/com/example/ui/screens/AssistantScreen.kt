@@ -66,15 +66,11 @@ import com.example.data.preferences.UserPreferencesRepository
 import com.example.data.preferences.UserSettings
 import com.example.i18n.AppLanguage
 import com.example.i18n.LocalStrings
+import com.example.i18n.pickLang
 import com.example.service.ArabicSpeechManager
 import com.example.ui.AiUiState
 import com.example.ui.RafiqViewModel
-
-private fun tr(lang: AppLanguage, ar: String, fr: String, en: String) = when (lang) {
-    AppLanguage.AR -> ar
-    AppLanguage.EN -> en
-    AppLanguage.FR -> fr
-}
+import com.example.ui.components.formatLocalizedDigits
 
 @Composable
 fun AssistantScreen(
@@ -98,8 +94,8 @@ fun AssistantScreen(
     val selectedVoiceName by speech.selectedVoiceName.collectAsState()
     val speechRate by speech.speechRate.collectAsState()
 
-    LaunchedEffect(Unit) {
-        speech.initTts(settings.ttsArabicVoiceName)
+    LaunchedEffect(settings.language) {
+        speech.initTts(settings.ttsArabicVoiceName, settings.language)
         speech.setSpeechRate(settings.ttsSpeechRate)
     }
     DisposableEffect(Unit) {
@@ -114,13 +110,21 @@ fun AssistantScreen(
                 localeTag = when (settings.language) {
                     AppLanguage.AR -> "ar-MA"
                     AppLanguage.EN -> "en-US"
+                    AppLanguage.ES -> "es-ES"
                     AppLanguage.FR -> "fr-FR"
                 },
+                language = settings.language,
                 onResult = { spoken -> input = if (input.isBlank()) spoken else "$input $spoken" },
                 onError = { err -> voiceStatus = err }
             )
         } else {
-            voiceStatus = tr(settings.language, "تم رفض إذن الميكروفون", "Permission microphone refusée", "Microphone permission denied")
+            voiceStatus = pickLang(
+                settings.language,
+                "تم رفض إذن الميكروفون",
+                "Permission microphone refusée",
+                "Microphone permission denied",
+                "Permiso de micrófono denegado"
+            )
         }
     }
 
@@ -134,6 +138,11 @@ fun AssistantScreen(
             "Compare Ibn Kathir and As-Sa'di on Surah Al-Asr",
             "Summarize Maliki vs Shafi'i views on Basmala in prayer",
             "Authentic hadiths about the merit of learning the Quran",
+        )
+        AppLanguage.ES -> listOf(
+            "Compara a Ibn Kathir y As-Sa'di sobre la Sura Al-Asr",
+            "Resume las posturas malikí y shafi'í sobre la Basmala en la oración",
+            "Hadices auténticos sobre el mérito de aprender el Corán",
         )
         AppLanguage.FR -> listOf(
             "Comparez Ibn Kathir et As-Sa'di sur Sourate Al-Asr",
@@ -163,7 +172,13 @@ fun AssistantScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = tr(settings.language, "الفقيه · المساعد التوثيقي", "الفقيه — Al-Faqih", "الفقيه — Al-Faqih"),
+                            text = pickLang(
+                                settings.language,
+                                "الفقيه · المساعد التوثيقي",
+                                "الفقيه — Al-Faqih",
+                                "الفقيه — Al-Faqih",
+                                "الفقيه — Al-Faqih"
+                            ),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
@@ -172,13 +187,13 @@ fun AssistantScreen(
                     IconButton(onClick = { showVoiceDialog = true }, modifier = Modifier.testTag("faqih_voice_settings_btn")) {
                         Icon(
                             Icons.Filled.RecordVoiceOver,
-                            contentDescription = tr(settings.language, "الصوت العربي", "Voix arabe", "Arabic voice"),
+                            contentDescription = pickLang(settings.language, "الصوت العربي", "Voix arabe", "Arabic voice", "Voz árabe"),
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
                     if (isSpeaking) {
                         IconButton(onClick = { speech.stopSpeaking() }) {
-                            Icon(Icons.Filled.Stop, contentDescription = "Stop", tint = MaterialTheme.colorScheme.error)
+                            Icon(Icons.Filled.Stop, contentDescription = s.pause, tint = MaterialTheme.colorScheme.error)
                         }
                     }
                     if (messages.isNotEmpty()) {
@@ -203,11 +218,12 @@ fun AssistantScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Filled.VerifiedUser, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
                     Text(
-                        text = tr(
+                        text = pickLang(
                             settings.language,
                             "مساعد تعليمي وتوثيقي فقط — لا يُصدر فتاوى ولا يُغني عن العلماء.",
                             "Assistant documentaire uniquement — ne remplace jamais un savant / mufti.",
-                            "Documentary aid only — never issues fatwas or replaces qualified scholars."
+                            "Documentary aid only — never issues fatwas or replaces qualified scholars.",
+                            "Asistente documental únicamente — nunca emite fatwas ni sustituye a los sabios."
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary
@@ -220,12 +236,29 @@ fun AssistantScreen(
                 ) {
                     Text(
                         text = activeConn?.let {
-                            val badge = if (it.type == com.example.ai.AiProviderType.GEMINI_NATIVE) "Gemini" else "API"
-                            "$badge : ${it.name.ifBlank { it.modelId }} (${it.modelId})"
+                            if (settings.language == AppLanguage.AR) {
+                                val badgeAr = if (it.type == com.example.ai.AiProviderType.GEMINI_NATIVE) "المزود الأساسي" else "مزود مخصص"
+                                "$badgeAr : ${it.name.takeIf { n -> n.isNotBlank() && !n.any { ch -> ch in 'A'..'Z' || ch in 'a'..'z' } } ?: "الفقيه الذكي"}"
+                            } else {
+                                val badge = if (it.type == com.example.ai.AiProviderType.GEMINI_NATIVE) "Gemini" else "API"
+                                "$badge : ${it.name.ifBlank { it.modelId }} (${it.modelId})"
+                            }
                         } ?: if (settings.primaryAiType == "firebase" && settings.primaryAiEnabled) {
-                            tr(settings.language, "الوضع: Firebase Gemini أو أضف مفتاحك", "Mode : Firebase Gemini (ou ajoutez vos clés)", "Mode: Firebase Gemini (or add your keys)")
+                            pickLang(
+                                settings.language,
+                                "الوضع: المساعد السحابي أو أضف مفتاحك",
+                                "Mode : Firebase Gemini (ou ajoutez vos clés)",
+                                "Mode: Firebase Gemini (or add your keys)",
+                                "Modo: Firebase Gemini (o añade tus claves)"
+                            )
                         } else {
-                            tr(settings.language, "لا توجد واجهة API مضافة", "Aucune API configurée", "No API configured")
+                            pickLang(
+                                settings.language,
+                                "لا توجد واجهة مضافة بعد",
+                                "Aucune API configurée",
+                                "No API configured",
+                                "Ninguna API configurada"
+                            )
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = if (activeConn != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
@@ -238,24 +271,24 @@ fun AssistantScreen(
                     ) {
                         Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(tr(settings.language, "إعدادات API", "Configurer l'IA", "AI Settings"), maxLines = 1)
+                        Text(pickLang(settings.language, "إعدادات المساعد", "Configurer l'IA", "AI Settings", "Ajustes de IA"), maxLines = 1)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     FilterChip(
                         selected = settings.aiSourceQuran,
                         onClick = { viewModel.setAiSourceFilters(!settings.aiSourceQuran, settings.aiSourceHadith, settings.aiSourceLibrary) },
-                        label = { Text(tr(settings.language, "القرآن", "Coran", "Quran")) }
+                        label = { Text(pickLang(settings.language, "القرآن", "Coran", "Quran", "Corán")) }
                     )
                     FilterChip(
                         selected = settings.aiSourceHadith,
                         onClick = { viewModel.setAiSourceFilters(settings.aiSourceQuran, !settings.aiSourceHadith, settings.aiSourceLibrary) },
-                        label = { Text(tr(settings.language, "الحديث", "Hadiths", "Hadith")) }
+                        label = { Text(pickLang(settings.language, "الحديث", "Hadiths", "Hadith", "Hadices")) }
                     )
                     FilterChip(
                         selected = settings.aiSourceLibrary,
                         onClick = { viewModel.setAiSourceFilters(settings.aiSourceQuran, settings.aiSourceHadith, !settings.aiSourceLibrary) },
-                        label = { Text(tr(settings.language, "المكتبة", "Livres", "Books")) }
+                        label = { Text(pickLang(settings.language, "المكتبة", "Livres", "Books", "Libros")) }
                     )
                 }
             }
@@ -285,7 +318,7 @@ fun AssistantScreen(
                 if (messages.isEmpty() && aiState is AiUiState.Idle) {
                     item {
                         Text(
-                            text = tr(settings.language, "أسئلة مقترحة", "Suggestions documentaires", "Suggested questions"),
+                            text = pickLang(settings.language, "أسئلة مقترحة", "Suggestions documentaires", "Suggested questions", "Preguntas sugeridas"),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -315,7 +348,7 @@ fun AssistantScreen(
                             modifier = Modifier.fillMaxWidth(0.90f)
                         ) {
                             Text(
-                                text = msg.text,
+                                text = formatLocalizedDigits(msg.text, settings.useArabicIndicNumerals),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (msg.isUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(14.dp)
@@ -335,18 +368,21 @@ fun AssistantScreen(
                                 ) {
                                     Icon(
                                         imageVector = if (isSpeaking) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp,
-                                        contentDescription = tr(settings.language, "قراءة صوتية", "Écouter la réponse", "Read aloud"),
+                                        contentDescription = pickLang(settings.language, "قراءة صوتية", "Écouter la réponse", "Read aloud", "Leer en voz alta"),
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
                                 if (!msg.providerUsed.isNullOrBlank()) {
+                                    val providerBadge = if (settings.language == AppLanguage.AR) {
+                                        pickLang(settings.language, "مصدر موثق", msg.providerUsed, msg.providerUsed, msg.providerUsed)
+                                    } else msg.providerUsed
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
                                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
                                     ) {
                                         Text(
-                                            text = msg.providerUsed,
+                                            text = providerBadge,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -361,12 +397,18 @@ fun AssistantScreen(
                                 modifier = Modifier.fillMaxWidth(0.95f)
                             ) {
                                 items(msg.sources, key = { "${msg.id}_${it.label}" }) { src ->
+                                    val localizedType = when (src.type.lowercase()) {
+                                        "quran", "coran" -> pickLang(settings.language, "قرآن", "Coran", "Quran", "Corán")
+                                        "hadith" -> pickLang(settings.language, "حديث", "Hadith", "Hadith", "Hadiz")
+                                        "library", "book", "livre" -> pickLang(settings.language, "مكتبة", "Livre", "Book", "Libro")
+                                        else -> if (settings.language == AppLanguage.AR) "مرجع" else src.type
+                                    }
                                     Surface(
                                         shape = RoundedCornerShape(10.dp),
                                         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
                                     ) {
                                         Text(
-                                            text = "${src.type}: ${src.label}",
+                                            text = formatLocalizedDigits("$localizedType: ${src.label}", settings.useArabicIndicNumerals),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -382,7 +424,16 @@ fun AssistantScreen(
                     is AiUiState.Loading -> item {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                            Text(tr(settings.language, "جاري البحث في المصادر...", "Recherche des sources vérifiées...", "Searching verified sources..."), style = MaterialTheme.typography.labelMedium)
+                            Text(
+                                pickLang(
+                                    settings.language,
+                                    "جاري البحث في المصادر...",
+                                    "Recherche des sources vérifiées...",
+                                    "Searching verified sources...",
+                                    "Buscando fuentes verificadas..."
+                                ),
+                                style = MaterialTheme.typography.labelMedium
+                            )
                         }
                     }
                     is AiUiState.Streaming -> item {
@@ -392,7 +443,7 @@ fun AssistantScreen(
                             border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
                             modifier = Modifier.fillMaxWidth(0.92f)
                         ) {
-                            Text(text = aiState.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(14.dp))
+                            Text(text = formatLocalizedDigits(aiState.text, settings.useArabicIndicNumerals), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(14.dp))
                         }
                     }
                     is AiUiState.Error -> item {
@@ -435,8 +486,10 @@ fun AssistantScreen(
                                     localeTag = when (settings.language) {
                                         AppLanguage.AR -> "ar-MA"
                                         AppLanguage.EN -> "en-US"
+                                        AppLanguage.ES -> "es-ES"
                                         AppLanguage.FR -> "fr-FR"
                                     },
+                                    language = settings.language,
                                     onResult = { spoken -> input = if (input.isBlank()) spoken else "$input $spoken" },
                                     onError = { err -> voiceStatus = err }
                                 )
@@ -449,7 +502,7 @@ fun AssistantScreen(
                 ) {
                     Icon(
                         imageVector = if (isListening) Icons.Filled.Stop else Icons.Filled.Mic,
-                        contentDescription = tr(settings.language, "إدخال صوتي", "Dictée vocale", "Voice input"),
+                        contentDescription = pickLang(settings.language, "إدخال صوتي", "Dictée vocale", "Voice input", "Entrada de voz"),
                         tint = if (isListening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                     )
                 }
@@ -487,16 +540,17 @@ fun AssistantScreen(
     if (showVoiceDialog) {
         AlertDialog(
             onDismissRequest = { showVoiceDialog = false },
-            title = { Text(tr(settings.language, "إعدادات الصوت العربي", "Voix arabe (TTS)", "Arabic Voice (TTS)")) },
+            title = { Text(pickLang(settings.language, "إعدادات الصوت العربي", "Voix arabe (TTS)", "Arabic Voice (TTS)", "Voz árabe")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (availableVoices.isEmpty()) {
                         Text(
-                            text = tr(
+                            text = pickLang(
                                 settings.language,
-                                "لم يبلغ النظام عن أصوات عربية مثبتة حاليًا. يمكنك تثبيت حزمة الصوت العربي من إعدادات TTS في الهاتف.",
+                                "لم يبلغ النظام عن أصوات عربية مثبتة حاليًا. يمكنك تثبيت حزمة الصوت العربي من إعدادات النظام.",
                                 "Aucune voix arabe installée détectée sur cet appareil. Installez un pack vocal arabe dans les paramètres Android TTS.",
-                                "No Arabic TTS voices reported by this device yet. Install an Arabic voice pack in Android TTS settings."
+                                "No Arabic TTS voices reported by this device yet. Install an Arabic voice pack in Android TTS settings.",
+                                "No se detectaron voces árabes instaladas. Instala un paquete de voz árabe en los ajustes del sistema."
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -519,11 +573,15 @@ fun AssistantScreen(
                         }
                     }
                     Text(
-                        text = tr(
-                            settings.language,
-                            "سرعة القراءة: ${"%.2f".format(speechRate)}×",
-                            "Vitesse : ${"%.2f".format(speechRate)}×",
-                            "Speed: ${"%.2f".format(speechRate)}×"
+                        text = formatLocalizedDigits(
+                            pickLang(
+                                settings.language,
+                                "سرعة القراءة: ${"%.2f".format(speechRate)}×",
+                                "Vitesse : ${"%.2f".format(speechRate)}×",
+                                "Speed: ${"%.2f".format(speechRate)}×",
+                                "Velocidad: ${"%.2f".format(speechRate)}×"
+                            ),
+                            settings.useArabicIndicNumerals
                         ),
                         style = MaterialTheme.typography.labelMedium
                     )
@@ -540,13 +598,13 @@ fun AssistantScreen(
                     }) {
                         Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(tr(settings.language, "تجربة الصوت", "Tester la voix", "Test voice"))
+                        Text(pickLang(settings.language, "تجربة الصوت", "Tester la voix", "Test voice", "Probar voz"))
                     }
                 }
             },
             confirmButton = {
                 TextButton(onClick = { showVoiceDialog = false }) {
-                    Text(tr(settings.language, "تم", "Fermer", "Done"))
+                    Text(pickLang(settings.language, "تم", "Fermer", "Done", "Listo"))
                 }
             }
         )

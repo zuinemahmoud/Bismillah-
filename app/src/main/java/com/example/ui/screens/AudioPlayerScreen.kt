@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,10 +49,13 @@ import androidx.compose.ui.unit.dp
 import com.example.data.catalog.IslamicCatalog
 import com.example.data.catalog.QuranCatalog
 import com.example.data.preferences.UserSettings
+import com.example.i18n.AppLanguage
 import com.example.i18n.LocalStrings
+import com.example.i18n.pickLang
 import com.example.service.AudioPlaybackState
 import com.example.service.AudioRepeatMode
 import com.example.ui.RafiqViewModel
+import com.example.ui.components.formatLocalizedDigits
 import com.example.ui.components.formatMillisMmSs
 import com.example.ui.theme.LocalReadingVisuals
 
@@ -64,26 +68,57 @@ fun AudioPlayerScreen(
 ) {
     BackHandler { onBack() }
     val s = LocalStrings.current
+    val lang = settings.language
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack, modifier = Modifier.testTag("audio_player_back_btn")) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = pickLang(lang, "رجوع", "Retour", "Back", "Volver")
+                )
+            }
+            Text(s.audioPlayer, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        }
+        AudioPlayerContent(
+            viewModel = viewModel,
+            settings = settings,
+            audioState = audioState,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+fun AudioPlayerContent(
+    viewModel: RafiqViewModel,
+    settings: UserSettings,
+    audioState: AudioPlaybackState,
+    modifier: Modifier = Modifier,
+) {
+    val s = LocalStrings.current
+    val lang = settings.language
+    val arabicDigits = settings.useArabicIndicNumerals
     val activeReciter = IslamicCatalog.reciters.find { it.id == settings.activeReciterId } ?: IslamicCatalog.reciters.first()
     val currentSurah = QuranCatalog.surahByNumber(if (audioState.surahNumber > 0) audioState.surahNumber else settings.lastSurah)
         ?: QuranCatalog.allSurahs.first()
+    val fmt: (String) -> String = { raw -> formatLocalizedDigits(raw, arabicDigits) }
 
     LazyColumn(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                }
-                Text(s.audioPlayer, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            }
-        }
-
         // Now Playing Card
         item {
             Surface(
@@ -111,14 +146,20 @@ fun AudioPlayerScreen(
                         )
                     }
                     Spacer(Modifier.height(12.dp))
+                    val defaultSurahTitle = if (lang == AppLanguage.AR) {
+                        "سورة ${currentSurah.nameArabic}"
+                    } else {
+                        "${currentSurah.nameLatin} · ${currentSurah.nameArabic}"
+                    }
                     Text(
-                        text = if (audioState.hasActiveTrack) audioState.title else "${currentSurah.nameLatin} · ${currentSurah.nameArabic}",
+                        text = if (audioState.hasActiveTrack) audioState.displayTitle(lang, arabicDigits) else fmt(defaultSurahTitle),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimary
                     )
                     Text(
-                        text = if (audioState.hasActiveTrack) audioState.subtitle else "${activeReciter.nameLatin} · ${activeReciter.style}",
+                        text = if (audioState.hasActiveTrack) audioState.displaySubtitle(lang)
+                        else "${activeReciter.name(lang)} · ${activeReciter.styleLabel(lang)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                     )
@@ -129,10 +170,11 @@ fun AudioPlayerScreen(
                         color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f)
                     )
 
-                    if (audioState.errorMessage != null) {
+                    val localizedErr = audioState.localizedError(lang)
+                    if (localizedErr != null) {
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = audioState.errorMessage,
+                            text = localizedErr,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.errorContainer
                         )
@@ -151,8 +193,8 @@ fun AudioPlayerScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(formatMillisMmSs(audioState.positionMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimary)
-                            Text(formatMillisMmSs(audioState.durationMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimary)
+                            Text(fmt(formatMillisMmSs(audioState.positionMs)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimary)
+                            Text(fmt(formatMillisMmSs(audioState.durationMs)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimary)
                         }
                     }
 
@@ -169,7 +211,12 @@ fun AudioPlayerScreen(
                             )
                         }
                         IconButton(onClick = { viewModel.audio.skipPrevious() }) {
-                            Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(30.dp))
+                            Icon(
+                                Icons.Filled.SkipPrevious,
+                                contentDescription = pickLang(lang, "السابق", "Précédent", "Previous", "Anterior"),
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(30.dp)
+                            )
                         }
                         Surface(
                             shape = CircleShape,
@@ -192,12 +239,43 @@ fun AudioPlayerScreen(
                             }
                         }
                         IconButton(onClick = { viewModel.audio.skipNext() }) {
-                            Icon(Icons.Filled.SkipNext, contentDescription = "Next", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(30.dp))
+                            Icon(
+                                Icons.Filled.SkipNext,
+                                contentDescription = pickLang(lang, "التالي", "Suivant", "Next", "Siguiente"),
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(30.dp)
+                            )
                         }
                         IconButton(onClick = { viewModel.audio.stopAndClear() }) {
                             Icon(Icons.Filled.Stop, contentDescription = s.stop, tint = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f))
                         }
                     }
+                }
+            }
+        }
+
+        // Quick Surah audio selector
+        item {
+            Text(
+                pickLang(lang, "تشغيل سريع لسورة", "Lecture rapide d'une sourate", "Quick Surah playback", "Reproducción rápida de sura"),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(6.dp))
+            val quickSurahs = listOf(1, 2, 18, 36, 55, 56, 67, 78, 87, 112, 113, 114)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(quickSurahs, key = { "qsur_$it" }) { num ->
+                    val meta = QuranCatalog.surahByNumber(num) ?: return@items
+                    val label = if (lang == AppLanguage.AR) {
+                        fmt("${meta.number}. ${meta.nameArabic}")
+                    } else {
+                        fmt("${meta.number}. ${meta.nameLatin}")
+                    }
+                    FilterChip(
+                        selected = audioState.hasActiveTrack && audioState.surahNumber == num,
+                        onClick = { viewModel.audio.playSurah(num, settings.activeReciterId) },
+                        label = { Text(label) }
+                    )
                 }
             }
         }
@@ -210,20 +288,31 @@ fun AudioPlayerScreen(
                     FilterChip(
                         selected = settings.playbackSpeed == spd,
                         onClick = { viewModel.setPlaybackSpeed(spd) },
-                        label = { Text("${spd}x") }
+                        label = { Text(fmt("${spd}×")) }
                     )
                 }
             }
             Spacer(Modifier.height(8.dp))
+            val timerRemText = if (audioState.sleepTimerRemainingSec > 0) {
+                val m = audioState.sleepTimerRemainingSec / 60
+                val sec = audioState.sleepTimerRemainingSec % 60
+                fmt(pickLang(lang, " ($m د $sec ث)", " (${m}m ${sec}s)", " (${m}m ${sec}s)", " (${m}m ${sec}s)"))
+            } else ""
             Text(
-                "${s.sleepTimer}${if (audioState.sleepTimerRemainingSec > 0) " (${audioState.sleepTimerRemainingSec / 60}m ${audioState.sleepTimerRemainingSec % 60}s)" else ""}",
+                "${s.sleepTimer}$timerRemText",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(0 to "Off", 10 to "10m", 20 to "20m", 30 to "30m").forEach { (min, label) ->
+                listOf(
+                    0 to pickLang(lang, "إيقاف", "Arrêt", "Off", "Apagado"),
+                    10 to fmt(pickLang(lang, "10 د", "10m", "10m", "10m")),
+                    20 to fmt(pickLang(lang, "20 د", "20m", "20m", "20m")),
+                    30 to fmt(pickLang(lang, "30 د", "30m", "30m", "30m"))
+                ).forEach { (min, label) ->
                     FilterChip(
-                        selected = (min == 0 && audioState.sleepTimerRemainingSec == 0),
+                        selected = (min == 0 && audioState.sleepTimerRemainingSec == 0) ||
+                            (min > 0 && audioState.sleepTimerRemainingSec in ((min - 1) * 60 + 1)..(min * 60)),
                         onClick = { viewModel.audio.setSleepTimer(min) },
                         label = { Text(label) }
                     )
@@ -251,9 +340,13 @@ fun AudioPlayerScreen(
             ) {
                 Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("${reciter.nameLatin} · ${reciter.nameArabic}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(reciter.description(settings.language), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(reciter.rightsNote, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            text = if (lang == AppLanguage.AR) reciter.nameArabic else "${reciter.nameLatin} · ${reciter.nameArabic}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(reciter.description(lang), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(reciter.rightsNoteLabel(lang), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     }
                     if (selected) {
                         Spacer(Modifier.width(8.dp))

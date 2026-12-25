@@ -55,6 +55,7 @@ import com.example.data.preferences.UserSettings
 import com.example.i18n.pickLang
 import com.example.ui.RafiqViewModel
 import com.example.ui.components.ProvenancePill
+import com.example.ui.components.formatLocalizedDigits
 
 /**
  * Live read-only Al-Maktaba Al-Shamela MCP (https://mcp.shamela.ws) search & reader panel.
@@ -69,6 +70,7 @@ fun ShamelaTabContent(
 ) {
     val context = LocalContext.current
     val lang = settings.language
+    val arabicDigits = settings.useArabicIndicNumerals
     val hits by viewModel.shamelaHits.collectAsStateWithLifecycle()
     val loading by viewModel.shamelaLoading.collectAsStateWithLifecycle()
     val error by viewModel.shamelaError.collectAsStateWithLifecycle()
@@ -101,18 +103,22 @@ fun ShamelaTabContent(
                         lang,
                         "المكتبة الشاملة — اتصال مباشر",
                         "Al-Maktaba Al-Shamela — Serveur officiel",
-                        "Al-Maktaba Al-Shamela — Official Server"
+                        "Al-Maktaba Al-Shamela — Official Server",
+                        "Al-Maktaba Al-Shamela — Servidor oficial"
                     ),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
+                val p5 = formatLocalizedDigits("5", arabicDigits)
+                val p10 = formatLocalizedDigits("10", arabicDigits)
                 Text(
                     text = pickLang(
                         lang,
-                        "ابحث مباشرة في المكتبة الشاملة وافتح الصفحات، مع إمكانية حفظ صفحة أو 5 أو 10 صفحات متتالية للقراءة دون إنترنت داخل مكتبتك.",
-                        "Recherche directe sur mcp.shamela.ws (sans clé API). Ouvrez les pages et enregistrez 1, 5 ou 10 pages consécutives hors ligne dans votre Bibliothèque.",
-                        "Live search on mcp.shamela.ws (no API key). Open pages and save 1, 5, or 10 consecutive pages offline into your Library."
+                        "ابحث مباشرة في المكتبة الشاملة وافتح الصفحات، مع إمكانية حفظ صفحة أو $p5 أو $p10 صفحات متتالية للقراءة دون إنترنت داخل مكتبتك.",
+                        "Recherche directe sur mcp.shamela.ws (sans clé API). Ouvrez les pages et enregistrez 1, $p5 ou $p10 pages consécutives hors ligne dans votre Bibliothèque.",
+                        "Live search on mcp.shamela.ws (no API key). Open pages and save 1, $p5, or $p10 consecutive pages offline into your Library.",
+                        "Búsqueda directa en mcp.shamela.ws (sin clave API). Abre páginas y guarda 1, $p5 o $p10 páginas seguidas en tu Biblioteca sin conexión."
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface
@@ -132,14 +138,14 @@ fun ShamelaTabContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = pickLang(lang, "تم حفظ الصفحات في مكتبتك", "Extrait Shamela prêt hors ligne", "Shamela excerpt saved offline"),
+                        text = pickLang(lang, "تم حفظ الصفحات في مكتبتك", "Extrait Shamela prêt hors ligne", "Shamela excerpt saved offline", "Extracto guardado sin conexión"),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = { lastSavedBookId?.let(onOpenSavedBook) }) {
-                        Text(pickLang(lang, "افتح القارئ", "Lire", "Read"))
+                        Text(pickLang(lang, "افتح القارئ", "Lire", "Read", "Leer"))
                     }
                 }
             }
@@ -149,7 +155,7 @@ fun ShamelaTabContent(
             value = queryText,
             onValueChange = { queryText = it },
             label = {
-                Text(pickLang(lang, "عبارة البحث بالعربية", "Recherche arabe", "Arabic search query"))
+                Text(pickLang(lang, "عبارة البحث بالعربية", "Recherche arabe", "Arabic search query", "Consulta en árabe"))
             },
             modifier = Modifier
                 .fillMaxWidth()
@@ -174,7 +180,7 @@ fun ShamelaTabContent(
             OutlinedTextField(
                 value = authorFilter,
                 onValueChange = { authorFilter = it },
-                label = { Text(pickLang(lang, "المؤلف (اختياري)", "Auteur (opt.)", "Author (opt.)")) },
+                label = { Text(pickLang(lang, "المؤلف (اختياري)", "Auteur (opt.)", "Author (opt.)", "Autor (opc.)")) },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp)
@@ -182,7 +188,7 @@ fun ShamelaTabContent(
             OutlinedTextField(
                 value = bookFilter,
                 onValueChange = { bookFilter = it },
-                label = { Text(pickLang(lang, "الكتاب (اختياري)", "Livre (opt.)", "Book (opt.)")) },
+                label = { Text(pickLang(lang, "الكتاب (اختياري)", "Livre (opt.)", "Book (opt.)", "Libro (opc.)")) },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp)
@@ -204,11 +210,11 @@ fun ShamelaTabContent(
                     color = MaterialTheme.colorScheme.onPrimary
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(pickLang(lang, "جارٍ البحث…", "Recherche en cours…", "Searching…"))
+                Text(pickLang(lang, "جارٍ البحث…", "Recherche en cours…", "Searching…", "Buscando…"))
             } else {
                 Icon(Icons.Filled.Search, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text(pickLang(lang, "بحث في المكتبة الشاملة", "Rechercher dans Al-Shamela", "Search Al-Shamela"))
+                Text(pickLang(lang, "بحث في المكتبة الشاملة", "Rechercher dans Al-Shamela", "Search Al-Shamela", "Buscar en Al-Shamela"))
             }
         }
 
@@ -221,13 +227,13 @@ fun ShamelaTabContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = error.orEmpty(),
+                        text = formatLocalizedDigits(error.orEmpty(), arabicDigits),
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = { viewModel.searchShamela(queryText, authorFilter, bookFilter) }) {
-                        Text(pickLang(lang, "إعادة المحاولة", "Réessayer", "Retry"))
+                        Text(pickLang(lang, "إعادة المحاولة", "Réessayer", "Retry", "Reintentar"))
                     }
                 }
             }
@@ -235,6 +241,8 @@ fun ShamelaTabContent(
 
         // Integrated RTL Page Viewer with 1 / 5 / 10 page offline download
         activePage?.let { page ->
+            val bIdTxt = formatLocalizedDigits(page.bookId.toString(), arabicDigits)
+            val pIdTxt = formatLocalizedDigits(page.pageId.toString(), arabicDigits)
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -244,7 +252,7 @@ fun ShamelaTabContent(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                page.citationLabel,
+                                formatLocalizedDigits(page.citationLabel, arabicDigits),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -252,22 +260,26 @@ fun ShamelaTabContent(
                             Text(
                                 pickLang(
                                     lang,
-                                    "كتاب #${page.bookId} · صفحة #${page.pageId}",
-                                    "Livre #${page.bookId} · Page #${page.pageId}",
-                                    "Book #${page.bookId} · Page #${page.pageId}"
+                                    "كتاب $bIdTxt · صفحة $pIdTxt",
+                                    "Livre #$bIdTxt · Page #$pIdTxt",
+                                    "Book #$bIdTxt · Page #$pIdTxt",
+                                    "Libro #$bIdTxt · Página #$pIdTxt"
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         IconButton(onClick = { viewModel.closeShamelaPage() }) {
-                            Icon(Icons.Filled.Close, contentDescription = pickLang(lang, "إغلاق", "Fermer", "Close"))
+                            Icon(Icons.Filled.Close, contentDescription = pickLang(lang, "إغلاق", "Fermer", "Close", "Cerrar"))
                         }
                     }
 
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                         Text(
-                            text = page.text.ifBlank { pickLang(lang, "(صفحة فارغة)", "(Page vide)", "(Empty page)") },
+                            text = formatLocalizedDigits(
+                                page.text.ifBlank { pickLang(lang, "(صفحة فارغة)", "(Page vide)", "(Empty page)", "(Página vacía)") },
+                                arabicDigits
+                            ),
                             fontFamily = settings.arabicFont.toFontFamily(),
                             fontSize = (settings.arabicFontSizeSp * 0.78f).coerceIn(16f, 30f).sp,
                             lineHeight = (settings.arabicFontSizeSp * 1.45f).coerceIn(26f, 52f).sp,
@@ -282,14 +294,14 @@ fun ShamelaTabContent(
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null)
-                            Text(pickLang(lang, "السابقة", "Préc.", "Prev"))
+                            Text(pickLang(lang, "السابقة", "Préc.", "Prev", "Ant."))
                         }
                         OutlinedButton(
                             onClick = { page.nextPageId?.let { viewModel.openShamelaPage(page.bookId, it) } },
                             enabled = page.nextPageId != null && !loading,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text(pickLang(lang, "التالية", "Suiv.", "Next"))
+                            Text(pickLang(lang, "التالية", "Suiv.", "Next", "Sig."))
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                         }
                     }
@@ -302,22 +314,26 @@ fun ShamelaTabContent(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = saveProgress.orEmpty(),
+                                text = formatLocalizedDigits(saveProgress.orEmpty(), arabicDigits),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.weight(1f)
                             )
                             TextButton(onClick = { viewModel.cancelShamelaBatchSave() }) {
-                                Text(pickLang(lang, "إلغاء", "Annuler", "Cancel"))
+                                Text(pickLang(lang, "إلغاء", "Annuler", "Cancel", "Cancelar"))
                             }
                         }
                     } else {
+                        val s1 = formatLocalizedDigits("1", arabicDigits)
+                        val s5 = formatLocalizedDigits("5", arabicDigits)
+                        val s10 = formatLocalizedDigits("10", arabicDigits)
                         Text(
                             text = pickLang(
                                 lang,
                                 "حفظ للقراءة دون إنترنت:",
                                 "Enregistrer hors ligne :",
-                                "Save for offline reading:"
+                                "Save for offline reading:",
+                                "Guardar para leer sin conexión:"
                             ),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold
@@ -329,19 +345,19 @@ fun ShamelaTabContent(
                             ) {
                                 Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text(pickLang(lang, "1 ص", "1 p.", "1 p."))
+                                Text(pickLang(lang, "$s1 ص", "$s1 p.", "$s1 p.", "$s1 p."))
                             }
                             OutlinedButton(
                                 onClick = { viewModel.saveShamelaPagesOffline(page, 5) },
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text(pickLang(lang, "5 ص", "5 p.", "5 p."))
+                                Text(pickLang(lang, "$s5 ص", "$s5 p.", "$s5 p.", "$s5 p."))
                             }
                             OutlinedButton(
                                 onClick = { viewModel.saveShamelaPagesOffline(page, 10) },
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text(pickLang(lang, "10 ص", "10 p.", "10 p."))
+                                Text(pickLang(lang, "$s10 ص", "$s10 p.", "$s10 p.", "$s10 p."))
                             }
                             OutlinedButton(
                                 onClick = {
@@ -353,7 +369,7 @@ fun ShamelaTabContent(
                             ) {
                                 Icon(
                                     Icons.AutoMirrored.Filled.OpenInNew,
-                                    contentDescription = pickLang(lang, "فتح في الموقع الرسمي", "Ouvrir sur shamela.ws", "Open on shamela.ws"),
+                                    contentDescription = pickLang(lang, "فتح في الموقع الرسمي", "Ouvrir sur shamela.ws", "Open on shamela.ws", "Abrir en shamela.ws"),
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -365,17 +381,21 @@ fun ShamelaTabContent(
 
         // Results list
         if (hits.isNotEmpty()) {
+            val hitsTxt = formatLocalizedDigits(hits.size.toString(), arabicDigits)
             Text(
                 text = pickLang(
                     lang,
-                    "${hits.size} نتيجة مطابقة",
-                    "${hits.size} extrait(s) trouvé(s)",
-                    "${hits.size} excerpt(s) found"
+                    "$hitsTxt نتيجة مطابقة",
+                    "$hitsTxt extrait(s) trouvé(s)",
+                    "$hitsTxt excerpt(s) found",
+                    "$hitsTxt resultado(s) encontrado(s)"
                 ),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold
             )
             hits.forEach { hit ->
+                val hb = formatLocalizedDigits(hit.bookId.toString(), arabicDigits)
+                val hp = formatLocalizedDigits(hit.pageId.toString(), arabicDigits)
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -391,17 +411,17 @@ fun ShamelaTabContent(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                hit.citationLabel,
+                                formatLocalizedDigits(hit.citationLabel, arabicDigits),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.weight(1f)
                             )
-                            ProvenancePill(text = "#${hit.bookId}:${hit.pageId}")
+                            ProvenancePill(text = "$hb:$hp")
                         }
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                             Text(
-                                text = hit.text,
+                                text = formatLocalizedDigits(hit.text, arabicDigits),
                                 fontFamily = settings.arabicFont.toFontFamily(),
                                 fontSize = 18.sp,
                                 lineHeight = 30.sp,
@@ -414,7 +434,8 @@ fun ShamelaTabContent(
                                 lang,
                                 "اضغط لقراءة الصفحة كاملة وحفظها",
                                 "Appuyer pour ouvrir la page complète",
-                                "Tap to open the full page"
+                                "Tap to open the full page",
+                                "Toca para abrir la página completa"
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.secondary
@@ -428,7 +449,8 @@ fun ShamelaTabContent(
                     lang,
                     "نصيحة: اختر موضوعاً أعلاه أو اكتب عبارة عربية بدون تشكيل للحصول على نتائج دقيقة.",
                     "Astuce : choisissez un thème ou saisissez une phrase arabe sans voyelles.",
-                    "Tip: pick a topic above or type an Arabic phrase without diacritics."
+                    "Tip: pick a topic above or type an Arabic phrase without diacritics.",
+                    "Consejo: elige un tema o escribe una frase en árabe sin diacríticos."
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

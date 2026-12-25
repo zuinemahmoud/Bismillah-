@@ -14,6 +14,22 @@ data class LibraryCategoryInfo(
         AppLanguage.AR -> labelAr
         AppLanguage.FR -> labelFr
         AppLanguage.EN -> labelEn
+        AppLanguage.ES -> when (id) {
+            "quran_sciences" -> "Corán y ciencias"
+            "tafsir" -> "Tafsir"
+            "hadith" -> "Hadiz"
+            "hadith_sciences" -> "Ciencias del hadiz"
+            "fiqh" -> "Fiqh"
+            "aqida" -> "Aqida"
+            "sira_history" -> "Sira e historia"
+            "biographies" -> "Biografías"
+            "arabic_lang" -> "Lengua árabe"
+            "grammar" -> "Gramática y morfología"
+            "literature" -> "Literatura árabe"
+            "spirituality" -> "Espiritualidad y ética"
+            "dictionaries" -> "Diccionarios"
+            else -> "Obras de referencia"
+        }
     }
 }
 
@@ -31,7 +47,87 @@ data class LibrarySourceInfo(
     val allowRedistribution: String,
     val technicalLimits: String,
     val integrationMethod: String,
-)
+) {
+    fun localizedName(lang: AppLanguage): String = if (lang == AppLanguage.AR) {
+        when (id) {
+            "shamela" -> "المكتبة الشاملة"
+            "openiti" -> "مبادرة النصوص الإسلامية المفتوحة"
+            "archive" -> "أرشيف الإنترنت المفتوح"
+            "wikisource" -> "ويكي مصدر العربي"
+            "quranic_corpus" -> "المدونة الصرفية للقرآن الكريم"
+            "rafiq_core" -> "بسم الله — الكتب المدمجة"
+            else -> name
+        }
+    } else name
+
+    fun localizedContentType(lang: AppLanguage): String = when (lang) {
+        AppLanguage.AR -> when (id) {
+            "shamela" -> "أمهات كتب التفسير والحديث والفقه واللغة والتاريخ"
+            "openiti" -> "مدونة رقمية للنصوص الإسلامية والعربية التراثية"
+            "archive" -> "مصورات الكتب التراثية والمخطوطات والطبعات الحرة"
+            "wikisource" -> "نصوص تراثية محققة ومفتوحة المصدر"
+            "quranic_corpus" -> "الصرف والإعراب وشجرة الجمل ومعاني المفردات القرآنية"
+            else -> "مقتطفات موثقة وملخصات تعليمية في الملك العام"
+        }
+        AppLanguage.ES -> when (id) {
+            "shamela" -> "Obras clásicas islámicas, tafsir, hadiz, fiqh, lengua e historia"
+            "openiti" -> "Corpus académico abierto de textos islámicos y árabes clásicos"
+            "archive" -> "Obras digitalizadas, manuscritos y ediciones de acceso abierto"
+            "wikisource" -> "Textos clásicos libres revisados de forma colaborativa"
+            "quranic_corpus" -> "Morfología, lemas, sintaxis y ontología del Corán"
+            else -> "Extractos verificados y síntesis educativas de dominio público"
+        }
+        else -> contentType
+    }
+
+    fun localizedLanguages(lang: AppLanguage): String = when (lang) {
+        AppLanguage.AR -> when (id) {
+            "shamela" -> "العربية"
+            "openiti" -> "العربية والفارسية"
+            "quranic_corpus" -> "العربية والإنجليزية"
+            else -> "العربية والفرنسية والإنجليزية"
+        }
+        AppLanguage.ES -> when (id) {
+            "shamela" -> "Árabe"
+            "openiti" -> "Árabe, Persa"
+            "quranic_corpus" -> "Árabe, Inglés"
+            else -> "Árabe, Francés, Inglés"
+        }
+        else -> languages
+    }
+
+    fun localizedFormats(lang: AppLanguage): String = when (lang) {
+        AppLanguage.AR -> when (id) {
+            "shamela" -> "قواعد بيانات محلية وصيغ الشاملة"
+            "openiti" -> "نصوص مرقّمة وبيانات وصفية"
+            "archive" -> "مستندات مصوّرة وكتب إلكترونية ونصوص"
+            "wikisource" -> "صفحات ويب ونصوص وكتب إلكترونية"
+            "quranic_corpus" -> "بيانات صرفية مجدولة"
+            else -> "قاعدة محلية مفهرسة دون اتصال"
+        }
+        else -> formats
+    }
+
+    fun localizedLicense(lang: AppLanguage): String = when (lang) {
+        AppLanguage.AR -> when (id) {
+            "shamela" -> "نصوص التراث في الملك العام مع احترام حقوق التحقيق للطبعات الحديثة"
+            "openiti" -> "وصول مفتوح وفق رخصة كل ملف"
+            "archive" -> "تختلف الرخصة حسب كل كتاب ويجب التحقق منها"
+            "wikisource" -> "رخصة مشاع إبداعي والملك العام"
+            "quranic_corpus" -> "رخصة مفتوحة مع الإشارة إلى المصدر دون تعديل"
+            else -> "ملك عام وتلخيص تعليمي موثّق"
+        }
+        AppLanguage.ES -> when (id) {
+            "shamela" -> "Patrimonio clásico en dominio público; ediciones modernas sujetas a derechos"
+            "openiti" -> "Acceso abierto / licencias Creative Commons por archivo"
+            "archive" -> "Variable según cada documento (verificación obligatoria)"
+            "wikisource" -> "CC BY-SA 4.0 / Dominio público"
+            "quranic_corpus" -> "GNU GPL — atribución obligatoria y enlace"
+            else -> "Dominio público / síntesis educativa verificada"
+        }
+        else -> license
+    }
+}
 
 object LibraryCatalog {
 

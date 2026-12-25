@@ -98,7 +98,7 @@ enum class ThemePalette(
         suggestedMode = ThemeMode.DARK
     ),
     PURE_OLED(
-        "pure_oled", "Noir Pur AMOLED", "Pure Black AMOLED", "أسود AMOLED",
+        "pure_oled", "Noir Pur AMOLED", "Pure Black AMOLED", "أسود فائق التوفير",
         "Noir intégral économe en batterie", "True black battery saver", "أسود خالص لتوفير البطارية",
         0xFF0A0A0A, 0xFF88CBAF, 0xFF050606,
         suggestedMode = ThemeMode.OLED
@@ -119,12 +119,44 @@ enum class ThemePalette(
     fun label(lang: String): String = when (lang) {
         "ar" -> labelAr
         "en" -> labelEn
+        "es" -> when (this) {
+            MUSHAF_CREAM -> "Crema Mushaf"
+            SAGE_GREEN -> "Verde Marroquí"
+            OLIVE -> "Olivo"
+            SOFT_BLUE -> "Azul Andalusí"
+            CHEFCHAOUEN -> "Azul Chauen"
+            SAHARA_SAND -> "Arena del Sáhara"
+            SOFT_BROWN -> "Marrón Cálido"
+            SOFT_ORANGE -> "Tierra de Marrakech"
+            SEPIA -> "Sepia Manuscrito"
+            LAVENDER -> "Lavanda"
+            MIDNIGHT -> "Noche de Medina"
+            PURE_OLED -> "Negro Puro"
+            LIGHT_CLASSIC -> "Claro Clásico"
+            DARK_CLASSIC -> "Oscuro Clásico"
+        }
         else -> labelFr
     }
 
     fun description(lang: String): String = when (lang) {
         "ar" -> descriptionAr
         "en" -> descriptionEn
+        "es" -> when (this) {
+            MUSHAF_CREAM -> "Papel marfil clásico y oro antiguo"
+            SAGE_GREEN -> "Zellige esmeralda, salvia y crema"
+            OLIVE -> "Hoja de olivo, musgo y lino"
+            SOFT_BLUE -> "Azul de Fez, pizarra suave y pergamino"
+            CHEFCHAOUEN -> "Azul brillante y blanco cal"
+            SAHARA_SAND -> "Duna dorada, ocre suave y marfil"
+            SOFT_BROWN -> "Avellana, cedro del Atlas y beige"
+            SOFT_ORANGE -> "Terracota suave, albaricoque y marfil"
+            SEPIA -> "Pergamino antiguo y tinta sepia"
+            LAVENDER -> "Lavanda relajante, ciruela y perla"
+            MIDNIGHT -> "Índigo nocturno y dorado suave"
+            PURE_OLED -> "Negro puro para ahorrar batería"
+            LIGHT_CLASSIC -> "Blanco nítido y esmeralda sutil"
+            DARK_CLASSIC -> "Carbón sereno y salvia luminosa"
+        }
         else -> descriptionFr
     }
 
@@ -282,10 +314,10 @@ private val PaletteTokenMap: Map<ThemePalette, PaletteTokens> = mapOf(
         Color(0xFF12101A), Color(0xFF242030), Color(0xFFECE8F4), Color(0xFF181522), Color(0xFFAA99D2),
     ),
     ThemePalette.MIDNIGHT to PaletteTokens(
-        Color(0xFF283A63), Color(0xFFD6E0F5), Color(0xFF0E1B3A), Color(0xFF8C7238),
+        Color(0xFF283A63), Color(0xFFD6E0F5), Color(0xFF0E1B3A), Color(0xFFD4A024),
         Color(0xFFF4F6FB), Color(0xFFE2E6F0), Color(0xFF141A29), Color(0xFFF8F9FD), Color(0xFF9E8349),
-        Color(0xFF9BB4EC), Color(0xFF0D2047), Color(0xFF1D325D), Color(0xFFDCE6FA), Color(0xFFDCC078),
-        Color(0xFF0D1320), Color(0xFF1C2538), Color(0xFFE3E8F4), Color(0xFF121927), Color(0xFFD4B56A),
+        Color(0xFFE2B43B), Color(0xFF181408), Color(0xFF222230), Color(0xFFF7E5B2), Color(0xFFD4A024),
+        Color(0xFF121218), Color(0xFF1C1C26), Color(0xFFEDEDF2), Color(0xFF10131C), Color(0xFFD4A024),
     ),
     ThemePalette.PURE_OLED to PaletteTokens(
         Color(0xFF255B4B), Color(0xFFD2E5DB), Color(0xFF0E2B22), Color(0xFF526E65),

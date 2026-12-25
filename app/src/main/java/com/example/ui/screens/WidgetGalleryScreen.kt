@@ -68,13 +68,17 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.catalog.IslamicCatalogExtras
 import com.example.data.preferences.UserSettings
 import com.example.domain.DailyPrayerTimes
 import com.example.domain.PrayerName
 import com.example.i18n.AppLanguage
 import com.example.i18n.pickLang
+import com.example.ui.components.formatLocalizedDigits
 import com.example.widget.AdhkarWidgetProvider
 import com.example.widget.AlFaqihWidgetProvider
+import com.example.widget.PrayerCircleWidgetProvider
+import com.example.widget.PrayerCompactWidgetProvider
 import com.example.widget.PrayerWidgetProvider
 import com.example.widget.QuranResumeWidgetProvider
 import com.example.widget.TasbihWidgetProvider
@@ -86,48 +90,71 @@ private data class WidgetSpec(
     val titleAr: String,
     val titleFr: String,
     val titleEn: String,
+    val titleEs: String,
     val descAr: String,
     val descFr: String,
     val descEn: String,
+    val descEs: String,
     val sizeLabel: String,
     val providerClass: Class<*>,
 )
 
 private val BismillahWidgetSpecs = listOf(
     WidgetSpec(
-        "prayer", "مواقيت الصلاة التفاعلي الزجاجي", "Widget Prière Glass Interactif", "Interactive Glass Prayer Widget",
+        "prayer", "مواقيت الصلاة التفاعلي الزجاجي", "Widget Prière Glass Interactif", "Interactive Glass Prayer Widget", "Widget de Oración Cristal Interactivo",
         "شفاف بزخارف إسلامية متحركة، عدّ تنازلي مباشر بالثواني وأزرار سريعة (القرآن، القبلة، الرفيق، التسبيح، الشفافية والتحديث).",
         "Transparent avec motifs islamiques animés, compte à rebours en direct et raccourcis rapides.",
         "Transparent with animated Islamic motifs, live ticking countdown, and quick-action pills.",
+        "Transparente con motivos islámicos animados, cuenta regresiva en vivo y accesos rápidos.",
         "4×2", PrayerWidgetProvider::class.java
     ),
     WidgetSpec(
-        "quran", "متابعة قراءة القرآن", "Reprise Coran", "Quran Resume",
+        "quran", "متابعة قراءة القرآن", "Reprise Coran", "Quran Resume", "Continuar Corán",
         "شفاف بزخارف متحركة يظهر آخر سورة وآية والصفحة لحفص فقط مع فتح مباشر.",
         "Transparent avec motifs animés : dernière sourate et verset (page Hafs uniquement).",
         "Transparent with animated motifs: last Surah and verse (Hafs page only).",
+        "Transparente con motivos animados: última sura y aleya (página Hafs únicamente).",
         "4×2", QuranResumeWidgetProvider::class.java
     ),
     WidgetSpec(
-        "tasbih", "التسبيح التفاعلي", "Tasbih Interactif", "Interactive Tasbih",
+        "tasbih", "التسبيح التفاعلي", "Tasbih Interactif", "Interactive Tasbih", "Tasbih Interactivo",
         "أزرار +1 وتبديل الذكر (⇄) وإعادة الضبط (↺) تحفظ مباشرة في التطبيق.",
         "Boutons +1, changer le dhikr (⇄) et réinitialiser (↺) synchronisés immédiatement.",
         "+1, cycle dhikr (⇄), and reset (↺) persisted immediately.",
+        "Botones +1, cambiar dhikr (⇄) y reiniciar (↺) guardados al instante.",
         "2×2", TasbihWidgetProvider::class.java
     ),
     WidgetSpec(
-        "adhkar", "أذكار اللحظة", "Adhkar du moment", "Adhkar of the Hour",
+        "adhkar", "أذكار اللحظة", "Adhkar du moment", "Adhkar of the Hour", "Adhkar del momento",
         "تحديث تلقائي بين أذكار الصباح والمساء والنوم بمصادرها مع خلفية زجاجية.",
         "Affiche automatiquement matin, soir ou sommeil avec source sur fond vitré.",
         "Automatically displays morning, evening, or sleep dhikr with citation.",
+        "Muestra automáticamente los adhkar de mañana, tarde o sueño con su fuente.",
         "4×2", AdhkarWidgetProvider::class.java
     ),
     WidgetSpec(
-        "faqih", "الوصول السريع للفقيه", "Accès rapide Al-Faqih", "Al-Faqih Quick Access",
+        "faqih", "الوصول السريع للفقيه", "Accès rapide Al-Faqih", "Al-Faqih Quick Access", "Acceso rápido a Al-Faqih",
         "اختصار زجاجي مباشر دون تشغيل الميكروفون تلقائيًا.",
         "Raccourci vitré direct vers Al-Faqih (micro jamais activé seul).",
         "Direct glass shortcut to Al-Faqih (mic never starts automatically).",
+        "Acceso directo de cristal a Al-Faqih (el micrófono nunca se activa solo).",
         "3×1", AlFaqihWidgetProvider::class.java
+    ),
+    WidgetSpec(
+        "prayer_compact", "شريط الصلاة المدمج والعد التنازلي", "Bandeau Prière Compact", "Compact Prayer Progress Strip", "Barra Compacta de Oración",
+        "شريط شفاف 4×1 يعرض الصلاة القادمة وشريط التقدم الذهبي وبطاقة التاريخ الهجري.",
+        "Bandeau vitré 4×1 : prochaine prière, barre de progression dorée et date Hégirienne.",
+        "4×1 split strip with next prayer, gold elapsed progress bar, and Hijri badge.",
+        "Barra de cristal 4×1 con próxima oración, barra de progreso dorada y fecha hégira.",
+        "4×1", PrayerCompactWidgetProvider::class.java
+    ),
+    WidgetSpec(
+        "prayer_circle", "ساعة الصلاة الدائرية الزجاجية", "Horloge Circulaire Prière", "Circular Prayer Clock", "Reloj Circular de Oración",
+        "ودجت دائري 3×3 مع حلقة تقدم ذهبية وساعة مباشرة وتاريخ هجري وزخارف متحركة.",
+        "Widget circulaire 3×3 avec anneau doré de progression, heure en direct et date Hégirienne.",
+        "3×3 circular glass clock with outer gold progress arc, live time, and Hijri date.",
+        "Widget circular 3×3 con anillo dorado de progreso, hora en vivo y fecha hégira.",
+        "3×3", PrayerCircleWidgetProvider::class.java
     ),
 )
 
@@ -172,23 +199,37 @@ fun WidgetGalleryScreen(
         WidgetStyleHelper.THEME_MIDNIGHT -> Color(0xFF101B2E)
         WidgetStyleHelper.THEME_GOLD -> Color(0xFF3B2B14)
         WidgetStyleHelper.THEME_PEARL -> Color(0xFFF4EFE6)
+        WidgetStyleHelper.THEME_OBSIDIAN_GOLD -> Color(0xFF171A24)
         else -> Color(0xFF0B4F3F)
     }
     val fgPrimary = if (settings.widgetThemeKey == WidgetStyleHelper.THEME_PEARL) Color(0xFF183229) else Color.White
     val fgAccent = if (settings.widgetThemeKey == WidgetStyleHelper.THEME_PEARL) Color(0xFF8C6214) else Color(0xFFDFB753)
 
+    val arabicDigits = settings.useArabicIndicNumerals
+    val activeCity = remember(settings.selectedCityId) {
+        IslamicCatalogExtras.allCities.find { it.id == settings.selectedCityId }
+            ?: IslamicCatalogExtras.allCities.first()
+    }
     val nextPair = prayerTimes?.nextPrayer(nowMs)
     val remSec = if (nextPair != null) ((nextPair.second - nowMs).coerceAtLeast(0L) / 1000L) else 4952L
-    val countdownText = "%02d:%02d:%02d".format(remSec / 3600, (remSec % 3600) / 60, remSec % 60)
+    val countdownText = formatLocalizedDigits("%02d:%02d:%02d".format(remSec / 3600, (remSec % 3600) / 60, remSec % 60), arabicDigits)
+    val shortCountdownText = formatLocalizedDigits(
+        if (lang == AppLanguage.AR) "${remSec / 3600} س ${(remSec % 3600) / 60} د"
+        else "${remSec / 3600}h ${(remSec % 3600) / 60}m",
+        arabicDigits
+    )
     val nextLabel = when (nextPair?.first) {
-        PrayerName.FAJR -> pickLang(lang, "الفجر", "Fajr", "Fajr")
-        PrayerName.DHUHR -> pickLang(lang, "الظهر", "Dhuhr", "Dhuhr")
-        PrayerName.ASR -> pickLang(lang, "العصر", "Asr", "Asr")
-        PrayerName.MAGHRIB -> pickLang(lang, "المغرب", "Maghrib", "Maghrib")
-        PrayerName.ISHA -> pickLang(lang, "العشاء", "Isha", "Isha")
-        else -> pickLang(lang, "الظهر", "Dhuhr", "Dhuhr")
+        PrayerName.FAJR -> pickLang(lang, "الفجر", "Fajr", "Fajr", "Fajr")
+        PrayerName.DHUHR -> pickLang(lang, "الظهر", "Dhuhr", "Dhuhr", "Dhuhr")
+        PrayerName.ASR -> pickLang(lang, "العصر", "Asr", "Asr", "Asr")
+        PrayerName.MAGHRIB -> pickLang(lang, "المغرب", "Maghrib", "Maghrib", "Maghrib")
+        PrayerName.ISHA -> pickLang(lang, "العشاء", "Isha", "Isha", "Isha")
+        else -> pickLang(lang, "الظهر", "Dhuhr", "Dhuhr", "Dhuhr")
     }
-    val nextTimeText = if (nextPair != null && prayerTimes != null) prayerTimes.formatTime(nextPair.second) else "12:30"
+    val nextTimeText = formatLocalizedDigits(
+        if (nextPair != null && prayerTimes != null) prayerTimes.formatTime(nextPair.second) else "12:30",
+        arabicDigits
+    )
 
     Column(
         modifier = Modifier
@@ -201,21 +242,21 @@ fun WidgetGalleryScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = pickLang(lang, "رجوع", "Retour", "Back"))
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = pickLang(lang, "رجوع", "Retour", "Back", "Volver"))
                 }
                 Icon(Icons.Filled.Widgets, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = pickLang(lang, "استوديو ودجات الشاشة الرئيسية", "Studio de Widgets", "Widget Studio"),
+                    text = pickLang(lang, "استوديو ودجات الشاشة الرئيسية", "Studio de Widgets", "Widget Studio", "Estudio de Widgets"),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = {
                     onRefreshWidgets()
-                    feedback = pickLang(lang, "تم تحديث جميع الودجات فورًا.", "Tous les widgets ont été actualisés.", "All widgets refreshed.")
+                    feedback = pickLang(lang, "تم تحديث جميع الودجات فورًا.", "Tous les widgets ont été actualisés.", "All widgets refreshed.", "Todos los widgets actualizados.")
                 }) {
-                    Icon(Icons.Filled.Refresh, contentDescription = pickLang(lang, "تحديث", "Actualiser", "Refresh"))
+                    Icon(Icons.Filled.Refresh, contentDescription = pickLang(lang, "تحديث", "Actualiser", "Refresh", "Actualizar"))
                 }
             }
         }
@@ -297,7 +338,13 @@ fun WidgetGalleryScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = pickLang(lang, "بِسْمِ اللَّهِ · الرباط", "BISMILLAH · Rabat", "BISMILLAH · Rabat"),
+                                        text = pickLang(
+                                            lang,
+                                            "بِسْمِ اللَّهِ · ${activeCity.nameAr}",
+                                            "BISMILLAH · ${activeCity.nameLatin}",
+                                            "BISMILLAH · ${activeCity.nameLatin}",
+                                            "BISMILLAH · ${activeCity.nameLatin}"
+                                        ),
                                         color = fgAccent,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold
@@ -325,12 +372,12 @@ fun WidgetGalleryScreen(
                                             horizontalAlignment = Alignment.CenterHorizontally
                                         ) {
                                             Text(
-                                                pickLang(lang, "المتبقي", "Reste", "Left"),
+                                                pickLang(lang, "المتبقي", "Reste", "Left", "Restante"),
                                                 color = fgAccent,
                                                 style = MaterialTheme.typography.labelSmall
                                             )
                                             Text(
-                                                text = if (settings.widgetShowCountdownSeconds) countdownText else "${remSec / 3600}h ${(remSec % 3600) / 60}m",
+                                                text = if (settings.widgetShowCountdownSeconds) countdownText else shortCountdownText,
                                                 color = fgPrimary,
                                                 style = MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.Bold
@@ -338,15 +385,27 @@ fun WidgetGalleryScreen(
                                         }
                                     }
                                 }
+                                val previewProg = prayerTimes?.let {
+                                    WidgetStyleHelper.computeElapsedProgressPercent(it, nowMs) / 100f
+                                } ?: 0.58f
+                                androidx.compose.material3.LinearProgressIndicator(
+                                    progress = { previewProg },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(4.dp)
+                                        .clip(RoundedCornerShape(999.dp)),
+                                    color = fgAccent,
+                                    trackColor = fgPrimary.copy(alpha = 0.22f),
+                                )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     listOf(
-                                        pickLang(lang, "القرآن", "Coran", "Quran"),
-                                        pickLang(lang, "القبلة", "Qibla", "Qibla"),
-                                        pickLang(lang, "الرفيق", "Compagnon", "Companion"),
-                                        pickLang(lang, "تسبيح", "Tasbih", "Tasbih")
+                                        pickLang(lang, "القرآن", "Coran", "Quran", "Corán"),
+                                        pickLang(lang, "القبلة", "Qibla", "Qibla", "Alquibla"),
+                                        pickLang(lang, "الرفيق", "Compagnon", "Companion", "Compañero"),
+                                        pickLang(lang, "تسبيح", "Tasbih", "Tasbih", "Tasbih")
                                     ).forEach { label ->
                                         Surface(
                                             modifier = Modifier.weight(1f),
@@ -380,7 +439,7 @@ fun WidgetGalleryScreen(
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            pickLang(lang, "تخصيص الشفافية والمظهر والزخارف", "Transparence, style & motifs", "Transparency, style & motifs"),
+                            pickLang(lang, "تخصيص الشفافية والمظهر والزخارف", "Transparence, style & motifs", "Transparency, style & motifs", "Transparencia, estilo y motivos"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -389,8 +448,8 @@ fun WidgetGalleryScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(pickLang(lang, "كثافة الزجاج (الشفافية)", "Opacité du verre", "Glass opacity"), style = MaterialTheme.typography.bodySmall)
-                            Text("${settings.widgetOpacityPercent}%", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            Text(pickLang(lang, "كثافة الزجاج (الشفافية)", "Opacité du verre", "Glass opacity", "Opacidad del cristal"), style = MaterialTheme.typography.bodySmall)
+                            Text(formatLocalizedDigits("${settings.widgetOpacityPercent}%", arabicDigits), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         }
                         Slider(
                             value = settings.widgetOpacityPercent.toFloat(),
@@ -406,21 +465,22 @@ fun WidgetGalleryScreen(
                                 FilterChip(
                                     selected = settings.widgetOpacityPercent in (preset - 5)..(preset + 5),
                                     onClick = { onSetOpacity(preset) },
-                                    label = { Text("$preset%") }
+                                    label = { Text(formatLocalizedDigits("$preset%", arabicDigits)) }
                                 )
                             }
                         }
 
-                        Text(pickLang(lang, "لون الزجاج", "Teinte du verre", "Glass tint"), style = MaterialTheme.typography.bodySmall)
+                        Text(pickLang(lang, "لون الزجاج", "Teinte du verre", "Glass tint", "Tono del cristal"), style = MaterialTheme.typography.bodySmall)
                         Row(
                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             val themes = listOf(
-                                WidgetStyleHelper.THEME_EMERALD to pickLang(lang, "زمردي", "Émeraude", "Emerald"),
-                                WidgetStyleHelper.THEME_MIDNIGHT to pickLang(lang, "ليلي", "Nuit", "Midnight"),
-                                WidgetStyleHelper.THEME_GOLD to pickLang(lang, "ذهبي", "Doré", "Gold"),
-                                WidgetStyleHelper.THEME_PEARL to pickLang(lang, "لؤلؤي", "Perle", "Pearl"),
+                                WidgetStyleHelper.THEME_EMERALD to pickLang(lang, "زمردي", "Émeraude", "Emerald", "Esmeralda"),
+                                WidgetStyleHelper.THEME_OBSIDIAN_GOLD to pickLang(lang, "أوبسيديان ذهبي", "Obsidienne Or", "Obsidian Gold", "Obsidiana Dorado"),
+                                WidgetStyleHelper.THEME_MIDNIGHT to pickLang(lang, "ليلي", "Nuit", "Midnight", "Medianoche"),
+                                WidgetStyleHelper.THEME_GOLD to pickLang(lang, "ذهبي", "Doré", "Gold", "Dorado"),
+                                WidgetStyleHelper.THEME_PEARL to pickLang(lang, "لؤلؤي", "Perle", "Pearl", "Perla"),
                             )
                             themes.forEach { (key, label) ->
                                 FilterChip(
@@ -438,9 +498,9 @@ fun WidgetGalleryScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(pickLang(lang, "زخارف إسلامية متحركة", "Motifs islamiques animés", "Animated Islamic motifs"), style = MaterialTheme.typography.bodyMedium)
+                                Text(pickLang(lang, "زخارف إسلامية متحركة", "Motifs islamiques animés", "Animated Islamic motifs", "Motivos islámicos animados"), style = MaterialTheme.typography.bodyMedium)
                                 Text(
-                                    pickLang(lang, "دوران لطيف للنجمة الثمانية داخل الودجت", "Rotation douce de l'étoile géométrique", "Gentle geometric star rotation"),
+                                    pickLang(lang, "دوران لطيف للنجمة الثمانية داخل الودجت", "Rotation douce de l'étoile géométrique", "Gentle geometric star rotation", "Rotación suave de la estrella geométrica"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -458,9 +518,9 @@ fun WidgetGalleryScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(pickLang(lang, "عدّ تنازلي مباشر بالثواني", "Compte à rebours en direct (sec)", "Live ticking countdown (sec)"), style = MaterialTheme.typography.bodyMedium)
+                                Text(pickLang(lang, "عدّ تنازلي مباشر بالثواني", "Compte à rebours en direct (sec)", "Live ticking countdown (sec)", "Cuenta regresiva en vivo (seg)"), style = MaterialTheme.typography.bodyMedium)
                                 Text(
-                                    pickLang(lang, "يعرض الوقت المتبقي بدقة دون استهلاك البطارية", "Temps restant exact sans drainer la batterie", "Exact remaining time without battery drain"),
+                                    pickLang(lang, "يعرض الوقت المتبقي بدقة دون استهلاك البطارية", "Temps restant exact sans drainer la batterie", "Exact remaining time without battery drain", "Tiempo restante exacto sin consumir batería"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -497,13 +557,13 @@ fun WidgetGalleryScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = pickLang(lang, spec.titleAr, spec.titleFr, spec.titleEn),
+                                text = pickLang(lang, spec.titleAr, spec.titleFr, spec.titleEn, spec.titleEs),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
                             Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                                 Text(
-                                    text = spec.sizeLabel,
+                                    text = formatLocalizedDigits(spec.sizeLabel, arabicDigits),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -512,7 +572,7 @@ fun WidgetGalleryScreen(
                         }
 
                         Text(
-                            text = pickLang(lang, spec.descAr, spec.descFr, spec.descEn),
+                            text = formatLocalizedDigits(pickLang(lang, spec.descAr, spec.descFr, spec.descEn, spec.descEs), arabicDigits),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -525,28 +585,28 @@ fun WidgetGalleryScreen(
                                         val cn = ComponentName(context, spec.providerClass)
                                         val ok = mgr.requestPinAppWidget(cn, null, null)
                                         feedback = if (ok) {
-                                            pickLang(lang, "تم إرسال طلب إضافة الودجت لنظام أندرويد.", "Demande d'ajout envoyée.", "Pin request sent.")
+                                            pickLang(lang, "تم إرسال طلب إضافة الودجت للنظام.", "Demande d'ajout envoyée.", "Pin request sent.", "Solicitud de fijación enviada.")
                                         } else {
-                                            pickLang(lang, "أضفه يدويًا: اضغط مطولًا على الشاشة الرئيسية ← الودجات.", "Ajoutez-le depuis Widgets.", "Add manually from Widgets.")
+                                            pickLang(lang, "أضفه يدويًا: اضغط مطولًا على الشاشة الرئيسية ← الودجات.", "Ajoutez-le depuis Widgets.", "Add manually from Widgets.", "Añádelo manualmente desde Widgets.")
                                         }
                                     } else {
-                                        feedback = pickLang(lang, "أضفه يدويًا من قائمة الودجات على الشاشة الرئيسية.", "Ajoutez-le depuis Widgets.", "Add manually from Widgets.")
+                                        feedback = pickLang(lang, "أضفه يدويًا من قائمة الودجات على الشاشة الرئيسية.", "Ajoutez-le depuis Widgets.", "Add manually from Widgets.", "Añádelo manualmente desde Widgets.")
                                     }
                                 },
                                 modifier = Modifier.weight(1f).testTag("pin_widget_${spec.id}")
                             ) {
                                 Icon(Icons.Filled.AddBox, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(pickLang(lang, "تثبيت على الشاشة", "Épingler", "Pin Widget"))
+                                Text(pickLang(lang, "تثبيت على الشاشة", "Épingler", "Pin Widget", "Fijar widget"))
                             }
 
                             OutlinedButton(
                                 onClick = {
                                     onRefreshWidgets()
-                                    feedback = pickLang(lang, "تم التحديث.", "Actualisé.", "Updated.")
+                                    feedback = pickLang(lang, "تم التحديث.", "Actualisé.", "Updated.", "Actualizado.")
                                 }
                             ) {
-                                Icon(Icons.Filled.Refresh, contentDescription = pickLang(lang, "تحديث", "Actualiser", "Refresh"), modifier = Modifier.size(18.dp))
+                                Icon(Icons.Filled.Refresh, contentDescription = pickLang(lang, "تحديث", "Actualiser", "Refresh", "Actualizar"), modifier = Modifier.size(18.dp))
                             }
                         }
                     }

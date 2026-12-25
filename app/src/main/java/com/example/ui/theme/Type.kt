@@ -147,12 +147,35 @@ enum class ArabicFontChoice(
     fun localizedLabel(lang: String): String = when (lang) {
         "ar" -> labelAr
         "en" -> labelEn
+        "es" -> when (this) {
+            AMIRI_QURAN -> "Amiri Quran (Mushaf auténtico)"
+            AMIRI -> "Amiri (Naskh clásico)"
+            HARMATTAN -> "Harmattan (Estilo magrebí)"
+            LATEEF -> "Lateef (Caligrafía fluida)"
+            SCHEHERAZADE -> "Scheherazade New (Vocalización clara)"
+            NOTO_NASKH -> "Noto Naskh Arabic (Moderno)"
+            MIRZA -> "Mirza (Naskh caligráfico)"
+            KATIBEH -> "Katibeh (Tradicional)"
+            AREF_RUQAA -> "Aref Ruqaa (Estilo Ruqaa)"
+            REEM_KUFI -> "Reem Kufi (Caligrafía cúfica)"
+        }
         else -> labelFr
     }
 
     fun localizedTag(lang: String): String = when (lang) {
         "ar" -> styleTagAr
         "en" -> styleTagEn
+        "es" -> when (this) {
+            AMIRI_QURAN, AMIRI -> "Recomendado Corán"
+            HARMATTAN -> "Estilo magrebí claro"
+            LATEEF -> "Lectura larga"
+            SCHEHERAZADE -> "Diacríticos nítidos"
+            NOTO_NASKH -> "Alta claridad"
+            MIRZA -> "Elegante"
+            KATIBEH -> "Ornamental"
+            AREF_RUQAA -> "Títulos y súplicas"
+            REEM_KUFI -> "Encabezados de suras"
+        }
         else -> styleTagFr
     }
 

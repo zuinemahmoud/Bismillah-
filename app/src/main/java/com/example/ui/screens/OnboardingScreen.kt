@@ -53,17 +53,20 @@ import androidx.compose.ui.unit.sp
 import com.example.data.catalog.IslamicCatalogExtras
 import com.example.data.preferences.UserSettings
 import com.example.i18n.AppLanguage
+import com.example.ui.components.formatLocalizedDigits
 import com.example.ui.theme.ArabicFontChoice
 import com.example.ui.theme.ThemePalette
 
-private fun oText(lang: AppLanguage, ar: String, fr: String, en: String) = when (lang) {
+private fun oText(lang: AppLanguage, ar: String, fr: String, en: String, es: String) = when (lang) {
     AppLanguage.AR -> ar
     AppLanguage.EN -> en
     AppLanguage.FR -> fr
+    AppLanguage.ES -> es
 }
 
 /**
- * Calm, honest 7-step first-launch interactive onboarding guide.
+ * Calm, honest 6-step first-launch interactive onboarding guide.
+ * Step 0 immediately offers Language (AR / FR / EN / ES) and Numeral System (Latin vs Arabic-Indic).
  * Never requests sensitive permissions (location/mic/DND/notifications) during onboarding.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -71,6 +74,7 @@ private fun oText(lang: AppLanguage, ar: String, fr: String, en: String) = when 
 fun OnboardingScreen(
     settings: UserSettings,
     onSelectLanguage: (AppLanguage) -> Unit,
+    onSelectUseArabicIndicNumerals: (Boolean) -> Unit = {},
     onSelectRiwaya: (String) -> Unit,
     onSelectFont: (ArabicFontChoice) -> Unit,
     onSelectCity: (String) -> Unit,
@@ -78,8 +82,9 @@ fun OnboardingScreen(
     onFinish: () -> Unit,
 ) {
     val lang = settings.language
+    val arabicDigits = settings.useArabicIndicNumerals
     var step by remember { mutableIntStateOf(0) }
-    val totalSteps = 7
+    val totalSteps = 6
 
     Column(
         modifier = Modifier
@@ -95,12 +100,12 @@ fun OnboardingScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${step + 1} / $totalSteps",
+                    text = formatLocalizedDigits("${step + 1} / $totalSteps", arabicDigits),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
                 TextButton(onClick = onFinish, modifier = Modifier.testTag("onboarding_skip_btn")) {
-                    Text(oText(lang, "تخطي", "Passer", "Skip"))
+                    Text(oText(lang, "تخطي", "Passer", "Skip", "Saltar"))
                 }
             }
             LinearProgressIndicator(
@@ -114,26 +119,25 @@ fun OnboardingScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(vertical = 24.dp),
+                .padding(vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             val icon = when (step) {
-                0 -> Icons.Filled.Star
-                1 -> Icons.Filled.Language
-                2 -> Icons.AutoMirrored.Filled.MenuBook
-                3 -> Icons.Filled.AccessTime
-                4 -> Icons.Filled.School
-                5 -> Icons.AutoMirrored.Filled.LibraryBooks
+                0 -> Icons.Filled.Language
+                1 -> Icons.AutoMirrored.Filled.MenuBook
+                2 -> Icons.Filled.AccessTime
+                3 -> Icons.Filled.School
+                4 -> Icons.AutoMirrored.Filled.LibraryBooks
                 else -> Icons.Filled.AutoAwesome
             }
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(68.dp)
+                modifier = Modifier.size(64.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp))
+                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
                 }
             }
 
@@ -141,26 +145,39 @@ fun OnboardingScreen(
                 0 -> {
                     Text("بِسْمِ اللَّهِ", fontFamily = ArabicFontChoice.AMIRI_QURAN.toFontFamily(), fontSize = 36.sp, color = MaterialTheme.colorScheme.primary)
                     Text(
-                        oText(lang, "مرحبًا بك في بسم الله", "Bienvenue dans Bismillah", "Welcome to Bismillah"),
-                        style = MaterialTheme.typography.headlineMedium,
+                        oText(
+                            lang,
+                            "مرحبًا بك في بسم الله",
+                            "Bienvenue dans Bismillah",
+                            "Welcome to Bismillah",
+                            "Bienvenido a Bismillah"
+                        ),
+                        style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
                     )
                     Text(
                         oText(
                             lang,
-                            "تطبيق إسلامي هادئ وشامل للقرآن، الحفظ، المواقيت، الأذكار، المكتبة، ومساعد الفقيه التوثيقي.",
-                            "Un compagnon islamique serein pour le Coran, le Hifz, les prières, les Adhkar, la bibliothèque et Al-Faqih.",
-                            "A calm, comprehensive Islamic companion for Quran, Hifz, Prayer times, Adhkar, Library, and Al-Faqih."
+                            "اختر اللغة ونظام الأرقام من البداية. عند اختيار العربية تصبح الواجهة عربية خالصة، ومع اللغات الأخرى تبقى النصوص العربية الأصيلة مع الترجمات.",
+                            "Choisissez votre langue et votre numérotation dès le départ. En arabe, toute l'interface est 100 % arabe ; dans les autres langues, l'arabe est conservé avec les traductions.",
+                            "Choose your language and numeral style from the start. Arabic mode is 100% pure Arabic; other languages preserve Arabic sources alongside translations.",
+                            "Elige tu idioma y sistema numérico desde el inicio. En árabe toda la interfaz es 100 % árabe; en otros idiomas se conserva el árabe junto con las traducciones."
                         ),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-                1 -> {
-                    Text(oText(lang, "اختر لغتك", "Choisissez votre langue", "Choose your language"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        oText(lang, "اللغة", "Langue", "Language", "Idioma"),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         AppLanguage.entries.forEach { l ->
                             FilterChip(
                                 selected = settings.language == l,
@@ -170,12 +187,89 @@ fun OnboardingScreen(
                             )
                         }
                     }
+                    Text(
+                        oText(lang, "نظام الأرقام", "Système numérique", "Numeral System", "Sistema numérico"),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        FilterChip(
+                            selected = !settings.useArabicIndicNumerals,
+                            onClick = { onSelectUseArabicIndicNumerals(false) },
+                            label = {
+                                Text(
+                                    oText(
+                                        lang,
+                                        "أرقام عادية (1، 2، 3)",
+                                        "Chiffres standards (1, 2, 3)",
+                                        "Standard digits (1, 2, 3)",
+                                        "Números estándar (1, 2, 3)"
+                                    )
+                                )
+                            },
+                            modifier = Modifier.testTag("onboard_numerals_latin")
+                        )
+                        FilterChip(
+                            selected = settings.useArabicIndicNumerals,
+                            onClick = { onSelectUseArabicIndicNumerals(true) },
+                            label = {
+                                Text(
+                                    oText(
+                                        lang,
+                                        "أرقام عربية (١، ٢، ٣)",
+                                        "Chiffres arabes (١, ٢, ٣)",
+                                        "Arabic-Indic digits (١, ٢, ٣)",
+                                        "Números árabes (١, ٢, ٣)"
+                                    )
+                                )
+                            },
+                            modifier = Modifier.testTag("onboard_numerals_arabic")
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Text(
+                            text = formatLocalizedDigits(
+                                oText(
+                                    lang,
+                                    "معاينة الأرقام: الفجر 05:12 · سورة 2 آية 255",
+                                    "Aperçu : Fajr 05:12 · Sourate 2:255",
+                                    "Preview: Fajr 05:12 · Surah 2:255",
+                                    "Vista previa: Fajr 05:12 · Sura 2:255"
+                                ),
+                                arabicDigits
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
+                    }
                 }
-                2 -> {
-                    Text(oText(lang, "المصحف والرواية والخط", "Mushaf, Riwaya & Écriture", "Mushaf, Riwaya & Script"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                1 -> {
+                    Text(
+                        oText(lang, "المصحف والرواية والخط", "Mushaf, Riwaya & Écriture", "Mushaf, Riwaya & Script", "Mushaf, Riwaya y Caligrafía"),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = settings.activeRiwayaId == "hafs", onClick = { onSelectRiwaya("hafs") }, label = { Text(oText(lang, "حفص عن عاصم", "Hafs", "Hafs")) })
-                        FilterChip(selected = settings.activeRiwayaId == "warsh", onClick = { onSelectRiwaya("warsh") }, label = { Text(oText(lang, "ورش عن نافع", "Warsh (Maroc)", "Warsh (Morocco)")) })
+                        FilterChip(
+                            selected = settings.activeRiwayaId == "hafs",
+                            onClick = { onSelectRiwaya("hafs") },
+                            label = { Text(oText(lang, "حفص عن عاصم", "Hafs 'an 'Asim", "Hafs 'an 'Asim", "Hafs 'an 'Asim")) }
+                        )
+                        FilterChip(
+                            selected = settings.activeRiwayaId == "warsh",
+                            onClick = { onSelectRiwaya("warsh") },
+                            label = { Text(oText(lang, "ورش عن نافع", "Warsh (Maroc)", "Warsh (Morocco)", "Warsh (Marruecos)")) }
+                        )
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf(ArabicFontChoice.AMIRI_QURAN, ArabicFontChoice.HARMATTAN, ArabicFontChoice.LATEEF, ArabicFontChoice.SCHEHERAZADE).forEach { f ->
@@ -200,10 +294,21 @@ fun OnboardingScreen(
                         )
                     }
                 }
-                3 -> {
-                    Text(oText(lang, "المدينة ومواقيت الصلاة", "Ville & Horaires de prière", "City & Prayer Times"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                2 -> {
                     Text(
-                        oText(lang, "يمكنك تغيير المدينة أو إدخال إحداثياتك لاحقًا من شاشة الصلاة دون الحاجة لـ GPS.", "Vous pourrez modifier la ville ou activer le GPS plus tard dans Prières.", "You can change city or enable optional GPS anytime in Prayers."),
+                        oText(lang, "المدينة ومواقيت الصلاة", "Ville & Horaires de prière", "City & Prayer Times", "Ciudad y Horarios de Oración"),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        oText(
+                            lang,
+                            "يمكنك تغيير المدينة أو إدخال إحداثياتك لاحقًا من شاشة الصلاة دون الحاجة لتفعيل الموقع الجغرافي.",
+                            "Vous pourrez modifier la ville ou activer la localisation plus tard dans Prières.",
+                            "You can change city or enable optional GPS anytime in Prayers.",
+                            "Puedes cambiar la ciudad o activar el GPS opcional más tarde en Oraciones."
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -218,28 +323,43 @@ fun OnboardingScreen(
                         }
                     }
                 }
-                4 -> {
-                    Text(oText(lang, "فضاءات القرآن الخمسة", "Les 5 espaces Coran", "5 Quran Learning Spaces"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                3 -> {
                     Text(
-                        oText(
-                            lang,
-                            "القراءة، الاستماع، الحفظ الموجّه (مع إخفاء الكلمات والتسجيل الاختياري)، المراجعة المتباعدة (J+1..J+30)، والتدبر والتجويد.",
-                            "Lecture, Écoute, Hifz guidé (masquage + audio optionnel), Révision espacée (J+1..J+30), et Tadabbur / Tajwid.",
-                            "Reading, Listening, Guided Hifz (masking + optional mic check), Spaced Review (D+1..D+30), and Tafsir / Tajwid."
+                        oText(lang, "فضاءات القرآن الخمسة", "Les 5 espaces Coran", "5 Quran Learning Spaces", "5 Espacios del Corán"),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        formatLocalizedDigits(
+                            oText(
+                                lang,
+                                "القراءة، الاستماع، الحفظ الموجّه (مع إخفاء الكلمات والتسجيل الاختياري)، المراجعة المتباعدة (من اليوم 1 إلى 30)، والتدبر والتجويد.",
+                                "Lecture, Écoute, Hifz guidé (masquage + audio optionnel), Révision espacée (J+1..J+30), et Tadabbur / Tajwid.",
+                                "Reading, Listening, Guided Hifz (masking + optional mic check), Spaced Review (D+1..D+30), and Tafsir / Tajwid.",
+                                "Lectura, Escucha, Hifz guiado (ocultamiento + audio opcional), Repaso espaciado (D+1..D+30) y Tadabbur / Tajwid."
+                            ),
+                            arabicDigits
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                5 -> {
-                    Text(oText(lang, "الأذكار، الحديث والمكتبة", "Adhkar, Hadiths & Bibliothèque", "Adhkar, Hadith & Library"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                4 -> {
+                    Text(
+                        oText(lang, "الصوتيات والإذاعة، الكتب والتنزيلات", "Audio & Radio, Livres & Téléchargements", "Audio & Radio, Books & Downloads", "Audio y Radio, Libros y Descargas"),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
                     Text(
                         oText(
                             lang,
-                            "أذكار موثقة، أحاديث بمصادرها، كتب ومقالات متاحة للتحميل والقراءة دون إنترنت، وإذاعات قرآنية مباشرة.",
-                            "Adhkar vérifiés, hadiths sourcés, livres téléchargeables hors ligne et radios coraniques en direct.",
-                            "Verified Adhkar, cited hadiths, offline downloadable books, and live Quran radio streams."
+                            "وحدات منفصلة وواضحة: قراءة المصحف والكتب، ركن الصوتيات والإذاعات المباشرة، ومركز التنزيلات للعمل دون إنترنت.",
+                            "Modules clairement séparés : Lecture & Livres écrits, Espace Audio & Radios en direct, et Centre de téléchargements hors ligne.",
+                            "Cleanly separated modules: Quran & Written Books, dedicated Audio & Live Radio Hub, and Offline Downloads Center.",
+                            "Módulos bien separados: Lectura y Libros escritos, Espacio de Audio y Radio en vivo, y Centro de Descargas sin conexión."
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center,
@@ -247,13 +367,22 @@ fun OnboardingScreen(
                     )
                 }
                 else -> {
-                    Text(oText(lang, "المظهر، الفقيه والودجات", "Thèmes, Al-Faqih & Widgets", "Themes, Al-Faqih & Widgets"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     Text(
-                        oText(
-                            lang,
-                            "اختر من 14 مظهرًا هادئًا، وخصّص الفقيه بمفاتيح Gemini API الخاصة بك مع أذونات اختيارية كاملة للخصوصية.",
-                            "Choisissez parmi 14 thèmes apaisants et configurez Al-Faqih avec vos clés Gemini API (Primary & Fallback).",
-                            "Choose from 14 serene themes and configure Al-Faqih with your own Gemini API keys (Primary & Fallback)."
+                        oText(lang, "المظهر، الفقيه والودجات", "Thèmes, Al-Faqih & Widgets", "Themes, Al-Faqih & Widgets", "Temas, Al-Faqih y Widgets"),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        formatLocalizedDigits(
+                            oText(
+                                lang,
+                                "اختر من 14 مظهرًا هادئًا، وخصّص مساعد الفقيه التوثيقي بواجهة البرمجة الخاصة بك مع ودجات شفافة وزخارف متحركة.",
+                                "Choisissez parmi 14 thèmes apaisants, configurez Al-Faqih (Principal & Secours) et profitez de widgets transparents animés.",
+                                "Choose from 14 serene themes, configure Al-Faqih with Primary & Fallback providers, and use animated glass widgets.",
+                                "Elige entre 14 temas serenos, configura Al-Faqih (Principal y Respaldo) y usa widgets transparentes con motivos animados."
+                            ),
+                            arabicDigits
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         textAlign = TextAlign.Center,
@@ -281,7 +410,7 @@ fun OnboardingScreen(
                     onClick = { step -= 1 },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(oText(lang, "السابق", "Précédent", "Previous"))
+                    Text(oText(lang, "السابق", "Précédent", "Previous", "Anterior"))
                 }
             }
             Button(
@@ -293,9 +422,9 @@ fun OnboardingScreen(
                 if (step == totalSteps - 1) {
                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(oText(lang, "ابدأ الآن", "Commencer", "Get Started"))
+                    Text(oText(lang, "ابدأ الآن", "Commencer", "Get Started", "Empezar"))
                 } else {
-                    Text(oText(lang, "التالي", "Suivant", "Next"))
+                    Text(oText(lang, "التالي", "Suivant", "Next", "Siguiente"))
                 }
             }
         }

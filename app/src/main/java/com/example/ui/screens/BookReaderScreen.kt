@@ -84,10 +84,14 @@ import com.example.data.local.ChapterHeader
 import com.example.data.local.LibraryBookEntity
 import com.example.data.local.LibraryChapterEntity
 import com.example.data.preferences.UserSettings
+import com.example.i18n.AppLanguage
+import com.example.i18n.pickLang
 import com.example.ui.RafiqViewModel
 import com.example.ui.components.ProvenancePill
+import com.example.ui.components.formatLocalizedDigits
 import com.example.ui.theme.LocalReadingVisuals
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -122,7 +126,16 @@ fun BookReaderScreen(
     var searchResults by remember { mutableStateOf<List<LibraryChapterEntity>>(emptyList()) }
     var sessionStartMs by remember(bookId) { mutableLongStateOf(System.currentTimeMillis()) }
 
+    val lang = settings.language
+    val arabicDigits = settings.useArabicIndicNumerals
     val bookmarks by viewModel.observeLibraryBookmarks(bookId).collectAsStateWithLifecycle(emptyList())
+
+    // Debounced async chapter search
+    LaunchedEffect(bookId, searchQuery, showSearch) {
+        if (!showSearch) return@LaunchedEffect
+        delay(180L)
+        searchResults = if (searchQuery.isBlank()) emptyList() else viewModel.searchInLibraryBook(bookId, searchQuery)
+    }
 
     // Load book metadata + saved reading position + chapter headers (never loads full book into RAM)
     LaunchedEffect(bookId) {
@@ -178,11 +191,15 @@ fun BookReaderScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack, modifier = Modifier.testTag("book_reader_back")) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour")
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = pickLang(lang, "رجوع", "Retour", "Back", "Atrás"))
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = book?.titleLatin ?: "Lecture",
+                        text = when {
+                            book == null -> pickLang(lang, "قراءة", "Lecture", "Reading", "Lectura")
+                            lang == AppLanguage.AR -> formatLocalizedDigits(book!!.titleAr.ifBlank { book!!.titleLatin }, arabicDigits)
+                            else -> formatLocalizedDigits(book!!.titleLatin.ifBlank { book!!.titleAr }, arabicDigits)
+                        },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -190,7 +207,10 @@ fun BookReaderScreen(
                     )
                     book?.let {
                         Text(
-                            text = it.authorLatin,
+                            text = formatLocalizedDigits(
+                                if (lang == AppLanguage.AR) it.authorAr.ifBlank { it.authorLatin } else it.authorLatin.ifBlank { it.authorAr },
+                                arabicDigits
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -207,23 +227,23 @@ fun BookReaderScreen(
                     }) {
                         Icon(
                             if (b.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                            contentDescription = "Favori",
+                            contentDescription = pickLang(lang, "مفضلة", "Favori", "Favorite", "Favorito"),
                             tint = if (b.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     if (b.format != "PDF" && headers.isNotEmpty()) {
                         IconButton(onClick = { showSearch = true }) {
-                            Icon(Icons.Filled.Search, contentDescription = "Rechercher dans le livre")
+                            Icon(Icons.Filled.Search, contentDescription = pickLang(lang, "بحث في الكتاب", "Rechercher dans le livre", "Search in book", "Buscar en el libro"))
                         }
                         IconButton(onClick = { showToc = true }) {
-                            Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Chapitres")
+                            Icon(Icons.AutoMirrored.Filled.List, contentDescription = pickLang(lang, "الفصول", "Chapitres", "Chapters", "Capítulos"))
                         }
                     }
                     IconButton(onClick = { showBookmarks = true }) {
-                        Icon(Icons.Filled.BookmarkAdd, contentDescription = "Signets")
+                        Icon(Icons.Filled.BookmarkAdd, contentDescription = pickLang(lang, "العلامات المرجعية", "Signets", "Bookmarks", "Marcadores"))
                     }
                     IconButton(onClick = { showInfo = true }) {
-                        Icon(Icons.Filled.Info, contentDescription = "Source & licence")
+                        Icon(Icons.Filled.Info, contentDescription = pickLang(lang, "المصدر والترخيص", "Source & licence", "Source & license", "Fuente y licencia"))
                     }
                 }
             }
@@ -235,9 +255,27 @@ fun BookReaderScreen(
                 CircularProgressIndicator()
             }
             b == null -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text("Ouvrage introuvable dans la bibliothèque locale.")
+                Text(
+                    pickLang(
+                        lang,
+                        "لم يُعثر على هذا الكتاب في المكتبة المحلية.",
+                        "Ouvrage introuvable dans la bibliothèque locale.",
+                        "Book not found in the local library.",
+                        "Libro no encontrado en la biblioteca local."
+                    )
+                )
             }
             b.accessType == "ONLINE_ONLY" && headers.isEmpty() && b.localPath == null -> {
+                val srcDisp = if (lang == AppLanguage.AR) {
+                    when (b.sourceId) {
+                        "shamela" -> "المكتبة الشاملة"
+                        "openiti" -> "مدونة التراث الرقمي"
+                        "archive" -> "أرشيف الإنترنت"
+                        "wikisource" -> "ويكي مصدر"
+                        "quranic_corpus" -> "المدونة الصرفية للقرآن"
+                        else -> "مصدر موثّق"
+                    }
+                } else b.sourceName
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -245,19 +283,45 @@ fun BookReaderScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    ProvenancePill(text = b.sourceName)
-                    Text(b.titleAr, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text(b.titleLatin, style = MaterialTheme.typography.titleMedium)
-                    Text("${b.authorAr} — ${b.authorLatin}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                    Text(b.description, style = MaterialTheme.typography.bodyMedium)
+                    ProvenancePill(text = srcDisp)
+                    Text(formatLocalizedDigits(b.titleAr.ifBlank { b.titleLatin }, arabicDigits), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    if (lang != AppLanguage.AR && b.titleLatin.isNotBlank()) {
+                        Text(b.titleLatin, style = MaterialTheme.typography.titleMedium)
+                    }
+                    Text(
+                        formatLocalizedDigits(
+                            if (lang == AppLanguage.AR) b.authorAr.ifBlank { b.authorLatin } else "${b.authorAr} — ${b.authorLatin}",
+                            arabicDigits
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    if (lang != AppLanguage.AR && b.description.isNotBlank()) {
+                        Text(b.description, style = MaterialTheme.typography.bodyMedium)
+                    }
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Licence & droits", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                            Text(b.license, style = MaterialTheme.typography.bodySmall)
-                            Text(b.rightsNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                pickLang(lang, "الحقوق والترخيص", "Licence & droits", "License & rights", "Licencia y derechos"),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                pickLang(
+                                    lang,
+                                    "نص تراثي في الملك العام، مع مراعاة حقوق التحقيق للطبعات الحديثة.",
+                                    b.license,
+                                    b.license,
+                                    b.license
+                                ),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            if (lang != AppLanguage.AR && b.rightsNote.isNotBlank()) {
+                                Text(b.rightsNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                     if (b.officialUrl.isNotBlank()) {
@@ -273,11 +337,25 @@ fun BookReaderScreen(
                         ) {
                             Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("Ouvrir la source officielle (${b.sourceName})")
+                            Text(
+                                pickLang(
+                                    lang,
+                                    "فتح المصدر الرسمي ($srcDisp)",
+                                    "Ouvrir la source officielle ($srcDisp)",
+                                    "Open official source ($srcDisp)",
+                                    "Abrir fuente oficial ($srcDisp)"
+                                )
+                            )
                         }
                     }
                     Text(
-                        "Astuce : si vous disposez déjà d'une copie légale (TXT, OpenITI mARkdown, EPUB, PDF, HTML, JSON ou XML), importez-la depuis l'onglet Bibliothèque pour la lire hors ligne.",
+                        pickLang(
+                            lang,
+                            "تلميح: إذا كانت لديك نسخة مرخصة على جهازك يمكنك استيرادها من شاشة المكتبة لقراءتها دون إنترنت.",
+                            "Astuce : si vous disposez déjà d'une copie légale (TXT, OpenITI mARkdown, EPUB, PDF, HTML, JSON ou XML), importez-la depuis l'onglet Bibliothèque pour la lire hors ligne.",
+                            "Tip: if you already own a licensed copy (TXT, OpenITI mARkdown, EPUB, PDF, HTML, JSON, or XML), import it from the Library tab for offline reading.",
+                            "Consejo: si ya tienes una copia autorizada (TXT, EPUB, PDF, HTML, JSON o XML), impórtala desde la Biblioteca para leer sin conexión."
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -288,6 +366,8 @@ fun BookReaderScreen(
                     filePath = b.localPath,
                     pageIndex = currentChapterIndex,
                     totalPages = b.totalChapters,
+                    lang = lang,
+                    arabicDigits = arabicDigits,
                     onPageChange = { currentChapterIndex = it }
                 )
             }
@@ -305,30 +385,45 @@ fun BookReaderScreen(
                                 .padding(horizontal = 20.dp, vertical = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
+                            val chapNumTxt = formatLocalizedDigits((chapter.chapterIndex + 1).toString(), arabicDigits)
+                            val curTxt = formatLocalizedDigits((currentChapterIndex + 1).toString(), arabicDigits)
+                            val totalTxt = formatLocalizedDigits(headers.size.toString(), arabicDigits)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                ProvenancePill(text = chapter.pageLabel.ifBlank { "Ch. ${chapter.chapterIndex + 1}" })
+                                val rawLabel = if (lang == AppLanguage.AR) {
+                                    "الفصل $chapNumTxt"
+                                } else {
+                                    chapter.pageLabel.ifBlank { "Ch. $chapNumTxt" }
+                                }
+                                ProvenancePill(text = formatLocalizedDigits(rawLabel, arabicDigits))
                                 Text(
-                                    "${currentChapterIndex + 1} / ${headers.size}",
+                                    "$curTxt / $totalTxt",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Text(
-                                text = chapter.title,
+                                text = formatLocalizedDigits(chapter.title, arabicDigits),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             OutlinedButton(
                                 onClick = {
+                                    val bTitle = if (lang == AppLanguage.AR) b.titleAr.ifBlank { b.titleLatin } else b.titleLatin
                                     onExplainChapterWithAi(
-                                        "${b.titleLatin} · ${chapter.title}",
+                                        "$bTitle · ${chapter.title}",
                                         chapter.content.take(900),
-                                        "Résume et explique fidèlement les points essentiels de ce chapitre sans inventer de citation."
+                                        pickLang(
+                                            lang,
+                                            "لخّص واشرح النقاط الأساسية في هذا الفصل بأمانة علمية دون اختلاق أي اقتباس.",
+                                            "Résume et explique fidèlement les points essentiels de ce chapitre sans inventer de citation.",
+                                            "Accurately summarize and explain the key points of this chapter without inventing citations.",
+                                            "Resume y explica con fidelidad los puntos clave de este capítulo sin inventar citas."
+                                        )
                                     )
                                 },
                                 shape = RoundedCornerShape(12.dp),
@@ -336,13 +431,13 @@ fun BookReaderScreen(
                             ) {
                                 Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Résumer avec l'IA")
+                                Text(pickLang(lang, "تلخيص بالذكاء الاصطناعي", "Résumer avec l'IA", "Summarize with AI", "Resumir con IA"))
                             }
                             CompositionLocalProvider(
                                 LocalLayoutDirection provides if (isArabicContent) LayoutDirection.Rtl else LayoutDirection.Ltr
                             ) {
                                 Text(
-                                    text = chapter.content,
+                                    text = formatLocalizedDigits(chapter.content, arabicDigits),
                                     fontFamily = if (isArabicContent) settings.arabicFont.toFontFamily() else null,
                                     fontSize = (settings.arabicFontSizeSp * 0.82f).coerceIn(16f, 34f).sp,
                                     lineHeight = ((settings.arabicFontSizeSp * 0.82f).coerceIn(16f, 34f) * settings.lineHeightMultiplier * 0.88f).sp,
@@ -354,7 +449,7 @@ fun BookReaderScreen(
                         }
                     } else {
                         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Text("Aucun chapitre disponible.")
+                            Text(pickLang(lang, "لا توجد فصول متاحة.", "Aucun chapitre disponible.", "No chapter available.", "No hay capítulos disponibles."))
                         }
                     }
 
@@ -371,29 +466,30 @@ fun BookReaderScreen(
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null)
-                                Text("Précédent")
+                                Text(pickLang(lang, "السابق", "Précédent", "Previous", "Anterior"))
                             }
                             TextButton(onClick = {
                                 val ch = currentChapter
+                                val chNum = formatLocalizedDigits((currentChapterIndex + 1).toString(), arabicDigits)
                                 viewModel.addLibraryBookmark(
                                     bookId = b.id,
                                     chapterIndex = currentChapterIndex,
                                     pageIndex = currentChapterIndex,
-                                    label = ch?.title ?: "Chapitre ${currentChapterIndex + 1}",
+                                    label = ch?.title ?: pickLang(lang, "الفصل $chNum", "Chapitre $chNum", "Chapter $chNum", "Capítulo $chNum"),
                                     excerpt = ch?.content?.take(120).orEmpty()
                                 )
-                                viewModel.showMessage("Signet ajouté.")
+                                viewModel.showMessage(pickLang(lang, "تمت إضافة العلامة.", "Signet ajouté.", "Bookmark added.", "Marcador añadido."))
                             }) {
                                 Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Marquer")
+                                Text(pickLang(lang, "علامة", "Marquer", "Bookmark", "Marcar"))
                             }
                             Button(
                                 onClick = { if (currentChapterIndex < headers.lastIndex) currentChapterIndex++ },
                                 enabled = currentChapterIndex < headers.lastIndex,
                                 shape = RoundedCornerShape(12.dp)
                             ) {
-                                Text("Suivant")
+                                Text(pickLang(lang, "التالي", "Suivant", "Next", "Siguiente"))
                                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                             }
                         }
@@ -404,9 +500,14 @@ fun BookReaderScreen(
     }
 
     if (showToc) {
+        val countStr = formatLocalizedDigits(headers.size.toString(), arabicDigits)
         ModalBottomSheet(onDismissRequest = { showToc = false }) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Text("Chapitres (${headers.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    pickLang(lang, "الفصول ($countStr)", "Chapitres ($countStr)", "Chapters ($countStr)", "Capítulos ($countStr)"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
                 Spacer(Modifier.height(8.dp))
                 LazyColumn(
                     modifier = Modifier.height(360.dp),
@@ -428,9 +529,9 @@ fun BookReaderScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(h.title, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (h.pageLabel.isNotBlank()) {
-                                    Text(h.pageLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(formatLocalizedDigits(h.title, arabicDigits), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (h.pageLabel.isNotBlank() && lang != AppLanguage.AR) {
+                                    Text(formatLocalizedDigits(h.pageLabel, arabicDigits), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }
@@ -444,15 +545,16 @@ fun BookReaderScreen(
     if (showSearch) {
         ModalBottomSheet(onDismissRequest = { showSearch = false }) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Recherche dans l'ouvrage", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    pickLang(lang, "البحث داخل الكتاب", "Recherche dans l'ouvrage", "Search inside book", "Buscar en el libro"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
                 OutlinedTextField(
                     value = searchQuery,
-                    onValueChange = { q ->
-                        searchQuery = q
-                        scope.launch { searchResults = viewModel.searchInLibraryBook(bookId, q) }
-                    },
+                    onValueChange = { searchQuery = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Mot ou expression (arabe, français...)") },
+                    placeholder = { Text(pickLang(lang, "كلمة أو عبارة...", "Mot ou expression...", "Word or phrase...", "Palabra o frase...")) },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     singleLine = true
                 )
@@ -470,8 +572,8 @@ fun BookReaderScreen(
                             border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(hit.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                Text(hit.content.take(160), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(formatLocalizedDigits(hit.title, arabicDigits), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Text(formatLocalizedDigits(hit.content.take(160), arabicDigits), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -481,11 +583,20 @@ fun BookReaderScreen(
     }
 
     if (showBookmarks) {
+        val bmCount = formatLocalizedDigits(bookmarks.size.toString(), arabicDigits)
         ModalBottomSheet(onDismissRequest = { showBookmarks = false }) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Signets (${bookmarks.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    pickLang(lang, "العلامات ($bmCount)", "Signets ($bmCount)", "Bookmarks ($bmCount)", "Marcadores ($bmCount)"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
                 if (bookmarks.isEmpty()) {
-                    Text("Aucun signet enregistré pour cet ouvrage.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        pickLang(lang, "لا توجد علامات مسجلة لهذا الكتاب.", "Aucun signet enregistré pour cet ouvrage.", "No bookmarks saved for this book.", "No hay marcadores guardados para este libro."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 } else {
                     LazyColumn(modifier = Modifier.height(260.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(bookmarks, key = { it.id }) { bm ->
@@ -501,13 +612,13 @@ fun BookReaderScreen(
                             ) {
                                 Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(bm.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                        Text(formatLocalizedDigits(bm.label, arabicDigits), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                         if (bm.excerpt.isNotBlank()) {
-                                            Text(bm.excerpt, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Text(formatLocalizedDigits(bm.excerpt, arabicDigits), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                     IconButton(onClick = { viewModel.deleteLibraryBookmark(bm.id) }) {
-                                        Icon(Icons.Filled.BookmarkRemove, contentDescription = "Supprimer signet")
+                                        Icon(Icons.Filled.BookmarkRemove, contentDescription = pickLang(lang, "حذف العلامة", "Supprimer signet", "Delete bookmark", "Eliminar marcador"))
                                     }
                                 }
                             }
@@ -521,18 +632,28 @@ fun BookReaderScreen(
 
     if (showInfo && book != null) {
         val info = book!!
+        val titleDisp = if (lang == AppLanguage.AR) info.titleAr.ifBlank { info.titleLatin } else info.titleLatin.ifBlank { info.titleAr }
+        val authorDisp = if (lang == AppLanguage.AR) info.authorAr.ifBlank { info.authorLatin } else "${info.authorAr} (${info.authorLatin})"
+        val srcDisp = if (lang == AppLanguage.AR) "مكتبة بسم الله المحلية" else info.sourceName
         AlertDialog(
             onDismissRequest = { showInfo = false },
-            title = { Text(info.titleLatin) },
+            title = { Text(formatLocalizedDigits(titleDisp, arabicDigits)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Auteur : ${info.authorAr} (${info.authorLatin})", style = MaterialTheme.typography.bodySmall)
-                    Text("Source : ${info.sourceName}", style = MaterialTheme.typography.bodySmall)
-                    if (info.edition.isNotBlank()) Text("Édition : ${info.edition}", style = MaterialTheme.typography.bodySmall)
-                    Text("Format : ${info.format} · Accès : ${info.accessType}", style = MaterialTheme.typography.bodySmall)
-                    Text("Licence : ${info.license}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-                    if (info.rightsNote.isNotBlank()) Text(info.rightsNote, style = MaterialTheme.typography.bodySmall)
-                    if (info.sha256 != null) Text("SHA-256 : ${info.sha256.take(18)}…", style = MaterialTheme.typography.labelSmall)
+                    Text(pickLang(lang, "المؤلف: $authorDisp", "Auteur : $authorDisp", "Author: $authorDisp", "Autor: $authorDisp"), style = MaterialTheme.typography.bodySmall)
+                    Text(pickLang(lang, "المصدر: $srcDisp", "Source : $srcDisp", "Source: $srcDisp", "Fuente: $srcDisp"), style = MaterialTheme.typography.bodySmall)
+                    if (info.edition.isNotBlank() && lang != AppLanguage.AR) {
+                        Text(pickLang(lang, "", "Édition : ${info.edition}", "Edition: ${info.edition}", "Edición: ${info.edition}"), style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (lang != AppLanguage.AR) {
+                        Text(
+                            pickLang(lang, "", "Format : ${info.format} · Accès : ${info.accessType}", "Format: ${info.format} · Access: ${info.accessType}", "Formato: ${info.format} · Acceso: ${info.accessType}"),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(pickLang(lang, "", "Licence : ${info.license}", "License: ${info.license}", "Licencia: ${info.license}"), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                        if (info.rightsNote.isNotBlank()) Text(info.rightsNote, style = MaterialTheme.typography.bodySmall)
+                        if (info.sha256 != null) Text("SHA-256 : ${info.sha256.take(18)}…", style = MaterialTheme.typography.labelSmall)
+                    }
                     if (info.accessType == "LOCAL_IMPORT") {
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(
@@ -544,31 +665,42 @@ fun BookReaderScreen(
                         ) {
                             Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                             Spacer(Modifier.width(6.dp))
-                            Text("Supprimer ce fichier local", color = MaterialTheme.colorScheme.error)
+                            Text(pickLang(lang, "حذف هذا الملف المحلي", "Supprimer ce fichier local", "Delete this local file", "Eliminar este archivo local"), color = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showInfo = false }) { Text("Fermer") }
+                TextButton(onClick = { showInfo = false }) { Text(pickLang(lang, "إغلاق", "Fermer", "Close", "Cerrar")) }
             }
         )
     }
 
     if (showDeleteConfirm && book != null) {
+        val delTitle = if (lang == AppLanguage.AR) book!!.titleAr.ifBlank { book!!.titleLatin } else book!!.titleLatin.ifBlank { book!!.titleAr }
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Supprimer l'ouvrage ?") },
-            text = { Text("Le fichier local et les signets associés à « ${book!!.titleLatin} » seront supprimés de cet appareil.") },
+            title = { Text(pickLang(lang, "حذف الكتاب؟", "Supprimer l'ouvrage ?", "Delete book?", "¿Eliminar el libro?")) },
+            text = {
+                Text(
+                    pickLang(
+                        lang,
+                        "سيتم حذف الملف المحلي والعلامات المرتبطة بـ «$delTitle» من هذا الجهاز.",
+                        "Le fichier local et les signets associés à « $delTitle » seront supprimés de cet appareil.",
+                        "The local file and bookmarks linked to \"$delTitle\" will be deleted from this device.",
+                        "Se eliminarán de este dispositivo el archivo local y los marcadores de «$delTitle»."
+                    )
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.deleteLibraryBook(book!!)
                     showDeleteConfirm = false
                     onBack()
-                }) { Text("Supprimer", color = MaterialTheme.colorScheme.error) }
+                }) { Text(pickLang(lang, "حذف", "Supprimer", "Delete", "Eliminar"), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("Annuler") }
+                TextButton(onClick = { showDeleteConfirm = false }) { Text(pickLang(lang, "إلغاء", "Annuler", "Cancel", "Cancelar")) }
             }
         )
     }
@@ -579,6 +711,8 @@ private fun PdfPageReader(
     filePath: String,
     pageIndex: Int,
     totalPages: Int,
+    lang: AppLanguage,
+    arabicDigits: Boolean,
     onPageChange: (Int) -> Unit,
 ) {
     var bitmap by remember(filePath, pageIndex) { mutableStateOf<Bitmap?>(null) }
@@ -589,12 +723,11 @@ private fun PdfPageReader(
         val rendered = withContext(Dispatchers.IO) {
             runCatching {
                 val file = File(filePath)
-                if (!file.exists()) error("Fichier PDF introuvable sur l'appareil.")
+                if (!file.exists()) error(pickLang(lang, "تعذر العثور على الملف على الجهاز.", "Fichier PDF introuvable sur l'appareil.", "PDF file not found on device.", "Archivo PDF no encontrado en el dispositivo."))
                 ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
                     PdfRenderer(pfd).use { renderer ->
                         val safeIdx = pageIndex.coerceIn(0, (renderer.pageCount - 1).coerceAtLeast(0))
                         renderer.openPage(safeIdx).use { page ->
-                            // Scale width modestly to stay memory-safe on 4 GB RAM devices
                             val targetW = 1080
                             val targetH = ((page.height.toFloat() / page.width.coerceAtLeast(1)) * targetW).toInt().coerceIn(200, 2200)
                             val bmp = createBitmap(targetW, targetH)
@@ -610,7 +743,7 @@ private fun PdfPageReader(
             bitmap?.recycle()
             bitmap = it
         }.onFailure {
-            errorMsg = it.localizedMessage ?: "Erreur d'affichage PDF."
+            errorMsg = pickLang(lang, "تعذر عرض صفحة المستند.", "Erreur d'affichage PDF.", "Error rendering PDF page.", "Error al mostrar la página PDF.")
         }
     }
 
@@ -620,6 +753,9 @@ private fun PdfPageReader(
             bitmap = null
         }
     }
+
+    val pCur = formatLocalizedDigits((pageIndex + 1).toString(), arabicDigits)
+    val pTot = formatLocalizedDigits(totalPages.coerceAtLeast(1).toString(), arabicDigits)
 
     Column(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -635,7 +771,7 @@ private fun PdfPageReader(
                 bmp == null -> CircularProgressIndicator()
                 else -> Image(
                     bitmap = bmp.asImageBitmap(),
-                    contentDescription = "Page PDF ${pageIndex + 1}",
+                    contentDescription = pickLang(lang, "صفحة $pCur", "Page PDF $pCur", "PDF Page $pCur", "Página PDF $pCur"),
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize().padding(8.dp)
                 )
@@ -653,15 +789,18 @@ private fun PdfPageReader(
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null)
-                    Text("Page préc.")
+                    Text(pickLang(lang, "السابقة", "Page préc.", "Prev page", "Pág. ant."))
                 }
-                Text("Page ${pageIndex + 1} / ${totalPages.coerceAtLeast(1)}", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    pickLang(lang, "صفحة $pCur / $pTot", "Page $pCur / $pTot", "Page $pCur / $pTot", "Pág. $pCur / $pTot"),
+                    style = MaterialTheme.typography.labelLarge
+                )
                 Button(
                     onClick = { if (pageIndex < totalPages - 1) onPageChange(pageIndex + 1) },
                     enabled = pageIndex < totalPages - 1,
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Suivante")
+                    Text(pickLang(lang, "التالية", "Suivante", "Next page", "Siguiente"))
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                 }
             }

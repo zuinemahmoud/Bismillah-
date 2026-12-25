@@ -56,6 +56,7 @@ import com.example.ui.components.MiniAudioPlayerBar
 import com.example.ui.screens.AsmaUlHusnaScreen
 import com.example.ui.screens.AssistantScreen
 import com.example.ui.screens.AudioPlayerScreen
+import com.example.ui.screens.AudioRadioHubScreen
 import com.example.ui.screens.BookReaderScreen
 import com.example.ui.screens.CompanionScreen
 import com.example.ui.screens.DownloadsScreen
@@ -87,6 +88,7 @@ private sealed class ActiveScreen {
     data class QuranReader(val surah: Int, val ayah: Int) : ActiveScreen()
     data class BookReader(val bookId: String) : ActiveScreen()
     data object AudioPlayer : ActiveScreen()
+    data class AudioHub(val initialTab: Int = 0, val openPodcastPlayer: Boolean = false) : ActiveScreen()
     data object Downloads : ActiveScreen()
     data class Prayer(val startOnQibla: Boolean = false) : ActiveScreen()
     data object Settings : ActiveScreen()
@@ -138,6 +140,7 @@ fun RafiqAppRoot(
 ) {
     val context = LocalContext.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val settingsLoaded by viewModel.settingsLoaded.collectAsStateWithLifecycle()
     val surahs by viewModel.surahs.collectAsStateWithLifecycle()
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val collections by viewModel.collections.collectAsStateWithLifecycle()
@@ -157,7 +160,9 @@ fun RafiqAppRoot(
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(toastMsg) {
         toastMsg?.let {
-            snackbarHostState.showSnackbar(it)
+            snackbarHostState.showSnackbar(
+                com.example.i18n.convertDigits(it, settings.useArabicIndicNumerals)
+            )
             viewModel.clearMessage()
         }
     }
@@ -174,6 +179,16 @@ fun RafiqAppRoot(
     var activeTab by remember { mutableIntStateOf(0) }
     var activeScreen by remember { mutableStateOf<ActiveScreen>(ActiveScreen.Home) }
     var isReaderFullscreen by remember { mutableStateOf(false) }
+    var hasAutoNavigatedOnboarding by remember { mutableStateOf(false) }
+
+    LaunchedEffect(settingsLoaded, settings.onboardingCompleted) {
+        if (settingsLoaded && !hasAutoNavigatedOnboarding) {
+            hasAutoNavigatedOnboarding = true
+            if (!settings.onboardingCompleted && pendingRoute.isNullOrBlank()) {
+                activeScreen = ActiveScreen.Onboarding
+            }
+        }
+    }
 
     fun navigateToRootTab(tabIdx: Int) {
         activeTab = tabIdx
@@ -195,13 +210,15 @@ fun RafiqAppRoot(
             "tafsir" -> navigateToRootTab(2)
             "tajwid" -> activeScreen = ActiveScreen.Tajwid
             "memorization" -> activeScreen = ActiveScreen.Memorization
+            "audio_hub" -> activeScreen = ActiveScreen.AudioHub(initialTab = 0)
+            "radio" -> activeScreen = ActiveScreen.AudioHub(initialTab = 1)
+            "podcasts" -> activeScreen = ActiveScreen.AudioHub(initialTab = 2)
+            "audio_downloads" -> activeScreen = ActiveScreen.AudioHub(initialTab = 3)
             "tasbih" -> activeScreen = ActiveScreen.Tasbih
             "asma" -> activeScreen = ActiveScreen.Asma
             "zakat" -> activeScreen = ActiveScreen.Zakat
-            "radio" -> activeScreen = ActiveScreen.Radio
             "calendar" -> activeScreen = ActiveScreen.IslamicCalendar
             "learning" -> activeScreen = ActiveScreen.Learning
-            "podcasts" -> activeScreen = ActiveScreen.Podcasts(openPlayer = false)
             "encyclopedia" -> activeScreen = ActiveScreen.Encyclopedia
             "widgets" -> activeScreen = ActiveScreen.Widgets
             "onboarding" -> activeScreen = ActiveScreen.Onboarding
@@ -211,7 +228,11 @@ fun RafiqAppRoot(
             "search" -> navigateToRootTab(1)
             "adhkar" -> navigateToRootTab(3)
             "prayers" -> activeScreen = ActiveScreen.Prayer(startOnQibla = false)
-            "audio" -> activeScreen = if (audioState.isPodcast) ActiveScreen.Podcasts(openPlayer = true) else ActiveScreen.AudioPlayer
+            "audio" -> activeScreen = if (audioState.isPodcast) {
+                ActiveScreen.AudioHub(initialTab = 2, openPodcastPlayer = true)
+            } else {
+                ActiveScreen.AudioHub(initialTab = 0)
+            }
             "mosques" -> {
                 val geoIntent = Intent(Intent.ACTION_VIEW, "geo:0,0?q=mosquee".toUri()).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -223,7 +244,8 @@ fun RafiqAppRoot(
                                 settings.language,
                                 "لا يوجد تطبيق خرائط متاح على هذا الجهاز.",
                                 "Aucune application de cartes disponible sur cet appareil.",
-                                "No map app available on this device."
+                                "No map app available on this device.",
+                                "No hay aplicación de mapas disponible en este dispositivo."
                             )
                         )
                     }
@@ -268,17 +290,18 @@ fun RafiqAppRoot(
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 bottomBar = {
                     if (!suppressChrome) Column {
-                        if (audioState.hasActiveTrack && activeScreen !is ActiveScreen.AudioPlayer && activeScreen !is ActiveScreen.Podcasts) {
+                        if (audioState.hasActiveTrack && activeScreen !is ActiveScreen.AudioPlayer && activeScreen !is ActiveScreen.Podcasts && activeScreen !is ActiveScreen.AudioHub) {
                             MiniAudioPlayerBar(
                                 state = audioState,
+                                useArabicIndic = settings.useArabicIndicNumerals,
                                 onTogglePlay = { viewModel.audio.togglePlayPause() },
                                 onNext = { viewModel.audio.skipNext() },
                                 onClose = { viewModel.audio.stopAndClear() },
                                 onOpenFullPlayer = {
                                     activeScreen = if (audioState.isPodcast) {
-                                        ActiveScreen.Podcasts(openPlayer = true)
+                                        ActiveScreen.AudioHub(initialTab = 2, openPodcastPlayer = true)
                                     } else {
-                                        ActiveScreen.AudioPlayer
+                                        ActiveScreen.AudioHub(initialTab = 0)
                                     }
                                 },
                             )
@@ -342,7 +365,7 @@ fun RafiqAppRoot(
                                 recentSearches = recentSearches,
                                 lastPlayedPodcast = lastPlayedPodcast,
                                 onOpenQuranReader = { surah, ayah -> activeScreen = ActiveScreen.QuranReader(surah, ayah) },
-                                onOpenAudioPlayer = { activeScreen = ActiveScreen.AudioPlayer },
+                                onOpenAudioPlayer = { activeScreen = ActiveScreen.AudioHub(initialTab = 0) },
                                 onPlayLastSurah = { viewModel.audio.playSurah(settings.lastSurah, settings.activeReciterId) },
                                 onNavigateRoute = ::navigateRoute,
                                 onRecordRecentSearch = { q, c -> viewModel.recordRecentSearch(q, c) },
@@ -371,13 +394,35 @@ fun RafiqAppRoot(
                             onPlaySurah = { s -> viewModel.audio.playSurah(s, settings.activeReciterId) },
                             onDownloadSurah = { s ->
                                 viewModel.enqueueSurahTextDownload(s)
-                                viewModel.showMessage("Queued Surah $s for offline reading.")
+                                viewModel.showMessage(
+                                    com.example.i18n.pickLang(
+                                        settings.language,
+                                        "تمت إضافة السورة رقم $s لقائمة التنزيل دون إنترنت.",
+                                        "Sourate $s ajoutée au téléchargement hors ligne.",
+                                        "Queued Surah $s for offline reading.",
+                                        "Sura $s añadida a descargas sin conexión."
+                                    )
+                                )
                             },
                             onCreateCollection = { t, d -> viewModel.createCollection(t, d) },
                             onDeleteCollection = { id -> viewModel.deleteCollection(id) },
                             onRemoveBookmark = { s, a -> viewModel.toggleBookmark(s, a, "", true) },
                             onUpdateRepeat = { target, pauseSec -> viewModel.setQuranRepeat(target, pauseSec) },
-                            onSaveHifzReviews = { json -> viewModel.saveHifzReviewJson(json) }
+                            onSaveHifzReviews = { json -> viewModel.saveHifzReviewJson(json) },
+                            onUpdateKhatmaConfig = { wp, h, m -> viewModel.setKhatmaConfig(wp, h, m) },
+                            onCompleteWird = {
+                                viewModel.incrementKhatmaWird()
+                                viewModel.showMessage(
+                                    com.example.i18n.pickLang(
+                                        settings.language,
+                                        "تم تسجيل إتمام الورد اليومي، بارك الله فيك.",
+                                        "Wird quotidien enregistré, BarakAllahu fik.",
+                                        "Daily Wird logged, BarakAllahu fik.",
+                                        "Wird diario registrado, BarakAllahu fik."
+                                    )
+                                )
+                            },
+                            onResetKhatma = { viewModel.resetKhatmaWirds() }
                         )
 
                         is ActiveScreen.QuranReader -> QuranReaderScreen(
@@ -394,13 +439,20 @@ fun RafiqAppRoot(
                             },
                             onOpenAudioPlayer = {
                                 isReaderFullscreen = false
-                                activeScreen = ActiveScreen.AudioPlayer
+                                activeScreen = ActiveScreen.AudioHub(initialTab = 0)
                             },
                             onFullscreenChanged = { isReaderFullscreen = it },
                             onExplainAyahWithAi = { prompt ->
                                 isReaderFullscreen = false
                                 viewModel.askAi(prompt)
                                 navigateRoute("assistant")
+                            },
+                            onNavigateRoute = { route ->
+                                isReaderFullscreen = false
+                                navigateRoute(route)
+                            },
+                            onSwitchSurah = { sn, an ->
+                                activeScreen = ActiveScreen.QuranReader(sn, an)
                             }
                         )
 
@@ -408,6 +460,17 @@ fun RafiqAppRoot(
                             viewModel = viewModel,
                             settings = settings,
                             audioState = audioState,
+                            onBack = { navigateToRootTab(activeTab) }
+                        )
+
+                        is ActiveScreen.AudioHub -> AudioRadioHubScreen(
+                            viewModel = viewModel,
+                            settings = settings,
+                            audioState = audioState,
+                            downloads = downloads,
+                            initialTab = screen.initialTab,
+                            openPodcastPlayer = screen.openPodcastPlayer,
+                            onOpenDownloads = { activeScreen = ActiveScreen.Downloads },
                             onBack = { navigateToRootTab(activeTab) }
                         )
 
@@ -424,6 +487,7 @@ fun RafiqAppRoot(
                             settings = settings,
                             prayerTimes = prayerTimes,
                             startOnQibla = screen.startOnQibla,
+                            onOpenWidgets = { activeScreen = ActiveScreen.Widgets },
                             onBack = { navigateToRootTab(activeTab) }
                         )
 
@@ -494,6 +558,7 @@ fun RafiqAppRoot(
                         is ActiveScreen.Onboarding -> com.example.ui.screens.OnboardingScreen(
                             settings = settings,
                             onSelectLanguage = { viewModel.setLanguage(it) },
+                            onSelectUseArabicIndicNumerals = { viewModel.setUseArabicIndicNumerals(it) },
                             onSelectRiwaya = { viewModel.setActiveRiwaya(it) },
                             onSelectFont = { viewModel.setArabicFont(it) },
                             onSelectCity = { viewModel.setCity(it) },
@@ -511,6 +576,8 @@ fun RafiqAppRoot(
                         is ActiveScreen.Memorization -> MemorizationScreen(
                             viewModel = viewModel,
                             memorization = memorization,
+                            language = settings.language,
+                            useArabicIndic = settings.useArabicIndicNumerals,
                             onOpenSurah = { s -> activeScreen = ActiveScreen.QuranReader(s, 1) },
                             onBack = { navigateToRootTab(activeTab) }
                         )

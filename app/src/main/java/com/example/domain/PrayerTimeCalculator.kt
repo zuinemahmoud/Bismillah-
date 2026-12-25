@@ -31,6 +31,20 @@ enum class PrayerMethod(
     ISNA("ISNA", "ISNA (Amérique du Nord)", "ISNA (North America)", "أمريكا الشمالية", 15.0, 15.0),
     KARACHI("KARACHI", "Karachi (Univ. des Sciences)", "Karachi University", "جامعة كراتشي", 18.0, 18.0);
 
+    fun label(langCode: String): String = when (langCode) {
+        "ar" -> labelAr
+        "en" -> labelEn
+        "es" -> when (this) {
+            HABOUS_MOROCCO -> "Marruecos (Ministerio de Habous)"
+            MWL -> "Liga Mundial Islámica"
+            UMM_AL_QURA -> "Umm al-Qura (La Meca)"
+            EGYPT -> "Autoridad General Egipcia"
+            ISNA -> "ISNA (Norteamérica)"
+            KARACHI -> "Universidad de Karachi"
+        }
+        else -> labelFr
+    }
+
     companion object {
         fun fromId(id: String): PrayerMethod = entries.find { it.id == id } ?: HABOUS_MOROCCO
     }
@@ -45,6 +59,16 @@ enum class AsrJuristic(
 ) {
     STANDARD("STANDARD", "Majorité (Maliki / Chafi'i / Hanbali)", "Standard (Shafi'i / Maliki / Hanbali)", "الجمهور (مالكي / شافعي / حنبلي)", 1.0),
     HANAFI("HANAFI", "Hanafi (ombre ×2)", "Hanafi (2× shadow)", "الحنفي (ضعف الظل)", 2.0);
+
+    fun label(langCode: String): String = when (langCode) {
+        "ar" -> labelAr
+        "en" -> labelEn
+        "es" -> when (this) {
+            STANDARD -> "Mayoría (Malikí / Shafi'í / Hanbalí)"
+            HANAFI -> "Hanafí (sombra ×2)"
+        }
+        else -> labelFr
+    }
 
     companion object {
         fun fromId(id: String): AsrJuristic = entries.find { it.id.equals(id, ignoreCase = true) } ?: STANDARD
@@ -97,11 +121,15 @@ data class HijriDate(val day: Int, val month: Int, val year: Int) {
         return when (langCode) {
             "ar" -> MONTHS_AR[idx]
             "en" -> MONTHS_EN[idx]
+            "es" -> MONTHS_ES[idx]
             else -> MONTHS_FR[idx]
         }
     }
 
-    fun format(langCode: String): String = "$day ${monthName(langCode)} $year" + if (langCode == "ar") " هـ" else " H"
+    fun format(langCode: String, useArabicIndic: Boolean = false): String {
+        val raw = "$day ${monthName(langCode)} $year" + if (langCode == "ar") " هـ" else " H"
+        return com.example.i18n.convertDigits(raw, useArabicIndic)
+    }
 
     companion object {
         private val MONTHS_AR = listOf(
@@ -115,6 +143,10 @@ data class HijriDate(val day: Int, val month: Int, val year: Int) {
         private val MONTHS_EN = listOf(
             "Muharram", "Safar", "Rabi' al-Awwal", "Rabi' al-Thani", "Jumada al-Ula", "Jumada al-Thani",
             "Rajab", "Sha'ban", "Ramadan", "Shawwal", "Dhu al-Qi'dah", "Dhu al-Hijjah"
+        )
+        private val MONTHS_ES = listOf(
+            "Muharram", "Safar", "Rabi' al-Awwal", "Rabi' al-Thani", "Yumada al-Ula", "Yumada al-Thania",
+            "Rayab", "Sha'ban", "Ramadán", "Shawwal", "Dhu al-Qi'dah", "Dhu al-Hiyyah"
         )
     }
 }

@@ -126,19 +126,19 @@ object PropheticCompanionModel {
 
         fun title(lang: AppLanguage): String = when (lang) {
             AppLanguage.AR -> titleAr
-            AppLanguage.EN -> titleEn
+            AppLanguage.EN, AppLanguage.ES -> titleEn
             else -> titleFr
         }
 
         fun hadithQuote(lang: AppLanguage): String = when (lang) {
             AppLanguage.AR -> hadithQuoteAr
-            AppLanguage.EN -> hadithQuoteEn
+            AppLanguage.EN, AppLanguage.ES -> hadithQuoteEn
             else -> hadithQuoteFr
         }
 
         fun priorityActionTitle(lang: AppLanguage): String = when (lang) {
             AppLanguage.AR -> priorityActionTitleAr
-            AppLanguage.EN -> priorityActionTitleEn
+            AppLanguage.EN, AppLanguage.ES -> priorityActionTitleEn
             else -> priorityActionTitleFr
         }
     }
@@ -158,6 +158,13 @@ object PropheticCompanionModel {
         fun label(lang: AppLanguage): String = when (lang) {
             AppLanguage.AR -> labelAr
             AppLanguage.EN -> labelEn
+            AppLanguage.ES -> when (this) {
+                ALL -> "Todas"
+                PRAYERS_RAWATIB -> "Oraciones Sunnah"
+                DHIKR_ADHKAR -> "Dhikr y Súplicas"
+                AKHLAQ_ADAB -> "Carácter y Modales"
+                SLEEP_NIGHT -> "Noche y Sueño"
+            }
             else -> labelFr
         }
     }
@@ -180,13 +187,13 @@ object PropheticCompanionModel {
     ) {
         fun title(lang: AppLanguage): String = when (lang) {
             AppLanguage.AR -> titleAr
-            AppLanguage.EN -> titleEn
+            AppLanguage.EN, AppLanguage.ES -> titleEn
             else -> titleFr
         }
 
         fun description(lang: AppLanguage): String = when (lang) {
             AppLanguage.AR -> descriptionAr
-            AppLanguage.EN -> descriptionEn
+            AppLanguage.EN, AppLanguage.ES -> descriptionEn
             else -> descriptionFr
         }
     }
@@ -627,13 +634,13 @@ object PropheticCompanionModel {
     ) {
         fun rank(lang: AppLanguage): String = when (lang) {
             AppLanguage.AR -> rankAr
-            AppLanguage.EN -> rankEn
+            AppLanguage.EN, AppLanguage.ES -> rankEn
             else -> rankFr
         }
 
         fun encouragement(lang: AppLanguage): String = when (lang) {
             AppLanguage.AR -> encouragementAr
-            AppLanguage.EN -> encouragementEn
+            AppLanguage.EN, AppLanguage.ES -> encouragementEn
             else -> encouragementFr
         }
     }
@@ -713,13 +720,13 @@ object PropheticCompanionModel {
     ) {
         fun title(lang: AppLanguage): String = when (lang) {
             AppLanguage.AR -> titleAr
-            AppLanguage.EN -> titleEn
+            AppLanguage.EN, AppLanguage.ES -> titleEn
             else -> titleFr
         }
 
         fun prompt(lang: AppLanguage): String = when (lang) {
             AppLanguage.AR -> actionPromptAr
-            AppLanguage.EN -> actionPromptEn
+            AppLanguage.EN, AppLanguage.ES -> actionPromptEn
             else -> actionPromptFr
         }
     }
@@ -829,13 +836,13 @@ object PropheticCompanionModel {
     ) {
         fun title(lang: AppLanguage): String = when (lang) {
             AppLanguage.AR -> titleAr
-            AppLanguage.EN -> titleEn
+            AppLanguage.EN, AppLanguage.ES -> titleEn
             else -> titleFr
         }
 
         fun detail(lang: AppLanguage): String = when (lang) {
             AppLanguage.AR -> detailAr
-            AppLanguage.EN -> detailEn
+            AppLanguage.EN, AppLanguage.ES -> detailEn
             else -> detailFr
         }
     }

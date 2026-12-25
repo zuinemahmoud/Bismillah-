@@ -60,6 +60,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -103,7 +104,11 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     val audio = app.audioController
     private val aiAssistant = app.aiAssistant
 
+    private val _settingsLoaded = MutableStateFlow(false)
+    val settingsLoaded: StateFlow<Boolean> = _settingsLoaded.asStateFlow()
+
     val settings: StateFlow<UserSettings> = prefs.settingsFlow
+        .onEach { _settingsLoaded.value = true }
         .stateIn(viewModelScope, SharingStarted.Eagerly, UserSettings())
 
     val surahs: StateFlow<List<SurahEntity>> = repo.surahs
@@ -897,16 +902,18 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                             lang,
                             "لم يتم العثور على كتب مطابقة.",
                             "Aucun livre correspondant trouvé.",
-                            "No matching books found."
+                            "No matching books found.",
+                            "No se encontraron libros coincidentes."
                         )
                     }
                 }
                 .onFailure { err ->
-                    _onlineBookError.value = err.localizedMessage ?: pickLang(
+                    _onlineBookError.value = err.localizedMessage?.takeUnless { lang == AppLanguage.AR } ?: pickLang(
                         lang,
                         "تعذّر البحث في الإنترنت.",
                         "Erreur de recherche en ligne.",
-                        "Online search failed."
+                        "Online search failed.",
+                        "Error en la búsqueda en línea."
                     )
                 }
             _onlineBookLoading.value = false
@@ -920,7 +927,8 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                 lang,
                 "يوجد تحميل كتاب جارٍ حالياً.",
                 "Un téléchargement de livre est déjà en cours.",
-                "A book download is already in progress."
+                "A book download is already in progress.",
+                "Ya hay una descarga de libro en curso."
             )
             return
         }
@@ -936,7 +944,8 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                             lang,
                             "لا يتوفر ملف نصي أو كتاب مناسب للتحميل.",
                             "Aucun fichier téléchargeable léger (TXT/EPUB/PDF) disponible.",
-                            "No downloadable TXT/EPUB/PDF file available."
+                            "No downloadable TXT/EPUB/PDF file available.",
+                            "No hay archivo TXT/EPUB/PDF descargable disponible."
                         )
                     )
                 val downloadedFile = OnlineBookSearchClient.downloadBookToTempFile(
@@ -960,7 +969,7 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                     sourceId = "archive",
                     sourceName = "Internet Archive",
                     officialUrl = item.detailsUrl,
-                    license = item.licenseUrl.ifBlank { pickLang(lang, "متاح عام / راجع صفحة المصدر", "Accès ouvert / voir fiche source", "Open access / check source page") },
+                    license = item.licenseUrl.ifBlank { pickLang(lang, "متاح عام / راجع صفحة المصدر", "Accès ouvert / voir fiche source", "Open access / check source page", "Acceso abierto / ver ficha") },
                     description = item.description.ifBlank { imported.book.description },
                     isDownloaded = true,
                     verificationStatus = "archive_downloaded",
@@ -973,14 +982,16 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                     lang,
                     "تم تحميل الكتاب وحفظه في مكتبتك: ${item.title}",
                     "Livre téléchargé dans votre Bibliothèque : ${item.title}",
-                    "Book downloaded to your Library: ${item.title}"
+                    "Book downloaded to your Library: ${item.title}",
+                    "Libro descargado en tu biblioteca: ${item.title}"
                 )
             } catch (e: Exception) {
                 _toastMessage.value = pickLang(
                     lang,
-                    "تعذّر تحميل الكتاب: ${e.localizedMessage ?: "خطأ"}",
+                    "تعذّر تحميل الكتاب حالياً.",
                     "Échec du téléchargement : ${e.localizedMessage ?: "erreur"}",
-                    "Download failed: ${e.localizedMessage ?: "error"}"
+                    "Download failed: ${e.localizedMessage ?: "error"}",
+                    "Error al descargar: ${e.localizedMessage ?: "error"}"
                 )
             } finally {
                 _downloadingBookId.value = null
@@ -991,10 +1002,17 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- Prayer Calculations ----
 
-    fun computeTodayPrayers(s: UserSettings = settings.value): DailyPrayerTimes {
+    fun computeTodayPrayers(s: UserSettings = settings.value): DailyPrayerTimes =
+        computePrayersForDate(s = s, dateCal = null)
+
+    fun computePrayersForDate(
+        s: UserSettings = settings.value,
+        dateCal: java.util.Calendar?,
+    ): DailyPrayerTimes {
         val city = com.example.data.catalog.IslamicCatalogExtras.allCities.find { it.id == s.selectedCityId }
             ?: com.example.data.catalog.IslamicCatalogExtras.allCities.first()
         val method = PrayerMethod.fromId(s.calculationMethodId)
+        val effectiveCal = dateCal ?: java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone(city.timeZoneId))
         return PrayerTimeCalculator.calculate(
             latitude = city.latitude,
             longitude = city.longitude,
@@ -1005,6 +1023,8 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
             asrOffsetMin = s.asrOffsetMin,
             maghribOffsetMin = s.maghribOffsetMin,
             ishaOffsetMin = s.ishaOffsetMin,
+            dateCalendar = effectiveCal,
+            computeTomorrow = dateCal == null,
             asrJuristic = AsrJuristic.fromId(s.asrJuristic),
         )
     }
@@ -1014,10 +1034,17 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun testAdhanAlert() {
+        val lang = settings.value.language
         PrayerAlarmScheduler.showNotification(
             context = app,
-            title = "Bismillah · Test Adhan",
-            body = "Les alertes de prière sont actives et fonctionnelles.",
+            title = pickLang(lang, "بسم الله · تجربة الأذان", "Bismillah · Test Adhan", "Bismillah · Adhan Test", "Bismillah · Prueba de Adhan"),
+            body = pickLang(
+                lang,
+                "تنبيهات الصلاة مفعّلة وتعمل بنجاح.",
+                "Les alertes de prière sont actives et fonctionnelles.",
+                "Prayer alerts are active and working properly.",
+                "Las alertas de oración están activas y funcionando."
+            ),
             isFajrSpecial = settings.value.fajrAdhanSpecial,
             notificationId = 9999
         )
@@ -1127,6 +1154,7 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                         onChunk = { partial -> _aiState.value = AiUiState.Streaming(partial) }
                     )
                 }
+                val l = s.language
                 if (result.text.isNotBlank()) {
                     _chatMessages.update {
                         it + AiChatMessage(
@@ -1139,16 +1167,42 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     _aiState.value = AiUiState.Idle
                 } else {
-                    _aiState.value = AiUiState.Error("Réponse vide reçue du fournisseur.")
+                    _aiState.value = AiUiState.Error(
+                        pickLang(
+                            l,
+                            "تم استلام رد فارغ من المزوّد.",
+                            "Réponse vide reçue du fournisseur.",
+                            "Empty response received from provider.",
+                            "Respuesta vacía recibida del proveedor."
+                        )
+                    )
                 }
             } catch (e: TimeoutCancellationException) {
                 Log.e("RafiqViewModel", "AI timed out", e)
-                _aiState.value = AiUiState.Error("Délai dépassé. Vérifiez votre connexion ou configurez une API de secours.")
+                val l = settings.value.language
+                _aiState.value = AiUiState.Error(
+                    pickLang(
+                        l,
+                        "انتهت مهلة الاتصال. تحقّق من الشبكة أو أضف اتصالاً احتياطياً.",
+                        "Délai dépassé. Vérifiez votre connexion ou configurez une API de secours.",
+                        "Request timed out. Check your connection or configure a fallback provider.",
+                        "Tiempo de espera agotado. Revisa tu conexión o configura una API de respaldo."
+                    )
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e("RafiqViewModel", "AI error", e)
-                _aiState.value = AiUiState.Error(e.localizedMessage ?: "Erreur de l'assistant IA.")
+                val l = settings.value.language
+                _aiState.value = AiUiState.Error(
+                    e.localizedMessage?.takeUnless { l == AppLanguage.AR } ?: pickLang(
+                        l,
+                        "حدث خطأ في المساعد الذكي.",
+                        "Erreur de l'assistant IA.",
+                        "AI assistant error.",
+                        "Error del asistente de IA."
+                    )
+                )
             }
         }
     }
@@ -1452,6 +1506,19 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshWidgetsNow() {
         com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
     }
+    fun setUseArabicIndicNumerals(useArabicIndic: Boolean) = viewModelScope.launch {
+        prefs.setUseArabicIndicNumerals(useArabicIndic)
+        com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
+    }
+    fun setMuteAllNotifications(muted: Boolean) = viewModelScope.launch {
+        prefs.setMuteAllNotifications(muted)
+        scheduleAdhanNotifications()
+    }
+    fun setKhatmaConfig(wirdPages: Int? = null, reminderHour: Int? = null, reminderMin: Int? = null) =
+        viewModelScope.launch { prefs.setKhatmaConfig(wirdPages, reminderHour, reminderMin) }
+    fun incrementKhatmaWird() = viewModelScope.launch { prefs.incrementKhatmaWird() }
+    fun addKhatmaStudySeconds(seconds: Long) = viewModelScope.launch { prefs.addKhatmaStudySeconds(seconds) }
+    fun resetKhatmaWirds() = viewModelScope.launch { prefs.resetKhatmaWirds() }
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { prefs.setThemeMode(mode) }
     fun setThemePalette(palette: ThemePalette) = viewModelScope.launch { prefs.setThemePalette(palette) }
     fun setAsrJuristic(juristicId: String) = viewModelScope.launch {
@@ -1573,13 +1640,26 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
         contentKind: String,
     ) = viewModelScope.launch {
         _isPodcastBusy.value = true
+        val l = settings.value.language
         val res = com.example.data.remote.PodcastRssParser.fetchAndParseFeed(rssUrl, category, language, isKidsSafe, contentKind)
         res.onSuccess { parsed ->
             podcastDao.upsertFeed(parsed.feed)
             podcastDao.upsertEpisodes(parsed.episodes)
-            _toastMessage.value = "Flux synchronisé : ${parsed.episodes.size} épisode(s) (${parsed.feed.title})"
+            _toastMessage.value = pickLang(
+                l,
+                "تمت مزامنة القناة: ${parsed.episodes.size} حلقة",
+                "Flux synchronisé : ${parsed.episodes.size} épisode(s) (${parsed.feed.title})",
+                "Feed synced: ${parsed.episodes.size} episode(s) (${parsed.feed.title})",
+                "Canal sincronizado: ${parsed.episodes.size} episodio(s) (${parsed.feed.title})"
+            )
         }.onFailure { e ->
-            _toastMessage.value = "Erreur RSS : ${e.localizedMessage ?: "flux inaccessible"}"
+            _toastMessage.value = pickLang(
+                l,
+                "تعذّرت مزامنة القناة الصوتية.",
+                "Erreur RSS : ${e.localizedMessage ?: "flux inaccessible"}",
+                "RSS error: ${e.localizedMessage ?: "feed unreachable"}",
+                "Error RSS: ${e.localizedMessage ?: "canal inaccesible"}"
+            )
         }
         _isPodcastBusy.value = false
     }
@@ -1587,18 +1667,34 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     fun searchArchiveAudio(query: String) = viewModelScope.launch {
         if (query.isBlank()) return@launch
         _isPodcastBusy.value = true
+        val l = settings.value.language
         val res = com.example.data.remote.PodcastRssParser.searchArchiveAudio(query)
         res.onSuccess { items ->
             _archiveSearchResults.value = items
-            if (items.isEmpty()) _toastMessage.value = "Aucun audio trouvé sur Archive.org."
+            if (items.isEmpty()) {
+                _toastMessage.value = pickLang(
+                    l,
+                    "لم يتم العثور على صوتيات مطابقة.",
+                    "Aucun audio trouvé sur Archive.org.",
+                    "No audio found on Archive.org.",
+                    "No se encontró audio en Archive.org."
+                )
+            }
         }.onFailure { e ->
-            _toastMessage.value = "Erreur Archive.org : ${e.localizedMessage ?: "réseau indisponible"}"
+            _toastMessage.value = pickLang(
+                l,
+                "تعذّر البحث في المكتبة الصوتية (الشبكة غير متاحة).",
+                "Erreur Archive.org : ${e.localizedMessage ?: "réseau indisponible"}",
+                "Archive.org error: ${e.localizedMessage ?: "network unavailable"}",
+                "Error de Archive.org: ${e.localizedMessage ?: "red no disponible"}"
+            )
         }
         _isPodcastBusy.value = false
     }
 
     fun importArchiveCollection(item: com.example.data.remote.ArchiveAudioItem) = viewModelScope.launch {
         _isPodcastBusy.value = true
+        val l = settings.value.language
         val preset = com.example.data.catalog.PodcastCatalog.archivePresets.find { item.title.contains(it.query, true) }
         val res = com.example.data.remote.PodcastRssParser.fetchArchiveItemEpisodes(
             item = item,
@@ -1609,9 +1705,21 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
         res.onSuccess { parsed ->
             podcastDao.upsertFeed(parsed.feed)
             podcastDao.upsertEpisodes(parsed.episodes)
-            _toastMessage.value = "${parsed.episodes.size} épisode(s) ajoutés depuis Archive.org"
+            _toastMessage.value = pickLang(
+                l,
+                "تمت إضافة ${parsed.episodes.size} حلقة صوتية",
+                "${parsed.episodes.size} épisode(s) ajoutés depuis Archive.org",
+                "${parsed.episodes.size} episode(s) added from Archive.org",
+                "${parsed.episodes.size} episodio(s) añadidos desde Archive.org"
+            )
         }.onFailure { e ->
-            _toastMessage.value = "Impossible de charger la collection : ${e.localizedMessage}"
+            _toastMessage.value = pickLang(
+                l,
+                "تعذّر تحميل المجموعة الصوتية.",
+                "Impossible de charger la collection : ${e.localizedMessage}",
+                "Could not load collection: ${e.localizedMessage}",
+                "No se pudo cargar la colección: ${e.localizedMessage}"
+            )
         }
         _isPodcastBusy.value = false
     }

@@ -9,6 +9,8 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
+import com.example.i18n.AppLanguage
+import com.example.i18n.pickLang
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,11 +61,12 @@ class ArabicSpeechManager(context: Context) {
     private val _sttError = MutableStateFlow<String?>(null)
     val sttError: StateFlow<String?> = _sttError.asStateFlow()
 
-    fun initTts(preferredVoiceName: String = "") {
+    fun initTts(preferredVoiceName: String = "", language: AppLanguage = AppLanguage.AR) {
         if (tts != null) return
         tts = TextToSpeech(appContext) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 val engine = tts ?: return@TextToSpeech
+                val offlineTag = pickLang(language, "دون اتصال", "Hors ligne", "Offline", "Sin conexión")
                 val voices = engine.voices.orEmpty()
                     .filter { it.locale.language.equals("ar", ignoreCase = true) }
                     .map { voice ->
@@ -73,10 +76,17 @@ class ArabicSpeechManager(context: Context) {
                             lower.contains("ard") || lower.contains("are") || lower.contains("arc")
                         val offline = !voice.isNetworkConnectionRequired
                         val label = buildString {
-                            append(voice.locale.displayName.ifBlank { voice.locale.toLanguageTag() })
-                            append(" · ")
-                            append(voice.name.substringAfterLast('-').take(16))
-                            if (offline) append(" (Hors ligne)")
+                            val displayLoc = if (language == AppLanguage.AR) {
+                                voice.locale.getDisplayName(Locale("ar"))
+                            } else {
+                                voice.locale.displayName
+                            }
+                            append(displayLoc.ifBlank { if (language == AppLanguage.AR) "العربية" else voice.locale.toLanguageTag() })
+                            if (language != AppLanguage.AR) {
+                                append(" · ")
+                                append(voice.name.substringAfterLast('-').take(16))
+                            }
+                            if (offline) append(" ($offlineTag)")
                         }
                         ArabicVoiceOption(
                             name = voice.name,
@@ -149,12 +159,19 @@ class ArabicSpeechManager(context: Context) {
 
     fun startDictation(
         localeTag: String = "ar-MA",
+        language: AppLanguage = AppLanguage.AR,
         onResult: (String) -> Unit,
         onError: (String) -> Unit,
     ) {
         _sttError.value = null
         if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
-            val msg = "Reconnaissance vocale indisponible sur cet appareil."
+            val msg = pickLang(
+                language,
+                "التعرف الصوتي غير متاح على هذا الجهاز.",
+                "Reconnaissance vocale indisponible sur cet appareil.",
+                "Speech recognition is unavailable on this device.",
+                "Reconocimiento de voz no disponible en este dispositivo."
+            )
             _sttError.value = msg
             onError(msg)
             return
@@ -171,12 +188,12 @@ class ArabicSpeechManager(context: Context) {
             override fun onError(error: Int) {
                 _isListening.value = false
                 val msg = when (error) {
-                    SpeechRecognizer.ERROR_AUDIO -> "Erreur audio du microphone"
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Permission microphone requise"
-                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Réseau requis pour la dictée vocale"
-                    SpeechRecognizer.ERROR_NO_MATCH -> "Aucune parole reconnue"
-                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Temps d'écoute écoulé"
-                    else -> "Erreur de dictée ($error)"
+                    SpeechRecognizer.ERROR_AUDIO -> pickLang(language, "خطأ في صوت الميكروفون", "Erreur audio du microphone", "Microphone audio error", "Error de audio del micrófono")
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> pickLang(language, "إذن الميكروفون مطلوب", "Permission microphone requise", "Microphone permission required", "Se requiere permiso de micrófono")
+                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> pickLang(language, "الاتصال بالشبكة مطلوب للإملاء الصوتي", "Réseau requis pour la dictée vocale", "Network required for voice dictation", "Se requiere red para el dictado de voz")
+                    SpeechRecognizer.ERROR_NO_MATCH -> pickLang(language, "لم يتم التعرف على أي كلام", "Aucune parole reconnue", "No speech recognized", "No se reconoció ningún discurso")
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> pickLang(language, "انتهت مهلة الاستماع", "Temps d'écoute écoulé", "Listening timed out", "Tiempo de escucha agotado")
+                    else -> pickLang(language, "خطأ في الإملاء الصوتي", "Erreur de dictée ($error)", "Dictation error ($error)", "Error de dictado ($error)")
                 }
                 _sttError.value = msg
                 onError(msg)

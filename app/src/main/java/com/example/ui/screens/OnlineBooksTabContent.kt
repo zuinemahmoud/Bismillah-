@@ -51,6 +51,7 @@ import com.example.data.preferences.UserSettings
 import com.example.data.remote.OnlineBookResult
 import com.example.i18n.pickLang
 import com.example.ui.RafiqViewModel
+import com.example.ui.components.formatLocalizedDigits
 
 @Composable
 fun OnlineBooksTabContent(
@@ -59,6 +60,7 @@ fun OnlineBooksTabContent(
     onOpenBook: (String) -> Unit,
 ) {
     val lang = settings.language
+    val arabicDigits = settings.useArabicIndicNumerals
     val results by viewModel.onlineBooks.collectAsStateWithLifecycle()
     val loading by viewModel.onlineBookLoading.collectAsStateWithLifecycle()
     val errorMsg by viewModel.onlineBookError.collectAsStateWithLifecycle()
@@ -70,12 +72,12 @@ fun OnlineBooksTabContent(
     var langFilter by rememberSaveable { mutableStateOf(lang.code) }
 
     val quickTopics = listOf(
-        Triple("تفسير القرآن", "tafsir", "tafsir") to pickLang(lang, "تفسير", "Tafsir", "Tafsir"),
-        Triple("صحيح البخاري", "hadith", "sahih bukhari") to pickLang(lang, "حديث", "Hadith", "Hadith"),
-        Triple("السيرة النبوية", "sira prophete", "seerah prophet") to pickLang(lang, "السيرة", "Sîra", "Seerah"),
-        Triple("الفقه الميسر", "fiqh islam", "islamic fiqh") to pickLang(lang, "الفقه", "Fiqh", "Fiqh"),
-        Triple("الأذكار", "adhkar", "fortress of the muslim") to pickLang(lang, "الأذكار", "Adhkar", "Adhkar"),
-        Triple("النحو العربي", "grammaire arabe", "arabic grammar") to pickLang(lang, "اللغة العربية", "Arabe", "Arabic"),
+        Triple("تفسير القرآن", "tafsir", "tafsir") to pickLang(lang, "تفسير", "Tafsir", "Tafsir", "Tafsir"),
+        Triple("صحيح البخاري", "hadith", "sahih bukhari") to pickLang(lang, "حديث", "Hadith", "Hadith", "Hadiz"),
+        Triple("السيرة النبوية", "sira prophete", "seerah prophet") to pickLang(lang, "السيرة", "Sîra", "Seerah", "Sira"),
+        Triple("الفقه الميسر", "fiqh islam", "islamic fiqh") to pickLang(lang, "الفقه", "Fiqh", "Fiqh", "Fiqh"),
+        Triple("الأذكار", "adhkar", "fortress of the muslim") to pickLang(lang, "الأذكار", "Adhkar", "Adhkar", "Adhkar"),
+        Triple("النحو العربي", "grammaire arabe", "arabic grammar") to pickLang(lang, "اللغة العربية", "Arabe", "Arabic", "Árabe"),
     )
 
     LazyColumn(
@@ -105,7 +107,8 @@ fun OnlineBooksTabContent(
                                 lang,
                                 "ابحث وحمّل الكتب مباشرة إلى هاتفك",
                                 "Rechercher et télécharger des livres hors ligne",
-                                "Search and download books for offline reading"
+                                "Search and download books for offline reading",
+                                "Buscar y descargar libros sin conexión"
                             ),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
@@ -114,9 +117,10 @@ fun OnlineBooksTabContent(
                         Text(
                             text = pickLang(
                                 lang,
-                                "بحث مباشر عبر أرشيف الإنترنت المفتوح (TXT / EPUB / PDF) مع قراءة داخل التطبيق.",
+                                "بحث مباشر في الكتب المفتوحة مع القراءة داخل التطبيق دون إنترنت.",
                                 "Recherche directe Internet Archive (TXT / EPUB / PDF) importée dans votre lecteur.",
-                                "Direct search on Internet Archive (TXT / EPUB / PDF) imported into your reader."
+                                "Direct search on Internet Archive (TXT / EPUB / PDF) imported into your reader.",
+                                "Búsqueda directa en Internet Archive (TXT / EPUB / PDF) importada en tu lector."
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
@@ -140,14 +144,14 @@ fun OnlineBooksTabContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = pickLang(lang, "الكتاب جاهز للقراءة دون إنترنت", "Livre prêt hors ligne", "Book ready offline"),
+                            text = pickLang(lang, "الكتاب جاهز للقراءة دون إنترنت", "Livre prêt hors ligne", "Book ready offline", "Libro listo sin conexión"),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.weight(1f)
                         )
                         TextButton(onClick = { lastImportedId?.let(onOpenBook) }) {
-                            Text(pickLang(lang, "افتح الآن", "Lire", "Read now"))
+                            Text(pickLang(lang, "افتح الآن", "Lire", "Read now", "Leer ahora"))
                         }
                     }
                 }
@@ -165,13 +169,13 @@ fun OnlineBooksTabContent(
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     placeholder = {
-                        Text(pickLang(lang, "اسم الكتاب أو المؤلف…", "Titre du livre ou auteur…", "Book title or author…"))
+                        Text(pickLang(lang, "اسم الكتاب أو المؤلف…", "Titre du livre ou auteur…", "Book title or author…", "Título o autor…"))
                     },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     trailingIcon = {
                         if (query.isNotEmpty()) {
                             IconButton(onClick = { query = "" }) {
-                                Icon(Icons.Filled.Close, contentDescription = pickLang(lang, "مسح", "Effacer", "Clear"))
+                                Icon(Icons.Filled.Close, contentDescription = pickLang(lang, "مسح", "Effacer", "Clear", "Borrar"))
                             }
                         }
                     }
@@ -179,10 +183,11 @@ fun OnlineBooksTabContent(
 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val filters = listOf(
-                        "all" to pickLang(lang, "كل اللغات", "Toutes", "All"),
-                        "ar" to pickLang(lang, "العربية", "Arabe", "Arabic"),
-                        "fr" to pickLang(lang, "الفرنسية", "Français", "French"),
-                        "en" to pickLang(lang, "الإنجليزية", "Anglais", "English"),
+                        "all" to pickLang(lang, "كل اللغات", "Toutes", "All", "Todos"),
+                        "ar" to pickLang(lang, "العربية", "Arabe", "Arabic", "Árabe"),
+                        "fr" to pickLang(lang, "الفرنسية", "Français", "French", "Francés"),
+                        "en" to pickLang(lang, "الإنجليزية", "Anglais", "English", "Inglés"),
+                        "es" to pickLang(lang, "الإسبانية", "Espagnol", "Spanish", "Español"),
                     )
                     items(filters) { (code, label) ->
                         FilterChip(
@@ -212,7 +217,7 @@ fun OnlineBooksTabContent(
                         Icon(Icons.Filled.Search, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(pickLang(lang, "ابحث في الكتب", "Rechercher des livres", "Search books"))
+                    Text(pickLang(lang, "ابحث في الكتب", "Rechercher des livres", "Search books", "Buscar libros"))
                 }
             }
         }
@@ -248,13 +253,13 @@ fun OnlineBooksTabContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = errorMsg.orEmpty(),
+                            text = formatLocalizedDigits(errorMsg.orEmpty(), arabicDigits),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.weight(1f)
                         )
                         TextButton(onClick = { viewModel.searchOnlineBooks(query, langFilter) }) {
-                            Text(pickLang(lang, "إعادة المحاولة", "Réessayer", "Retry"))
+                            Text(pickLang(lang, "إعادة المحاولة", "Réessayer", "Retry", "Reintentar"))
                         }
                     }
                 }
@@ -281,7 +286,8 @@ fun OnlineBooksTabContent(
                             lang,
                             "اختر موضوعاً أو اكتب اسم الكتاب للبحث والتحميل المباشر.",
                             "Choisissez un thème ou tapez un titre pour télécharger un livre.",
-                            "Pick a topic or enter a book title to search and download."
+                            "Pick a topic or enter a book title to search and download.",
+                            "Elige un tema o escribe un título para buscar y descargar."
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -317,6 +323,8 @@ private fun OnlineBookResultCard(
     onOpenIfReady: () -> Unit,
 ) {
     val lang = settings.language
+    val arabicDigits = settings.useArabicIndicNumerals
+    val pctTxt = formatLocalizedDigits(progressPercent.toString(), arabicDigits)
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -324,7 +332,7 @@ private fun OnlineBookResultCard(
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = item.title,
+                text = formatLocalizedDigits(item.title, arabicDigits),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
@@ -332,7 +340,7 @@ private fun OnlineBookResultCard(
             )
             if (item.creator.isNotBlank()) {
                 Text(
-                    text = item.creator,
+                    text = formatLocalizedDigits(item.creator, arabicDigits),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
@@ -341,7 +349,7 @@ private fun OnlineBookResultCard(
             }
             if (item.description.isNotBlank()) {
                 Text(
-                    text = item.description,
+                    text = formatLocalizedDigits(item.description, arabicDigits),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 3,
@@ -354,7 +362,13 @@ private fun OnlineBookResultCard(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
-                    text = pickLang(lang, "جارٍ التحميل والاستيراد… $progressPercent%", "Téléchargement et import… $progressPercent%", "Downloading & importing… $progressPercent%"),
+                    text = pickLang(
+                        lang,
+                        "جارٍ التحميل والاستيراد… $pctTxt٪",
+                        "Téléchargement et import… $pctTxt%",
+                        "Downloading & importing… $pctTxt%",
+                        "Descargando e importando… $pctTxt%"
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -373,10 +387,10 @@ private fun OnlineBookResultCard(
                 ) {
                     Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(pickLang(lang, "تحميل وقراءة", "Télécharger & Lire", "Download & Read"))
+                    Text(pickLang(lang, "تحميل وقراءة", "Télécharger & Lire", "Download & Read", "Descargar y leer"))
                 }
                 OutlinedButton(onClick = onOpenIfReady) {
-                    Text(pickLang(lang, "فتح", "Ouvrir", "Open"))
+                    Text(pickLang(lang, "فتح", "Ouvrir", "Open", "Abrir"))
                 }
             }
         }

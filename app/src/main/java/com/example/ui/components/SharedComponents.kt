@@ -61,6 +61,15 @@ fun Int.toArabicIndicDigits(): String {
 }
 
 /**
+ * Formats Western numerals or preserves Arabic-Indic numerals depending on user preference.
+ */
+fun formatLocalizedDigits(text: String, useArabicIndic: Boolean): String =
+    com.example.i18n.convertDigits(text, useArabicIndic)
+
+fun Int.formatLocalized(useArabicIndic: Boolean): String =
+    if (useArabicIndic) toArabicIndicDigits() else toString()
+
+/**
  * Builds an AnnotatedString with optional indicative Tajwid letter coloring
  * (Qalqala, Ghunna on doubled Nun/Mim, Madd al-laazim/muttasil signs).
  */
@@ -163,6 +172,7 @@ fun MiniAudioPlayerBar(
     onNext: () -> Unit,
     onClose: () -> Unit,
     onOpenFullPlayer: () -> Unit,
+    useArabicIndic: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     if (!state.hasActiveTrack) return
@@ -214,25 +224,29 @@ fun MiniAudioPlayerBar(
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
+                    val s = com.example.i18n.LocalStrings.current
+                    val livePrefix = com.example.i18n.pickLang(s.lang, "مباشر · ", "EN DIRECT · ", "LIVE · ", "EN VIVO · ")
+                    val subtitleDisplay = state.displaySubtitle(s.lang)
                     Text(
-                        text = state.title,
+                        text = state.displayTitle(s.lang, useArabicIndic),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (state.isRadio) "LIVE · ${state.subtitle}" else state.subtitle,
+                        text = if (state.isRadio) "$livePrefix$subtitleDisplay" else subtitleDisplay,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                val s = com.example.i18n.LocalStrings.current
                 IconButton(onClick = onTogglePlay, modifier = Modifier.testTag("mini_player_toggle")) {
                     Icon(
                         imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (state.isPlaying) "Pause" else "Play",
+                        contentDescription = if (state.isPlaying) s.pause else s.play,
                         tint = MaterialTheme.colorScheme.onPrimary
                     )
                 }
@@ -240,7 +254,7 @@ fun MiniAudioPlayerBar(
                     IconButton(onClick = onNext, modifier = Modifier.testTag("mini_player_next")) {
                         Icon(
                             imageVector = Icons.Filled.SkipNext,
-                            contentDescription = "Next",
+                            contentDescription = com.example.i18n.pickLang(s.lang, "التالي", "Suivant", "Next", "Siguiente"),
                             tint = MaterialTheme.colorScheme.onPrimary
                         )
                     }
@@ -248,7 +262,7 @@ fun MiniAudioPlayerBar(
                 IconButton(onClick = onClose, modifier = Modifier.testTag("mini_player_close")) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = "Stop",
+                        contentDescription = s.stop,
                         tint = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
                     )
                 }

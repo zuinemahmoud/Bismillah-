@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
@@ -49,8 +50,10 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RecordVoiceOver
@@ -82,6 +85,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.Alignment
@@ -102,14 +106,17 @@ import com.example.data.local.AyahEntity
 import com.example.data.local.BookmarkEntity
 import com.example.data.local.CollectionEntity
 import com.example.data.preferences.UserSettings
+import com.example.i18n.AppLanguage
 import com.example.i18n.LocalStrings
+import com.example.i18n.pickLang
 import com.example.service.AudioPlaybackState
 import com.example.ui.RafiqViewModel
 import com.example.ui.components.ArabicQuranText
 import com.example.ui.components.ProvenancePill
-import com.example.ui.components.toArabicIndicDigits
+import com.example.ui.components.formatLocalizedDigits
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.LocalReadingVisuals
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -125,6 +132,8 @@ fun QuranReaderScreen(
     onOpenAudioPlayer: () -> Unit,
     onFullscreenChanged: (Boolean) -> Unit = {},
     onExplainAyahWithAi: (String) -> Unit = {},
+    onNavigateRoute: (String) -> Unit = {},
+    onSwitchSurah: (Int, Int) -> Unit = { _, _ -> },
 ) {
     val s = LocalStrings.current
     val context = LocalContext.current
@@ -152,6 +161,10 @@ fun QuranReaderScreen(
     val isFetching by viewModel.isFetchingSurah.collectAsStateWithLifecycle()
     val fetchError by viewModel.surahFetchError.collectAsStateWithLifecycle()
 
+    val scope = rememberCoroutineScope()
+    val notes by viewModel.notes.collectAsStateWithLifecycle()
+    val history by viewModel.history.collectAsStateWithLifecycle()
+
     var mushafMode by remember(settings.mushafModeEnabled) { mutableStateOf(settings.mushafModeEnabled) }
     var activeMushafPage by remember(surahNumber, initialAyah, settings.lastPage) {
         mutableIntStateOf(
@@ -161,6 +174,11 @@ fun QuranReaderScreen(
     }
     var isFullscreen by remember { mutableStateOf(false) }
     var showRiwayaSheet by remember { mutableStateOf(false) }
+    var showIndexDrawer by remember { mutableStateOf(false) }
+    var showUserLog by remember { mutableStateOf(false) }
+    var showMainMenu by remember { mutableStateOf(false) }
+    var jumpRequestPage by remember { mutableStateOf<Int?>(null) }
+    var jumpRequestTick by remember { mutableIntStateOf(0) }
     var showTranslationsPanel by remember { mutableStateOf(settings.showTranslationFr || settings.showTranslationEn) }
     var selectedAyah by remember { mutableStateOf<AyahEntity?>(null) }
     var studyAyah by remember { mutableStateOf<AyahEntity?>(null) }
@@ -256,55 +274,72 @@ fun QuranReaderScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("reader_back_btn")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = pickLang(settings.language, "رجوع", "Retour", "Back", "Volver"))
                     }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${surah.number}. ${surah.nameLatin} · ${surah.nameArabic}",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = "${s.juzLabel} ${surah.startJuz} · ${s.hizbLabel} ${surah.startHizb} · ${s.pageLabel} ${surah.startPage} · ${surah.ayahCount} ${s.versesCount}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { showIndexDrawer = true }
+                            .testTag("reader_index_pill")
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
+                            val pageLabelNum = formatLocalizedDigits(activeMushafPage.toString(), settings.useArabicIndicNumerals)
+                            val surahNumDisp = formatLocalizedDigits(surah.number.toString(), settings.useArabicIndicNumerals)
+                            Text(
+                                text = if (settings.language == AppLanguage.AR) "$surahNumDisp- ${surah.nameArabic} ﴿$pageLabelNum﴾" else "$surahNumDisp. ${surah.nameLatin} · ${surah.nameArabic}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "${s.juzLabel} ${formatLocalizedDigits(surah.startJuz.toString(), settings.useArabicIndicNumerals)} · ${s.hizbLabel} ${formatLocalizedDigits(surah.startHizb.toString(), settings.useArabicIndicNumerals)} · ${s.pageLabel} $pageLabelNum",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
                     }
                     IconButton(
-                        onClick = { viewModel.setTajwidColors(!settings.tajwidColorsEnabled) },
-                        modifier = Modifier.testTag("reader_tajwid_toggle")
+                        onClick = { showIndexDrawer = true },
+                        modifier = Modifier.testTag("reader_index_btn")
                     ) {
                         Icon(
-                            Icons.Filled.Palette,
-                            contentDescription = s.tajwid,
-                            tint = if (settings.tajwidColorsEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            Icons.AutoMirrored.Filled.FormatListBulleted,
+                            contentDescription = pickLang(settings.language, "فهرس السور والأجزاء", "Index sourates & Juz", "Surah & Juz Index", "Índice de Suras y Yuz"),
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
                     IconButton(
-                        onClick = { isFullscreen = true },
-                        modifier = Modifier.testTag("reader_fullscreen_btn")
+                        onClick = { showUserLog = true },
+                        modifier = Modifier.testTag("reader_user_log_btn")
                     ) {
-                        Icon(Icons.Filled.Fullscreen, contentDescription = "Plein écran")
+                        Icon(
+                            Icons.Outlined.Person,
+                            contentDescription = pickLang(settings.language, "سجل المستخدم", "Journal de lecture", "User Log", "Registro de lectura"),
+                            tint = MaterialTheme.colorScheme.secondary
+                        )
                     }
                     IconButton(
-                        onClick = {
-                            viewModel.audio.playSurah(surahNumber, settings.activeReciterId)
-                            onOpenAudioPlayer()
-                        },
-                        modifier = Modifier.testTag("reader_play_surah_btn")
+                        onClick = { showMainMenu = true },
+                        modifier = Modifier.testTag("reader_main_menu_btn")
                     ) {
-                        Icon(Icons.Filled.GraphicEq, contentDescription = s.audioPlayer, tint = MaterialTheme.colorScheme.primary)
+                        Icon(
+                            Icons.Filled.Menu,
+                            contentDescription = pickLang(settings.language, "القائمة الرئيسية", "Menu principal", "Main Menu", "Menú principal"),
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
 
-                // Controls row: Mushaf vs Interactive, Riwaya selector, Orientation, Font Zoom
+                // Controls row: Mushaf vs Interactive, Riwaya selector, Tajwid, Fullscreen, Audio, Orientation
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                        .padding(horizontal = 10.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     FilterChip(
                         selected = !mushafMode,
@@ -312,7 +347,7 @@ fun QuranReaderScreen(
                             mushafMode = false
                             viewModel.setMushafModeEnabled(false)
                         },
-                        label = { Text("Lecture") },
+                        label = { Text(pickLang(settings.language, "قراءة", "Lecture", "Reading", "Lectura")) },
                         modifier = Modifier.testTag("mode_interactive_chip")
                     )
                     FilterChip(
@@ -327,10 +362,43 @@ fun QuranReaderScreen(
                     FilterChip(
                         selected = true,
                         onClick = { showRiwayaSheet = true },
-                        label = { Text(activeRiwaya.nameFr.substringBefore(" '")) },
+                        label = {
+                            Text(
+                                if (settings.language == AppLanguage.AR) activeRiwaya.nameAr
+                                else activeRiwaya.name(settings.language).substringBefore(" '")
+                            )
+                        },
                         modifier = Modifier.testTag("riwaya_selector_chip")
                     )
                     Spacer(Modifier.weight(1f))
+                    IconButton(
+                        onClick = { viewModel.setTajwidColors(!settings.tajwidColorsEnabled) },
+                        modifier = Modifier.testTag("reader_tajwid_toggle")
+                    ) {
+                        Icon(
+                            Icons.Filled.Palette,
+                            contentDescription = s.tajwid,
+                            tint = if (settings.tajwidColorsEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(
+                        onClick = { isFullscreen = true },
+                        modifier = Modifier.testTag("reader_fullscreen_btn")
+                    ) {
+                        Icon(
+                            Icons.Filled.Fullscreen,
+                            contentDescription = pickLang(settings.language, "ملء الشاشة", "Plein écran", "Fullscreen", "Pantalla completa")
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            viewModel.audio.playSurah(surahNumber, settings.activeReciterId)
+                            onOpenAudioPlayer()
+                        },
+                        modifier = Modifier.testTag("reader_play_surah_btn")
+                    ) {
+                        Icon(Icons.Filled.GraphicEq, contentDescription = s.audioPlayer, tint = MaterialTheme.colorScheme.primary)
+                    }
                     IconButton(onClick = {
                         val next = when (settings.readerOrientation) {
                             "auto" -> "portrait"
@@ -338,9 +406,14 @@ fun QuranReaderScreen(
                             else -> "auto"
                         }
                         viewModel.setReaderOrientation(next)
-                        viewModel.showMessage("Orientation : $next")
+                        val label = when (next) {
+                            "portrait" -> pickLang(settings.language, "عمودي", "portrait", "portrait", "vertical")
+                            "landscape" -> pickLang(settings.language, "أفقي", "paysage", "landscape", "horizontal")
+                            else -> pickLang(settings.language, "تلقائي", "auto", "auto", "automático")
+                        }
+                        viewModel.showMessage(pickLang(settings.language, "الاتجاه: $label", "Orientation : $label", "Orientation: $label", "Orientación: $label"))
                     }) {
-                        Icon(Icons.Filled.ScreenRotation, contentDescription = "Orientation")
+                        Icon(Icons.Filled.ScreenRotation, contentDescription = pickLang(settings.language, "الاتجاه", "Orientation", "Orientation", "Orientación"))
                     }
                 }
             }
@@ -360,11 +433,12 @@ fun QuranReaderScreen(
                 onClick = { showTranslationsPanel = !showTranslationsPanel },
                 label = {
                     Text(
-                        com.example.i18n.pickLang(
+                        pickLang(
                             settings.language,
                             "الترجمات",
                             "Traductions",
-                            "Translations"
+                            "Translations",
+                            "Traducciones"
                         )
                     )
                 },
@@ -377,10 +451,11 @@ fun QuranReaderScreen(
                     revealedInteractive.clear()
                 },
                 label = {
+                    val half = formatLocalizedDigits("1/2", settings.useArabicIndicNumerals)
                     Text(
                         when (hifzMaskLevel) {
-                            1 -> com.example.i18n.pickLang(settings.language, "حفظ ½", "Hifz 1/2", "Hifz 1/2")
-                            2 -> com.example.i18n.pickLang(settings.language, "حفظ •••", "Hifz •••", "Hifz •••")
+                            1 -> pickLang(settings.language, "حفظ ½", "Hifz $half", "Hifz $half", "Hifz $half")
+                            2 -> pickLang(settings.language, "حفظ •••", "Hifz •••", "Hifz •••", "Hifz •••")
                             else -> s.memorization
                         }
                     )
@@ -389,10 +464,10 @@ fun QuranReaderScreen(
             )
             Spacer(Modifier.weight(1f))
             IconButton(onClick = { viewModel.setArabicFontSize(settings.arabicFontSizeSp - 2f) }) {
-                Icon(Icons.Filled.ZoomOut, contentDescription = com.example.i18n.pickLang(settings.language, "تصغير الخط", "Réduire", "Smaller Arabic"))
+                Icon(Icons.Filled.ZoomOut, contentDescription = pickLang(settings.language, "تصغير الخط", "Réduire", "Smaller Arabic", "Reducir texto"))
             }
             IconButton(onClick = { viewModel.setArabicFontSize(settings.arabicFontSizeSp + 2f) }) {
-                Icon(Icons.Filled.ZoomIn, contentDescription = com.example.i18n.pickLang(settings.language, "تكبير الخط", "Agrandir", "Larger Arabic"))
+                Icon(Icons.Filled.ZoomIn, contentDescription = pickLang(settings.language, "تكبير الخط", "Agrandir", "Larger Arabic", "Ampliar texto"))
             }
         }
         if (showTranslationsPanel) {
@@ -406,13 +481,13 @@ fun QuranReaderScreen(
                 FilterChip(
                     selected = settings.showTranslationFr,
                     onClick = { viewModel.setShowTranslationFr(!settings.showTranslationFr) },
-                    label = { Text(com.example.i18n.pickLang(settings.language, "الفرنسية (حميد الله)", "Français (Hamidullah)", "French (Hamidullah)")) },
+                    label = { Text(pickLang(settings.language, "الفرنسية (حميد الله)", "Français (Hamidullah)", "French (Hamidullah)", "Francés (Hamidullah)")) },
                     modifier = Modifier.testTag("reader_translation_fr_chip")
                 )
                 FilterChip(
                     selected = settings.showTranslationEn,
                     onClick = { viewModel.setShowTranslationEn(!settings.showTranslationEn) },
-                    label = { Text(com.example.i18n.pickLang(settings.language, "الإنجليزية (صحيح)", "Anglais (Saheeh)", "English (Saheeh)")) },
+                    label = { Text(pickLang(settings.language, "الإنجليزية (صحيح)", "Anglais (Saheeh)", "English (Saheeh)", "Inglés (Saheeh)")) },
                     modifier = Modifier.testTag("reader_translation_en_chip")
                 )
             }
@@ -432,17 +507,18 @@ fun QuranReaderScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        com.example.i18n.pickLang(
+                        pickLang(
                             settings.language,
                             "${activeRiwaya.nameAr} غير محمّلة بعد (عرض مؤقت برواية حفص).",
                             "${activeRiwaya.nameFr} non encore téléchargée (affichage temporaire Hafs).",
-                            "${activeRiwaya.nameEn} not downloaded yet (temporary Hafs display)."
+                            "${activeRiwaya.nameEn} not downloaded yet (temporary Hafs display).",
+                            "${activeRiwaya.nameEn} aún no descargada (vista temporal Hafs)."
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = { viewModel.enqueueRiwayaDownload(activeRiwaya.id) }) {
-                        Text(com.example.i18n.pickLang(settings.language, "تحميل", "Télécharger", "Download"))
+                        Text(pickLang(settings.language, "تحميل", "Télécharger", "Download", "Descargar"))
                     }
                 }
             }
@@ -507,7 +583,9 @@ fun QuranReaderScreen(
                     if (first != null) {
                         viewModel.markReadingProgress(first.surahNumber, first.ayahNumber, page)
                     }
-                }
+                },
+                externalJumpPage = jumpRequestPage,
+                externalJumpTick = jumpRequestTick,
             )
         } else if (mushafMode) {
             // Honest non-Hafs riwaya fallback: never fabricate or borrow Hafs 604-page pagination for Warsh
@@ -524,12 +602,14 @@ fun QuranReaderScreen(
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f))
                 ) {
+                    val pages604 = formatLocalizedDigits("604", settings.useArabicIndicNumerals)
                     Text(
-                        text = com.example.i18n.pickLang(
+                        text = pickLang(
                             settings.language,
-                            "ترقيم الصفحات الرسمي غير موثّق لرواية ${activeRiwaya.nameAr}: التزاماً بالدقة التوثيقية لا يُطبَّق ترقيم حفص (604 صفحات) على هذه الرواية. القراءة الكاملة بالسورة متاحة أدناه.",
-                            "Pagination officielle non vérifiée pour ${activeRiwaya.nameFr} : par rigueur documentaire, la numérotation Hafs (604 pages) n'est pas appliquée à cette riwaya. Lecture intégrale par sourate conservée ci-dessous.",
-                            "Official pagination is not verified for ${activeRiwaya.nameEn}: for documentary accuracy, Hafs 604-page numbering is not applied to this riwaya. Full surah reading remains available below."
+                            "ترقيم الصفحات الرسمي غير موثّق لرواية ${activeRiwaya.nameAr}: التزاماً بالدقة التوثيقية لا يُطبَّق ترقيم حفص ($pages604 صفحات) على هذه الرواية. القراءة الكاملة بالسورة متاحة أدناه.",
+                            "Pagination officielle non vérifiée pour ${activeRiwaya.nameFr} : par rigueur documentaire, la numérotation Hafs ($pages604 pages) n'est pas appliquée à cette riwaya. Lecture intégrale par sourate conservée ci-dessous.",
+                            "Official pagination is not verified for ${activeRiwaya.nameEn}: for documentary accuracy, Hafs $pages604-page numbering is not applied to this riwaya. Full surah reading remains available below.",
+                            "La paginación oficial no está verificada para ${activeRiwaya.nameEn}: por rigor documental, no se aplica la numeración Hafs ($pages604 páginas). La lectura por sura sigue disponible abajo."
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -563,8 +643,9 @@ fun QuranReaderScreen(
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
+                                val ayahsDisp = formatLocalizedDigits(surah.ayahCount.toString(), settings.useArabicIndicNumerals)
                                 Text(
-                                    text = "${surah.nameLatin} · ${activeRiwaya.nameFr} · ${surah.ayahCount} ${s.versesCount}",
+                                    text = if (settings.language == AppLanguage.AR) "${activeRiwaya.nameAr} · $ayahsDisp ${s.versesCount}" else "${surah.nameLatin} · ${activeRiwaya.name(settings.language)} · $ayahsDisp ${s.versesCount}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -582,8 +663,9 @@ fun QuranReaderScreen(
 
                         Spacer(Modifier.height(16.dp))
                         val combined = displayAyahs.joinToString("  ") { a ->
-                            if (hideTextForMemorization) "${maskAyahForHifz(a.textUthmani, hifzMaskLevel)} ﴿${a.ayahNumber.toArabicIndicDigits()}﴾"
-                            else "${a.textUthmani} ﴿${a.ayahNumber.toArabicIndicDigits()}﴾"
+                            val aDisp = formatLocalizedDigits(a.ayahNumber.toString(), settings.useArabicIndicNumerals)
+                            if (hideTextForMemorization) "${maskAyahForHifz(a.textUthmani, hifzMaskLevel)} ﴿$aDisp﴾"
+                            else "${a.textUthmani} ﴿$aDisp﴾"
                         }
                         if (combined.isNotBlank()) {
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -613,7 +695,7 @@ fun QuranReaderScreen(
                                             .testTag("mushaf_ayah_chip_${a.ayahNumber}")
                                     ) {
                                         Text(
-                                            text = "﴿${a.ayahNumber.toArabicIndicDigits()}﴾",
+                                            text = "﴿${formatLocalizedDigits(a.ayahNumber.toString(), settings.useArabicIndicNumerals)}﴾",
                                             fontFamily = AmiriFontFamily,
                                             fontSize = 15.sp,
                                             color = if (isStudySelected) MaterialTheme.colorScheme.onPrimary
@@ -698,7 +780,7 @@ fun QuranReaderScreen(
                                     color = if (isCurrentlyPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
                                 ) {
                                     Text(
-                                        text = "${ayah.surahNumber}:${ayah.ayahNumber}",
+                                        text = formatLocalizedDigits("${ayah.surahNumber}:${ayah.ayahNumber}", settings.useArabicIndicNumerals),
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isCurrentlyPlaying) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
@@ -718,9 +800,16 @@ fun QuranReaderScreen(
                                         onClick = { studyAyah = ayah },
                                         modifier = Modifier.testTag("info_ayah_${ayah.ayahNumber}")
                                     ) {
+                                        val refDisp = formatLocalizedDigits("${ayah.surahNumber}:${ayah.ayahNumber}", settings.useArabicIndicNumerals)
                                         Icon(
                                             Icons.Outlined.Info,
-                                            contentDescription = "Tafsir et circonstances de révélation (${ayah.surahNumber}:${ayah.ayahNumber})",
+                                            contentDescription = pickLang(
+                                                settings.language,
+                                                "التفسير وأسباب النزول ($refDisp)",
+                                                "Tafsir et circonstances de révélation ($refDisp)",
+                                                "Tafsir and revelation context ($refDisp)",
+                                                "Tafsir y contexto de revelación ($refDisp)"
+                                            ),
                                             tint = MaterialTheme.colorScheme.primary
                                         )
                                     }
@@ -732,7 +821,8 @@ fun QuranReaderScreen(
                                     }
                                     IconButton(
                                         onClick = {
-                                            viewModel.toggleBookmark(ayah.surahNumber, ayah.ayahNumber, "${surah.nameLatin} ${ayah.surahNumber}:${ayah.ayahNumber}", isSaved)
+                                            val bmLabel = if (settings.language == AppLanguage.AR) "سورة ${surah.nameArabic} ${ayah.surahNumber}:${ayah.ayahNumber}" else "${surah.nameLatin} ${ayah.surahNumber}:${ayah.ayahNumber}"
+                                            viewModel.toggleBookmark(ayah.surahNumber, ayah.ayahNumber, bmLabel, isSaved)
                                         }
                                     ) {
                                         Icon(
@@ -763,7 +853,13 @@ fun QuranReaderScreen(
                                         )
                                     } else {
                                         Text(
-                                            text = "••• (${s.memorization} — toucher pour révéler) •••",
+                                            text = pickLang(
+                                                settings.language,
+                                                "••• (${s.memorization} — اضغط للإظهار) •••",
+                                                "••• (${s.memorization} — toucher pour révéler) •••",
+                                                "••• (${s.memorization} — tap to reveal) •••",
+                                                "••• (${s.memorization} — toca para mostrar) •••"
+                                            ),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -841,12 +937,12 @@ fun QuranReaderScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.FullscreenExit,
-                            contentDescription = "Quitter le plein écran",
+                            contentDescription = pickLang(settings.language, "إنهاء ملء الشاشة", "Quitter le plein écran", "Exit fullscreen", "Salir de pantalla completa"),
                             modifier = Modifier.size(18.dp),
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Quitter",
+                            text = pickLang(settings.language, "خروج", "Quitter", "Exit", "Salir"),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -867,12 +963,18 @@ fun QuranReaderScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Choisir la lecture (Riwāya)",
+                    text = pickLang(settings.language, "اختيار الرواية القرآنية", "Choisir la lecture (Riwāya)", "Choose Quran Riwaya", "Elegir lectura (Riwāya)"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Chaque transmission est conservée séparément sans jamais mélanger les textes. Hafs et Warsh sont intégrés 100 % hors ligne.",
+                    text = pickLang(
+                        settings.language,
+                        "تُحفظ كل رواية بشكل مستقل تام دون خلط للنصوص. روايتا حفص وورش مدمجتان بالكامل دون اتصال.",
+                        "Chaque transmission est conservée séparément sans jamais mélanger les textes. Hafs et Warsh sont intégrés 100 % hors ligne.",
+                        "Each transmission is stored separately without ever mixing texts. Hafs and Warsh are bundled 100% offline.",
+                        "Cada transmisión se conserva por separado sin mezclar textos. Hafs y Warsh están integradas sin conexión."
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -905,7 +1007,7 @@ fun QuranReaderScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "${info.nameFr} · ${info.nameAr}",
+                                    text = if (settings.language == AppLanguage.AR) info.nameAr else "${info.name(settings.language)} · ${info.nameAr}",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
@@ -913,19 +1015,19 @@ fun QuranReaderScreen(
                                 )
                                 ProvenancePill(
                                     text = when {
-                                        info.bundledAsset != null -> "Hors ligne"
-                                        isInstalled -> "Installée"
-                                        else -> "À télécharger"
+                                        info.bundledAsset != null -> pickLang(settings.language, "مدمجة دون اتصال", "Hors ligne", "Offline", "Sin conexión")
+                                        isInstalled -> pickLang(settings.language, "مثبّتة", "Installée", "Installed", "Instalada")
+                                        else -> pickLang(settings.language, "متاحة للتحميل", "À télécharger", "Downloadable", "Descargable")
                                     }
                                 )
                             }
                             Text(
-                                text = info.numberingSystem,
+                                text = info.localizedNumberingSystem(settings.language, settings.useArabicIndicNumerals),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.secondary
                             )
                             Text(
-                                text = info.notes,
+                                text = info.localizedNotes(settings.language),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -940,14 +1042,22 @@ fun QuranReaderScreen(
                                 ) {
                                     Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Télécharger (${info.nameFr})")
+                                    Text(
+                                        pickLang(
+                                            settings.language,
+                                            "تحميل (${info.nameAr})",
+                                            "Télécharger (${info.nameFr})",
+                                            "Download (${info.nameEn})",
+                                            "Descargar (${info.nameEn})"
+                                        )
+                                    )
                                 }
                             }
                         }
                     }
                 }
                 Text(
-                    text = RiwayaCatalog.unavailableStudyNote,
+                    text = RiwayaCatalog.unavailableStudyNoteFor(settings.language),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp)
@@ -968,8 +1078,9 @@ fun QuranReaderScreen(
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                val refDigits = formatLocalizedDigits("${ayah.surahNumber}:${ayah.ayahNumber}", settings.useArabicIndicNumerals)
                 Text(
-                    text = "${ayahSurah.nameLatin} (${ayahSurah.nameArabic}) · ${ayah.surahNumber}:${ayah.ayahNumber}",
+                    text = if (settings.language == AppLanguage.AR) "سورة ${ayahSurah.nameArabic} · $refDigits" else "${ayahSurah.nameLatin} (${ayahSurah.nameArabic}) · $refDigits",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -988,19 +1099,43 @@ fun QuranReaderScreen(
                         viewModel.audio.playAyahQueue(ayah.surahNumber, ayah.ayahNumber, ayah.ayahNumber, settings.activeReciterId)
                         selectedAyah = null
                     }
-                    ActionPill(Icons.AutoMirrored.Filled.MenuBook, "Étude & Tafsir (6 onglets)") {
+                    ActionPill(
+                        Icons.AutoMirrored.Filled.MenuBook,
+                        pickLang(
+                            settings.language,
+                            "دراسة وتفسير (${formatLocalizedDigits("6", settings.useArabicIndicNumerals)} تبويبات)",
+                            "Étude & Tafsir (6 onglets)",
+                            "Study & Tafsir (6 tabs)",
+                            "Estudio y Tafsir (6 pestañas)"
+                        )
+                    ) {
                         studyAyah = ayah
                         selectedAyah = null
                     }
                     ActionPill(Icons.Filled.ContentCopy, s.copy) {
-                        val copyStr = "${ayah.textUthmani}\n\n${ayah.translationFr}\n— ${surah.nameLatin} ${ayah.surahNumber}:${ayah.ayahNumber}"
+                        val trPart = buildString {
+                            if (settings.showTranslationFr && ayah.translationFr.isNotBlank()) append("\n\n${ayah.translationFr}")
+                            if (settings.showTranslationEn && ayah.translationEn.isNotBlank()) append("\n\n${ayah.translationEn}")
+                        }
+                        val refName = if (settings.language == AppLanguage.AR) "سورة ${surah.nameArabic}" else surah.nameLatin
+                        val copyStr = "${ayah.textUthmani}$trPart\n— $refName $refDigits"
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("Quran", copyStr))
+                        cm.setPrimaryClip(ClipData.newPlainText(if (settings.language == AppLanguage.AR) "آية" else "Quran", copyStr))
                         viewModel.showMessage(s.copiedMsg)
                         selectedAyah = null
                     }
                     ActionPill(Icons.Filled.Share, s.share) {
-                        val shareStr = "${ayah.textUthmani}\n\n${ayah.translationFr}\n— Coran ${surah.nameLatin} ${ayah.surahNumber}:${ayah.ayahNumber}"
+                        val trPart = buildString {
+                            if (settings.showTranslationFr && ayah.translationFr.isNotBlank()) append("\n\n${ayah.translationFr}")
+                            if (settings.showTranslationEn && ayah.translationEn.isNotBlank()) append("\n\n${ayah.translationEn}")
+                        }
+                        val refName = when (settings.language) {
+                            AppLanguage.AR -> "سورة ${surah.nameArabic}"
+                            AppLanguage.ES -> "Corán ${surah.nameLatin}"
+                            AppLanguage.EN -> "Quran ${surah.nameLatin}"
+                            AppLanguage.FR -> "Coran ${surah.nameLatin}"
+                        }
+                        val shareStr = "${ayah.textUthmani}$trPart\n— $refName $refDigits"
                         val intent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, shareStr)
@@ -1009,7 +1144,8 @@ fun QuranReaderScreen(
                         selectedAyah = null
                     }
                     ActionPill(if (isSaved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, if (isSaved) s.bookmarked else s.bookmark) {
-                        viewModel.toggleBookmark(ayah.surahNumber, ayah.ayahNumber, "${surah.nameLatin} ${ayah.surahNumber}:${ayah.ayahNumber}", isSaved)
+                        val bmLabel = if (settings.language == AppLanguage.AR) "سورة ${surah.nameArabic} $refDigits" else "${surah.nameLatin} $refDigits"
+                        viewModel.toggleBookmark(ayah.surahNumber, ayah.ayahNumber, bmLabel, isSaved)
                         selectedAyah = null
                     }
                     ActionPill(Icons.Filled.EditNote, s.addNote) {
@@ -1022,7 +1158,16 @@ fun QuranReaderScreen(
                     }
                     ActionPill(Icons.Filled.RecordVoiceOver, s.memorize) {
                         viewModel.updateMemorization(surahNumber, ayah.ayahNumber, surah.ayahCount, 2)
-                        viewModel.showMessage("Memorization updated: ${ayah.ayahNumber}/${surah.ayahCount}")
+                        val memProg = formatLocalizedDigits("${ayah.ayahNumber}/${surah.ayahCount}", settings.useArabicIndicNumerals)
+                        viewModel.showMessage(
+                            pickLang(
+                                settings.language,
+                                "تم تحديث الحفظ: $memProg",
+                                "Mémorisation mise à jour : $memProg",
+                                "Memorization updated: $memProg",
+                                "Memorización actualizada: $memProg"
+                            )
+                        )
                         selectedAyah = null
                     }
                     ActionPill(Icons.Filled.Flag, s.reportError) {
@@ -1031,7 +1176,11 @@ fun QuranReaderScreen(
                     }
                 }
                 Text(
-                    text = "${s.provenance}: ${ayah.source} · ${ayah.edition} · ${ayah.verifiedAt}",
+                    text = if (settings.language == AppLanguage.AR) {
+                        "${s.provenance}: مجمع الملك فهد لطباعة المصحف الشريف · ${activeRiwaya.nameAr}"
+                    } else {
+                        "${s.provenance}: ${ayah.source} · ${ayah.edition} · ${ayah.verifiedAt}"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1042,6 +1191,7 @@ fun QuranReaderScreen(
 
     // Tafsir Comparison Sheet (Strictly separate per scholar — never merged or AI-generated)
     showTafsirFor?.let { ayah ->
+        val refDigits = formatLocalizedDigits("${ayah.surahNumber}:${ayah.ayahNumber}", settings.useArabicIndicNumerals)
         ModalBottomSheet(onDismissRequest = { showTafsirFor = null }) {
             Column(
                 modifier = Modifier
@@ -1051,7 +1201,7 @@ fun QuranReaderScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "${s.tafsirComparison} · ${surah.nameLatin} ${ayah.surahNumber}:${ayah.ayahNumber}",
+                    text = if (settings.language == AppLanguage.AR) "${s.tafsirComparison} · سورة ${surah.nameArabic} $refDigits" else "${s.tafsirComparison} · ${surah.nameLatin} $refDigits",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -1068,15 +1218,35 @@ fun QuranReaderScreen(
                 }
                 ArabicQuranText(text = ayah.textUthmani, ayahNumber = ayah.ayahNumber, fontSizeOverrideSp = 22f)
 
-                TafsirAuthorCard("التفسير الميسر · At-Tafsir al-Muyassar", ayah.tafsirMuyassar.ifBlank { "Téléchargez la sourate complète pour afficher ce tafsir." })
+                TafsirAuthorCard(
+                    if (settings.language == AppLanguage.AR) "التفسير الميسر" else "التفسير الميسر · At-Tafsir al-Muyassar",
+                    ayah.tafsirMuyassar.ifBlank {
+                        pickLang(
+                            settings.language,
+                            "حمّل السورة كاملة لعرض هذا التفسير.",
+                            "Téléchargez la sourate complète pour afficher ce tafsir.",
+                            "Download the full surah to view this tafsir.",
+                            "Descarga la sura completa para ver este tafsir."
+                        )
+                    }
+                )
                 if (ayah.tafsirIbnKathir.isNotBlank()) {
-                    TafsirAuthorCard("تفسير ابن كثير · Tafsir Ibn Kathir", ayah.tafsirIbnKathir)
+                    TafsirAuthorCard(
+                        if (settings.language == AppLanguage.AR) "تفسير ابن كثير" else "تفسير ابن كثير · Tafsir Ibn Kathir",
+                        ayah.tafsirIbnKathir
+                    )
                 }
                 if (ayah.tafsirSadi.isNotBlank()) {
-                    TafsirAuthorCard("تيسير الكريم الرحمن · Tafsir As-Sa'di", ayah.tafsirSadi)
+                    TafsirAuthorCard(
+                        if (settings.language == AppLanguage.AR) "تيسير الكريم الرحمن — السعدي" else "تيسير الكريم الرحمن · Tafsir As-Sa'di",
+                        ayah.tafsirSadi
+                    )
                 }
                 if (ayah.tafsirJalalayn.isNotBlank()) {
-                    TafsirAuthorCard("تفسير الجلالين · Tafsir al-Jalalayn", ayah.tafsirJalalayn)
+                    TafsirAuthorCard(
+                        if (settings.language == AppLanguage.AR) "تفسير الجلالين" else "تفسير الجلالين · Tafsir al-Jalalayn",
+                        ayah.tafsirJalalayn
+                    )
                 }
                 Spacer(Modifier.height(24.dp))
             }
@@ -1086,15 +1256,26 @@ fun QuranReaderScreen(
     // Add Note Dialog
     showNoteFor?.let { ayah ->
         var noteText by remember { mutableStateOf("") }
+        val refDigits = formatLocalizedDigits("${ayah.surahNumber}:${ayah.ayahNumber}", settings.useArabicIndicNumerals)
         AlertDialog(
             onDismissRequest = { showNoteFor = null },
-            title = { Text("${s.addNote} · ${ayah.surahNumber}:${ayah.ayahNumber}") },
+            title = { Text("${s.addNote} · $refDigits") },
             text = {
                 OutlinedTextField(
                     value = noteText,
                     onValueChange = { noteText = it },
                     modifier = Modifier.fillMaxWidth().height(120.dp),
-                    placeholder = { Text("Write a reflection or study note...") }
+                    placeholder = {
+                        Text(
+                            pickLang(
+                                settings.language,
+                                "اكتب تدبرًا أو ملاحظة دراسية...",
+                                "Écrivez une réflexion ou une note d'étude...",
+                                "Write a reflection or study note...",
+                                "Escribe una reflexión o nota de estudio..."
+                            )
+                        )
+                    }
                 )
             },
             confirmButton = {
@@ -1113,20 +1294,37 @@ fun QuranReaderScreen(
     // Documentary Correction Report Dialog
     showReportFor?.let { ayah ->
         var desc by remember { mutableStateOf("") }
+        val refDigits = formatLocalizedDigits("${ayah.surahNumber}:${ayah.ayahNumber}", settings.useArabicIndicNumerals)
         AlertDialog(
             onDismissRequest = { showReportFor = null },
-            title = { Text("${s.reportError} · ${ayah.surahNumber}:${ayah.ayahNumber}") },
+            title = { Text("${s.reportError} · $refDigits") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Quran text is strictly protected. Your report is logged locally with provenance metadata for verification.",
+                        pickLang(
+                            settings.language,
+                            "النص القرآني محمي بصرامة. يُسجّل بلاغك محليًا مع بيانات المصدر للمراجعة.",
+                            "Le texte coranique est strictement protégé. Votre signalement est enregistré localement avec les métadonnées de provenance.",
+                            "Quran text is strictly protected. Your report is logged locally with provenance metadata for verification.",
+                            "El texto coránico está estrictamente protegido. Tu reporte se guarda localmente con metadatos para revisión."
+                        ),
                         style = MaterialTheme.typography.bodySmall
                     )
                     OutlinedTextField(
                         value = desc,
                         onValueChange = { desc = it },
                         modifier = Modifier.fillMaxWidth().height(100.dp),
-                        placeholder = { Text("Describe the translation/reference issue...") }
+                        placeholder = {
+                            Text(
+                                pickLang(
+                                    settings.language,
+                                    "صف الملاحظة في النص أو المرجع...",
+                                    "Décrivez le problème de traduction ou de référence...",
+                                    "Describe the translation/reference issue...",
+                                    "Describe el problema en traducción o referencia..."
+                                )
+                            )
+                        }
                     )
                 }
             },
@@ -1134,7 +1332,15 @@ fun QuranReaderScreen(
                 TextButton(onClick = {
                     if (desc.isNotBlank()) {
                         viewModel.submitCorrectionReport("${ayah.surahNumber}:${ayah.ayahNumber}", "translation_or_tafsir", desc)
-                        viewModel.showMessage("Report saved in provenance log.")
+                        viewModel.showMessage(
+                            pickLang(
+                                settings.language,
+                                "تم حفظ البلاغ في سجل المراجعة.",
+                                "Signalement enregistré dans le journal de provenance.",
+                                "Report saved in provenance log.",
+                                "Reporte guardado en el registro."
+                            )
+                        )
                     }
                     showReportFor = null
                 }) { Text(s.save) }
@@ -1151,13 +1357,29 @@ fun QuranReaderScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (collections.isEmpty()) {
-                        Text("Create a collection from the Quran Hub Collections tab first.")
+                        Text(
+                            pickLang(
+                                settings.language,
+                                "أنشئ مجموعة أولًا من تبويب المجموعات في المصحف.",
+                                "Créez d'abord une collection dans l'onglet Collections du Coran.",
+                                "Create a collection from the Quran Hub Collections tab first.",
+                                "Crea primero una colección en la pestaña Colecciones."
+                            )
+                        )
                     } else {
                         collections.forEach { col ->
                             OutlinedButton(
                                 onClick = {
                                     viewModel.addAyahToCollection(col.id, ayah.surahNumber, ayah.ayahNumber)
-                                    viewModel.showMessage("Added to ${col.title}")
+                                    viewModel.showMessage(
+                                        pickLang(
+                                            settings.language,
+                                            "أُضيفت إلى ${col.title}",
+                                            "Ajouté à ${col.title}",
+                                            "Added to ${col.title}",
+                                            "Añadido a ${col.title}"
+                                        )
+                                    )
                                     showCollectionPickerFor = null
                                 },
                                 modifier = Modifier.fillMaxWidth()
@@ -1192,6 +1414,74 @@ fun QuranReaderScreen(
                 onExplainAyahWithAi(prompt)
             },
             onDismiss = { studyAyah = null },
+        )
+    }
+
+    // El-Mohafez Index Sheet ("قائمة السور" | "الجزء")
+    if (showIndexDrawer) {
+        ElMohafezIndexSheet(
+            settings = settings,
+            currentSurahNumber = surahNumber,
+            onSelectSurah = { targetSurah, startPage ->
+                showIndexDrawer = false
+                if (mushafMode && settings.activeRiwayaId == RiwayaCatalog.HAFS_ID) {
+                    jumpRequestPage = startPage
+                    jumpRequestTick++
+                } else {
+                    onSwitchSurah(targetSurah, 1)
+                }
+            },
+            onSelectJuz = { juz ->
+                showIndexDrawer = false
+                scope.launch {
+                    val page = viewModel.getFirstPageForJuz(juz)
+                    if (page != null && mushafMode && settings.activeRiwayaId == RiwayaCatalog.HAFS_ID) {
+                        jumpRequestPage = page
+                        jumpRequestTick++
+                    } else {
+                        val sMeta = QuranCatalog.allSurahs.firstOrNull { it.startJuz >= juz } ?: QuranCatalog.allSurahs.last()
+                        onSwitchSurah(sMeta.number, 1)
+                    }
+                }
+            },
+            onDismiss = { showIndexDrawer = false }
+        )
+    }
+
+    // El-Mohafez User Log Sheet ("سجل المستخدم": المفضلة | الملاحظات | الفواصل | السجل)
+    if (showUserLog) {
+        ElMohafezUserLogSheet(
+            settings = settings,
+            bookmarks = bookmarks,
+            notes = notes,
+            history = history,
+            onJumpToSurahAyah = { targetSurah, targetAyah, page ->
+                showUserLog = false
+                if (page != null && mushafMode && settings.activeRiwayaId == RiwayaCatalog.HAFS_ID) {
+                    jumpRequestPage = page
+                    jumpRequestTick++
+                } else {
+                    onSwitchSurah(targetSurah, targetAyah)
+                }
+            },
+            onDeleteBookmark = { sn, an -> viewModel.toggleBookmark(sn, an, "", true) },
+            onDeleteNote = { noteId -> viewModel.deleteNote(noteId) },
+            onDismiss = { showUserLog = false }
+        )
+    }
+
+    // El-Mohafez Quick Main Menu Sheet ("القائمة الرئيسية")
+    if (showMainMenu) {
+        ElMohafezMainMenuSheet(
+            settings = settings,
+            onOpenQuranHub = onBack,
+            onOpenRiwayaSheet = { showRiwayaSheet = true },
+            onOpenTafsirStudy = {
+                val first = displayAyahs.firstOrNull()
+                if (first != null) studyAyah = first else onNavigateRoute("library")
+            },
+            onNavigateRoute = { route -> onNavigateRoute(route) },
+            onDismiss = { showMainMenu = false }
         )
     }
 }

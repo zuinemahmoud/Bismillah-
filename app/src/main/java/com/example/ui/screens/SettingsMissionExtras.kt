@@ -54,15 +54,14 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.data.preferences.UserSettings
 import com.example.i18n.AppLanguage
+import com.example.i18n.pickLang
 import com.example.service.PrayerQuietModeManager
+import com.example.ui.components.formatLocalizedDigits
 import com.example.ui.theme.ArabicFontChoice
 import com.example.ui.theme.ThemePalette
 
-private fun sTr(lang: AppLanguage, ar: String, fr: String, en: String) = when (lang) {
-    AppLanguage.AR -> ar
-    AppLanguage.EN -> en
-    AppLanguage.FR -> fr
-}
+private fun sTr(lang: AppLanguage, ar: String, fr: String, en: String, es: String) =
+    pickLang(lang, ar, fr, en, es)
 
 /**
  * Modular rich Theme Gallery (14 curated themes + revert previous) and Authentic Arabic Font Studio
@@ -78,6 +77,7 @@ fun ThemeAndFontGalleryCard(
     onReplayOnboarding: () -> Unit,
 ) {
     val lang = settings.language
+    val arabicDigits = settings.useArabicIndicNumerals
     val prevPalette = remember(settings.previousThemePaletteKey) {
         ThemePalette.fromKey(settings.previousThemePaletteKey)
     }
@@ -97,7 +97,10 @@ fun ThemeAndFontGalleryCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = sTr(lang, "معرض المظاهر (14 مظهرًا)", "Galerie de thèmes (14 palettes)", "Theme Gallery (14 palettes)"),
+                        text = formatLocalizedDigits(
+                            sTr(lang, "معرض المظاهر (14 مظهرًا)", "Galerie de thèmes (14 palettes)", "Theme Gallery (14 palettes)", "Galería de temas (14 paletas)"),
+                            arabicDigits
+                        ),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -106,7 +109,7 @@ fun ThemeAndFontGalleryCard(
                         OutlinedButton(onClick = { onSelectPalette(prevPalette) }) {
                             Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(sTr(lang, "تراجع", "Précédent", "Revert"), style = MaterialTheme.typography.labelSmall)
+                            Text(sTr(lang, "تراجع", "Précédent", "Revert", "Anterior"), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -166,7 +169,10 @@ fun ThemeAndFontGalleryCard(
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = sTr(lang, "خطوط المصحف والخط المغربي الأصيل (10 خطوط)", "Écritures coraniques & style maghrébin (10 polices)", "Authentic Quranic & Maghrebi-style scripts (10 fonts)"),
+                    text = formatLocalizedDigits(
+                        sTr(lang, "خطوط المصحف والخط المغربي الأصيل (10 خطوط)", "Écritures coraniques & style maghrébin (10 polices)", "Authentic Quranic & Maghrebi-style scripts (10 fonts)", "Escrituras coránicas y estilo magrebí (10 fuentes)"),
+                        arabicDigits
+                    ),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -213,10 +219,10 @@ fun ThemeAndFontGalleryCard(
             Button(onClick = onOpenWidgets, modifier = Modifier.weight(1f).testTag("settings_open_widgets_btn")) {
                 Icon(Icons.Filled.Widgets, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(sTr(lang, "الودجات (5)", "Widgets (5)", "Widgets (5)"))
+                Text(formatLocalizedDigits(sTr(lang, "الودجات (7)", "Widgets (7)", "Widgets (7)", "Widgets (7)"), arabicDigits))
             }
             OutlinedButton(onClick = onReplayOnboarding, modifier = Modifier.weight(1f).testTag("settings_replay_onboarding_btn")) {
-                Text(sTr(lang, "إعادة الدليل", "Revoir le guide", "Replay Guide"))
+                Text(sTr(lang, "إعادة الدليل", "Revoir le guide", "Replay Guide", "Ver guía"))
             }
         }
     }
@@ -235,6 +241,7 @@ fun QuietModeAndAutomationsCard(
 ) {
     val context = LocalContext.current
     val lang = settings.language
+    val arabicDigits = settings.useArabicIndicNumerals
     var hasDndAccess by remember { mutableStateOf(PrayerQuietModeManager.hasPolicyAccess(context)) }
     val notifPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -265,7 +272,7 @@ fun QuietModeAndAutomationsCard(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Filled.DoNotDisturbOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Text(
-                            sTr(lang, "وضع الهدوء للصلاة (DND)", "Mode calme prière (DND)", "Prayer Quiet Mode (DND)"),
+                            sTr(lang, "وضع الهدوء للصلاة (عدم الإزعاج)", "Mode calme prière (DND)", "Prayer Quiet Mode (DND)", "Modo silencio oración (No Molestar)"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -288,7 +295,8 @@ fun QuietModeAndAutomationsCard(
                         lang,
                         "يُفعّل الوضع الصامت/عدم الإزعاج مؤقتًا عند الصلاة ثم يعيد وضع هاتفك السابق تلقائيًا دون المساس بتغييراتك اليدوية.",
                         "Active le mode silencieux / Ne pas déranger pendant la prière puis restaure votre profil précédent automatiquement.",
-                        "Temporarily activates silent / DND during prayer and safely restores your previous sound profile afterwards."
+                        "Temporarily activates silent / DND during prayer and safely restores your previous sound profile afterwards.",
+                        "Activa temporalmente el modo silencio / No Molestar durante la oración y restaura tu perfil anterior automáticamente."
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -297,21 +305,25 @@ fun QuietModeAndAutomationsCard(
                     OutlinedButton(onClick = {
                         context.startActivity(PrayerQuietModeManager.openPolicyAccessSettings(context))
                     }) {
-                        Text(sTr(lang, "منح إذن عدم الإزعاج من النظام", "Autoriser l'accès Ne pas déranger", "Grant DND Access in Settings"))
+                        Text(sTr(lang, "منح إذن عدم الإزعاج من النظام", "Autoriser l'accès Ne pas déranger", "Grant DND Access in Settings", "Conceder permiso No Molestar"))
                     }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(10, 15, 20, 30, 45).forEach { min ->
+                        val minLabel = formatLocalizedDigits(
+                            sTr(lang, "$min د", "$min min", "$min min", "$min min"),
+                            arabicDigits
+                        )
                         FilterChip(
                             selected = settings.quietModeDurationMin == min,
                             onClick = { onUpdateQuietMode(null, min, null) },
-                            label = { Text("$min min") }
+                            label = { Text(minLabel) }
                         )
                     }
                 }
                 if (PrayerQuietModeManager.isQuietWindowActive(context)) {
                     OutlinedButton(onClick = { PrayerQuietModeManager.restorePreviousMode(context, force = true) }) {
-                        Text(sTr(lang, "إنهاء وضع الهدوء الآن", "Restaurer le son maintenant", "Restore sound now"))
+                        Text(sTr(lang, "إنهاء وضع الهدوء الآن", "Restaurer le son maintenant", "Restore sound now", "Restaurar sonido ahora"))
                     }
                 }
             }
@@ -328,18 +340,18 @@ fun QuietModeAndAutomationsCard(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Filled.Schedule, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Text(
-                        sTr(lang, "المهام والتذكيرات التلقائية", "Tâches & rappels automatiques", "Daily Automations"),
+                        sTr(lang, "المهام والتذكيرات التلقائية", "Tâches & rappels automatiques", "Daily Automations", "Automatizaciones diarias"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
                 }
                 val items = listOf(
-                    Triple("morning_adhkar", settings.autoAdhkarMorning, sTr(lang, "أذكار الصباح (07:15)", "Adhkar du matin (07:15)", "Morning Adhkar (07:15)")),
-                    Triple("quran_daily", settings.autoQuranDaily, sTr(lang, "ورد القرآن اليومي (08:00)", "Lecture Coran (08:00)", "Daily Quran (08:00)")),
-                    Triple("evening_adhkar", settings.autoAdhkarEvening, sTr(lang, "أذكار المساء (18:00)", "Adhkar du soir (18:00)", "Evening Adhkar (18:00)")),
-                    Triple("hifz_review", settings.autoHifzReminder, sTr(lang, "مراجعة الحفظ (20:00)", "Révision Hifz (20:00)", "Hifz Review (20:00)")),
-                    Triple("friday_kahf", settings.autoFridayKahf, sTr(lang, "سورة الكهف الجمعة (10:00)", "Sourate Al-Kahf vendredi (10:00)", "Friday Al-Kahf (10:00)")),
-                    Triple("sleep_reminder", settings.autoSleepReminder, sTr(lang, "أذكار النوم (22:30)", "Invocations du sommeil (22:30)", "Sleep Adhkar (22:30)")),
+                    Triple("morning_adhkar", settings.autoAdhkarMorning, formatLocalizedDigits(sTr(lang, "أذكار الصباح (07:15)", "Adhkar du matin (07:15)", "Morning Adhkar (07:15)", "Adhkar de la mañana (07:15)"), arabicDigits)),
+                    Triple("quran_daily", settings.autoQuranDaily, formatLocalizedDigits(sTr(lang, "ورد القرآن اليومي (08:00)", "Lecture Coran (08:00)", "Daily Quran (08:00)", "Corán diario (08:00)"), arabicDigits)),
+                    Triple("evening_adhkar", settings.autoAdhkarEvening, formatLocalizedDigits(sTr(lang, "أذكار المساء (18:00)", "Adhkar du soir (18:00)", "Evening Adhkar (18:00)", "Adhkar de la tarde (18:00)"), arabicDigits)),
+                    Triple("hifz_review", settings.autoHifzReminder, formatLocalizedDigits(sTr(lang, "مراجعة الحفظ (20:00)", "Révision Hifz (20:00)", "Hifz Review (20:00)", "Repaso Hifz (20:00)"), arabicDigits)),
+                    Triple("friday_kahf", settings.autoFridayKahf, formatLocalizedDigits(sTr(lang, "سورة الكهف الجمعة (10:00)", "Sourate Al-Kahf vendredi (10:00)", "Friday Al-Kahf (10:00)", "Sura Al-Kahf viernes (10:00)"), arabicDigits)),
+                    Triple("sleep_reminder", settings.autoSleepReminder, formatLocalizedDigits(sTr(lang, "أذكار النوم (22:30)", "Invocations du sommeil (22:30)", "Sleep Adhkar (22:30)", "Adhkar del sueño (22:30)"), arabicDigits)),
                 )
                 items.forEach { (key, checked, label) ->
                     Row(
@@ -365,7 +377,7 @@ fun QuietModeAndAutomationsCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        sTr(lang, "القائمة العائمة للوصول السريع", "Menu flottant d'accès rapide", "Floating quick-access menu"),
+                        sTr(lang, "القائمة العائمة للوصول السريع", "Menu flottant d'accès rapide", "Floating quick-access menu", "Menú flotante de acceso rápido"),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium
                     )

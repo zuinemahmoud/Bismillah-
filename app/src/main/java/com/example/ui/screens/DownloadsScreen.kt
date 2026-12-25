@@ -66,6 +66,7 @@ import com.example.i18n.formatLocalizedSize
 import com.example.i18n.pickLang
 import com.example.ui.RafiqViewModel
 import com.example.ui.components.ProvenancePill
+import com.example.ui.components.formatLocalizedDigits
 
 @Composable
 fun DownloadsScreen(
@@ -78,6 +79,7 @@ fun DownloadsScreen(
     BackHandler { onBack() }
     val s = LocalStrings.current
     val lang = settings.language
+    val arabicDigits = settings.useArabicIndicNumerals
     val context = LocalContext.current
     val installedRiwayat by viewModel.installedRiwayat.collectAsStateWithLifecycle()
     val hadithMeta by viewModel.hadithMeta.collectAsStateWithLifecycle()
@@ -88,7 +90,7 @@ fun DownloadsScreen(
     }
 
     val reciter = IslamicCatalog.reciters.find { it.id == settings.activeReciterId } ?: IslamicCatalog.reciters.first()
-    val reciterName = if (lang == AppLanguage.AR) reciter.nameArabic else reciter.nameLatin
+    val reciterName = reciter.name(lang)
 
     val selectedHadithIds = remember {
         mutableStateListOf<String>().apply {
@@ -113,7 +115,7 @@ fun DownloadsScreen(
                 IconButton(onClick = onBack) {
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = pickLang(lang, "رجوع", "Retour", "Back")
+                        contentDescription = pickLang(lang, "رجوع", "Retour", "Back", "Volver")
                     )
                 }
                 Text(s.downloadManager, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -133,16 +135,16 @@ fun DownloadsScreen(
                         Column {
                             Text(s.storageUsed, style = MaterialTheme.typography.labelMedium)
                             Text(
-                                formatLocalizedSize(totalBytesUsed, lang),
+                                formatLocalizedSize(totalBytesUsed, lang, arabicDigits),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text(pickLang(lang, "المساحة المتاحة", "Espace libre", "Free space"), style = MaterialTheme.typography.labelMedium)
+                            Text(pickLang(lang, "المساحة المتاحة", "Espace libre", "Free space", "Espacio libre"), style = MaterialTheme.typography.labelMedium)
                             Text(
-                                formatLocalizedSize(freeSpaceBytes, lang),
+                                formatLocalizedSize(freeSpaceBytes, lang, arabicDigits),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -182,31 +184,37 @@ fun DownloadsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            pickLang(lang, "القرآن الكريم والتلاوات الصوتية", "Coran & Audio par lot", "Quran & Batch Audio"),
+                            pickLang(lang, "القرآن الكريم والتلاوات الصوتية", "Coran & Audio par lot", "Quran & Batch Audio", "Corán y audio por lotes"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
-                        ProvenancePill(text = pickLang(lang, "حفص وورش جاهزان", "Hafs & Warsh 114/114", "Hafs & Warsh 114/114"))
+                        ProvenancePill(
+                            text = formatLocalizedDigits(
+                                pickLang(lang, "حفص وورش 114/114", "Hafs & Warsh 114/114", "Hafs & Warsh 114/114", "Hafs y Warsh 114/114"),
+                                arabicDigits
+                            )
+                        )
                     }
                     Text(
                         pickLang(
                             lang,
                             "نص القرآن كاملاً بروايتي حفص وورش جاهز دون إنترنت. اختر بلمسة واحدة عدد السور الصوتية لتحميلها للقارئ $reciterName:",
                             "Hafs et Warsh complets sont déjà hors ligne. Choisissez en un clic combien de sourates audio télécharger ($reciterName) :",
-                            "Complete Hafs and Warsh text is already offline. Pick in one tap how many audio surahs to download ($reciterName):"
+                            "Complete Hafs and Warsh text is already offline. Pick in one tap how many audio surahs to download ($reciterName):",
+                            "El texto completo de Hafs y Warsh ya está sin conexión. Elige cuántas suras de audio descargar ($reciterName):"
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val audioPresets: List<Pair<String, List<Int>>> = listOf(
-                            pickLang(lang, "1 سورة", "1 sourate", "1 surah") to listOf(1),
-                            pickLang(lang, "5 سور", "5 sourates", "5 surahs") to listOf(1, 18, 36, 55, 67),
-                            pickLang(lang, "10 سور", "10 sourates", "10 surahs") to listOf(1, 2, 18, 36, 55, 56, 67, 112, 113, 114),
-                            pickLang(lang, "قصار السور", "Courtes (93–114)", "Short (93–114)") to (93..114).toList(),
-                            pickLang(lang, "جزء عمّ", "Juz 'Amma (78–114)", "Juz 'Amma (78–114)") to (78..114).toList(),
-                            pickLang(lang, "المصحف كاملاً (114)", "Toutes (114)", "All (114)") to (1..114).toList(),
+                            formatLocalizedDigits(pickLang(lang, "1 سورة", "1 sourate", "1 surah", "1 sura"), arabicDigits) to listOf(1),
+                            formatLocalizedDigits(pickLang(lang, "5 سور", "5 sourates", "5 surahs", "5 suras"), arabicDigits) to listOf(1, 18, 36, 55, 67),
+                            formatLocalizedDigits(pickLang(lang, "10 سور", "10 sourates", "10 surahs", "10 suras"), arabicDigits) to listOf(1, 2, 18, 36, 55, 56, 67, 112, 113, 114),
+                            formatLocalizedDigits(pickLang(lang, "قصار السور (93–114)", "Courtes (93–114)", "Short (93–114)", "Cortas (93–114)"), arabicDigits) to (93..114).toList(),
+                            formatLocalizedDigits(pickLang(lang, "جزء عمّ (78–114)", "Juz 'Amma (78–114)", "Juz 'Amma (78–114)", "Yuz 'Amma (78–114)"), arabicDigits) to (78..114).toList(),
+                            formatLocalizedDigits(pickLang(lang, "المصحف كاملاً (114)", "Toutes (114)", "All (114)", "Todas (114)"), arabicDigits) to (1..114).toList(),
                         )
                         items(audioPresets) { (label, list) ->
                             AssistChip(
@@ -217,8 +225,8 @@ fun DownloadsScreen(
                     }
                     Button(
                         onClick = {
-                            viewModel.enqueueFullTafsirDownload("ar.muyassar", "Al-Muyassar")
-                            viewModel.enqueueFullTafsirDownload("ar.jalalayn", "Al-Jalalayn")
+                            viewModel.enqueueFullTafsirDownload("ar.muyassar", pickLang(lang, "التفسير الميسّر", "Al-Muyassar", "Al-Muyassar", "Al-Muyassar"))
+                            viewModel.enqueueFullTafsirDownload("ar.jalalayn", pickLang(lang, "تفسير الجلالين", "Al-Jalalayn", "Al-Jalalayn", "Al-Jalalayn"))
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -227,17 +235,17 @@ fun DownloadsScreen(
                     ) {
                         Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(pickLang(lang, "تحميل التفاسير الكاملة", "Télécharger les Tafsirs complets", "Download full Tafsirs"))
+                        Text(pickLang(lang, "تحميل التفاسير الكاملة", "Télécharger les Tafsirs complets", "Download full Tafsirs", "Descargar tafsires completos"))
                     }
                     Text(
-                        pickLang(lang, "روايات إضافية:", "Riwāyāt supplémentaires :", "Additional riwayahs:"),
+                        pickLang(lang, "روايات إضافية:", "Riwāyāt supplémentaires :", "Additional riwayahs:", "Riwayas adicionales:"),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(RiwayaCatalog.allRiwayat.filter { it.bundledAsset == null }, key = { it.id }) { r ->
                             val isInst = r.id in installedRiwayat
-                            val label = if (lang == AppLanguage.AR) r.nameAr else r.nameFr.substringBefore(" '")
+                            val label = r.name(lang)
                             FilterChip(
                                 selected = isInst,
                                 onClick = { if (!isInst) viewModel.enqueueRiwayaDownload(r.id) },
@@ -259,7 +267,7 @@ fun DownloadsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        pickLang(lang, "موسوعات الحديث الكاملة", "Collections complètes de hadiths", "Full Hadith Collections"),
+                        pickLang(lang, "موسوعات الحديث الكاملة", "Collections complètes de hadiths", "Full Hadith Collections", "Colecciones completas de hadices"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.secondary
@@ -271,7 +279,7 @@ fun DownloadsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                pickLang(lang, "تضمين الترجمات", "Inclure traductions FR / EN", "Include FR / EN translations"),
+                                pickLang(lang, "تضمين الترجمات", "Inclure traductions FR / EN", "Include FR / EN translations", "Incluir traducciones"),
                                 style = MaterialTheme.typography.bodySmall
                             )
                             Switch(
@@ -284,20 +292,21 @@ fun DownloadsScreen(
                         OutlinedButton(onClick = {
                             selectedHadithIds.clear()
                             selectedHadithIds.addAll(HadithCatalog.downloadableCollections.map { it.id })
-                        }) { Text(pickLang(lang, "تحديد الكل", "Tout cocher", "Select all")) }
+                        }) { Text(pickLang(lang, "تحديد الكل", "Tout cocher", "Select all", "Todo")) }
                         OutlinedButton(onClick = { selectedHadithIds.clear() }) {
-                            Text(pickLang(lang, "إلغاء", "Aucun", "None"))
+                            Text(pickLang(lang, "إلغاء", "Aucun", "None", "Ninguno"))
                         }
                         OutlinedButton(onClick = { viewModel.deleteAllHadithDownloads() }) {
-                            Text(pickLang(lang, "مسح الكل", "Tout effacer", "Clear all"), color = MaterialTheme.colorScheme.error)
+                            Text(pickLang(lang, "مسح الكل", "Tout effacer", "Clear all", "Borrar"), color = MaterialTheme.colorScheme.error)
                         }
                     }
                     Text(
                         pickLang(
                             lang,
-                            "الحجم التقديري: ${formatLocalizedSize(estSelectedHadithBytes, lang)}",
-                            "Estimation sélection : ${formatLocalizedSize(estSelectedHadithBytes, lang)}",
-                            "Estimated size: ${formatLocalizedSize(estSelectedHadithBytes, lang)}"
+                            "الحجم التقديري: ${formatLocalizedSize(estSelectedHadithBytes, lang, arabicDigits)}",
+                            "Estimation sélection : ${formatLocalizedSize(estSelectedHadithBytes, lang, arabicDigits)}",
+                            "Estimated size: ${formatLocalizedSize(estSelectedHadithBytes, lang, arabicDigits)}",
+                            "Tamaño estimado: ${formatLocalizedSize(estSelectedHadithBytes, lang, arabicDigits)}"
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -314,11 +323,15 @@ fun DownloadsScreen(
                         Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            pickLang(
-                                lang,
-                                "تحميل المحدد (${selectedHadithIds.size})",
-                                "Télécharger la sélection (${selectedHadithIds.size})",
-                                "Download selected (${selectedHadithIds.size})"
+                            formatLocalizedDigits(
+                                pickLang(
+                                    lang,
+                                    "تحميل المحدد (${selectedHadithIds.size})",
+                                    "Télécharger la sélection (${selectedHadithIds.size})",
+                                    "Download selected (${selectedHadithIds.size})",
+                                    "Descargar selección (${selectedHadithIds.size})"
+                                ),
+                                arabicDigits
                             )
                         )
                     }
@@ -347,29 +360,37 @@ fun DownloadsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(colTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 val sub = when {
-                                    isDone -> pickLang(
-                                        lang,
-                                        "جاهز دون إنترنت: ${meta.totalArabicCount} حديث",
-                                        "Hors ligne : ${meta.totalArabicCount} hadiths",
-                                        "Offline: ${meta.totalArabicCount} hadiths"
+                                    isDone -> formatLocalizedDigits(
+                                        pickLang(
+                                            lang,
+                                            "جاهز دون إنترنت: ${meta.totalArabicCount} حديث",
+                                            "Hors ligne : ${meta.totalArabicCount} hadiths",
+                                            "Offline: ${meta.totalArabicCount} hadiths",
+                                            "Sin conexión: ${meta.totalArabicCount} hadices"
+                                        ),
+                                        arabicDigits
                                     )
-                                    isDownloadable -> pickLang(
-                                        lang,
-                                        "${col.approxTotalHadiths} حديث تقريباً",
-                                        "${col.approxTotalHadiths} env.",
-                                        "Approx. ${col.approxTotalHadiths}"
+                                    isDownloadable -> formatLocalizedDigits(
+                                        pickLang(
+                                            lang,
+                                            "${col.approxTotalHadiths} حديث تقريباً",
+                                            "${col.approxTotalHadiths} env.",
+                                            "Approx. ${col.approxTotalHadiths}",
+                                            "Aprox. ${col.approxTotalHadiths}"
+                                        ),
+                                        arabicDigits
                                     )
-                                    else -> pickLang(lang, "عينة فقط", "Échantillon seul", "Sample only")
+                                    else -> pickLang(lang, "عينة فقط", "Échantillon seul", "Sample only", "Solo muestra")
                                 }
                                 Text(sub, style = MaterialTheme.typography.labelSmall, color = if (isDone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (isDone) {
                                 IconButton(onClick = { viewModel.deleteHadithCollection(col.id) }) {
-                                    Icon(Icons.Filled.Delete, contentDescription = pickLang(lang, "حذف", "Supprimer", "Delete"), tint = MaterialTheme.colorScheme.error)
+                                    Icon(Icons.Filled.Delete, contentDescription = pickLang(lang, "حذف", "Supprimer", "Delete", "Eliminar"), tint = MaterialTheme.colorScheme.error)
                                 }
                             } else if (isDownloadable) {
                                 IconButton(onClick = { viewModel.enqueueHadithCollectionDownload(col.id, settings.hadithIncludeTranslations) }) {
-                                    Icon(Icons.Filled.CloudDownload, contentDescription = pickLang(lang, "تحميل", "Télécharger", "Download"), tint = MaterialTheme.colorScheme.primary)
+                                    Icon(Icons.Filled.CloudDownload, contentDescription = pickLang(lang, "تحميل", "Télécharger", "Download", "Descargar"), tint = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }
@@ -383,7 +404,7 @@ fun DownloadsScreen(
             val overall = downloads.map { it.progress }.average().toInt().coerceIn(0, 100)
             item {
                 Text(
-                    "${s.activeDownloads} (${downloads.size}) · $overall%",
+                    formatLocalizedDigits("${s.activeDownloads} (${downloads.size}) · $overall%", arabicDigits),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -400,6 +421,7 @@ fun DownloadsScreen(
                 DownloadRow(
                     item = item,
                     language = lang,
+                    arabicDigits = arabicDigits,
                     onPause = { viewModel.pauseDownload(item.id) },
                     onResume = { viewModel.resumeDownload(item.id) },
                     onCancel = { viewModel.cancelDownload(item.id) },
@@ -416,7 +438,8 @@ fun DownloadsScreen(
                     lang,
                     "سور مختارة · $reciterName",
                     "Sourates audio individuelles · $reciterName",
-                    "Featured audio surahs · $reciterName"
+                    "Featured audio surahs · $reciterName",
+                    "Suras de audio destacadas · $reciterName"
                 ),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
@@ -424,7 +447,10 @@ fun DownloadsScreen(
         }
         items(featuredSurahs, key = { "cat_$it" }) { num ->
             val meta = QuranCatalog.surahByNumber(num) ?: return@items
-            val surahTitle = if (lang == AppLanguage.AR) "${meta.number}. ${meta.nameArabic}" else "${meta.number}. ${meta.nameLatin}"
+            val surahTitle = formatLocalizedDigits(
+                if (lang == AppLanguage.AR) "${meta.number}. ${meta.nameArabic}" else "${meta.number}. ${meta.nameLatin}",
+                arabicDigits
+            )
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
@@ -439,7 +465,10 @@ fun DownloadsScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(surahTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(
-                            pickLang(lang, "${meta.ayahCount} آية", "${meta.ayahCount} versets · MP3", "${meta.ayahCount} ayahs · MP3"),
+                            formatLocalizedDigits(
+                                pickLang(lang, "${meta.ayahCount} آية", "${meta.ayahCount} versets · MP3", "${meta.ayahCount} ayahs · MP3", "${meta.ayahCount} aleyas · MP3"),
+                                arabicDigits
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -450,7 +479,7 @@ fun DownloadsScreen(
                     ) {
                         Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(pickLang(lang, "تحميل", "Audio", "Audio"))
+                        Text(pickLang(lang, "تحميل", "Audio", "Audio", "Audio"))
                     }
                 }
             }
@@ -462,18 +491,19 @@ fun DownloadsScreen(
 private fun DownloadRow(
     item: DownloadItemEntity,
     language: AppLanguage,
+    arabicDigits: Boolean,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onCancel: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val localizedStatus = when (item.status) {
-        "COMPLETED" -> pickLang(language, "مكتمل", "Terminé", "Completed")
-        "DOWNLOADING" -> pickLang(language, "جارٍ التحميل", "En cours", "Downloading")
-        "QUEUED" -> pickLang(language, "في الانتظار", "En file", "Queued")
-        "PAUSED" -> pickLang(language, "متوقف مؤقتاً", "En pause", "Paused")
-        "FAILED" -> pickLang(language, "خطأ", "Échec", "Failed")
-        else -> item.status
+        "COMPLETED" -> pickLang(language, "مكتمل", "Terminé", "Completed", "Completado")
+        "DOWNLOADING" -> pickLang(language, "جارٍ التحميل", "En cours", "Downloading", "Descargando")
+        "QUEUED" -> pickLang(language, "في الانتظار", "En file", "Queued", "En cola")
+        "PAUSED" -> pickLang(language, "متوقف مؤقتاً", "En pause", "Paused", "En pausa")
+        "FAILED" -> pickLang(language, "خطأ", "Échec", "Failed", "Error")
+        else -> pickLang(language, "قيد المتابعة", item.status, item.status, item.status)
     }
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -499,24 +529,24 @@ private fun DownloadRow(
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(formatLocalizedDigits(item.title, arabicDigits), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        "$localizedStatus · ${formatLocalizedSize(item.downloadedBytes, language)}",
+                        "$localizedStatus · ${formatLocalizedSize(item.downloadedBytes, language, arabicDigits)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 when (item.status) {
                     "DOWNLOADING", "QUEUED" -> {
-                        IconButton(onClick = onPause) { Icon(Icons.Filled.Pause, contentDescription = pickLang(language, "إيقاف مؤقت", "Pause", "Pause")) }
-                        IconButton(onClick = onCancel) { Icon(Icons.Filled.Close, contentDescription = pickLang(language, "إلغاء", "Annuler", "Cancel")) }
+                        IconButton(onClick = onPause) { Icon(Icons.Filled.Pause, contentDescription = pickLang(language, "إيقاف مؤقت", "Pause", "Pause", "Pausa")) }
+                        IconButton(onClick = onCancel) { Icon(Icons.Filled.Close, contentDescription = pickLang(language, "إلغاء", "Annuler", "Cancel", "Cancelar")) }
                     }
                     "PAUSED", "FAILED" -> {
-                        IconButton(onClick = onResume) { Icon(Icons.Filled.PlayArrow, contentDescription = pickLang(language, "استئناف", "Reprendre", "Resume")) }
-                        IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = pickLang(language, "حذف", "Supprimer", "Delete")) }
+                        IconButton(onClick = onResume) { Icon(Icons.Filled.PlayArrow, contentDescription = pickLang(language, "استئناف", "Reprendre", "Resume", "Reanudar")) }
+                        IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = pickLang(language, "حذف", "Supprimer", "Delete", "Eliminar")) }
                     }
                     else -> {
-                        IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = pickLang(language, "حذف", "Supprimer", "Delete")) }
+                        IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = pickLang(language, "حذف", "Supprimer", "Delete", "Eliminar")) }
                     }
                 }
             }

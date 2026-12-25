@@ -52,24 +52,27 @@ data class QuickMenuItem(
     val labelFr: String,
     val labelEn: String,
     val icon: ImageVector,
+    val labelEs: String = labelEn,
 ) {
     fun label(lang: AppLanguage): String = when (lang) {
         AppLanguage.AR -> labelAr
         AppLanguage.EN -> labelEn
         AppLanguage.FR -> labelFr
+        AppLanguage.ES -> labelEs
     }
 }
 
 val AllQuickMenuItems: List<QuickMenuItem> = listOf(
-    QuickMenuItem("faqih", "الفقيه", "Al-Faqih", "Al-Faqih", Icons.Filled.AutoAwesome),
-    QuickMenuItem("quran", "القرآن", "Coran", "Quran", Icons.AutoMirrored.Filled.MenuBook),
-    QuickMenuItem("search", "بحث", "Recherche", "Search", Icons.Filled.Search),
-    QuickMenuItem("adhkar", "الأذكار", "Adhkar", "Adhkar", Icons.Filled.VolunteerActivism),
-    QuickMenuItem("tasbih", "التسبيح", "Tasbih", "Tasbih", Icons.Filled.TouchApp),
-    QuickMenuItem("qibla", "القبلة", "Qibla", "Qibla", Icons.Filled.Explore),
-    QuickMenuItem("prayers", "الصلاة", "Prières", "Prayers", Icons.Filled.AccessTime),
-    QuickMenuItem("widgets", "الودجات", "Widgets", "Widgets", Icons.Filled.Widgets),
-    QuickMenuItem("settings", "الإعدادات", "Réglages", "Settings", Icons.Filled.Settings),
+    QuickMenuItem("faqih", "الفقيه", "Al-Faqih", "Al-Faqih", Icons.Filled.AutoAwesome, "Al-Faqih"),
+    QuickMenuItem("quran", "القرآن", "Coran", "Quran", Icons.AutoMirrored.Filled.MenuBook, "Corán"),
+    QuickMenuItem("audio_hub", "الصوت والإذاعة", "Audio & Radio", "Audio & Radio", Icons.Filled.AutoAwesome, "Audio y Radio"),
+    QuickMenuItem("search", "بحث", "Recherche", "Search", Icons.Filled.Search, "Buscar"),
+    QuickMenuItem("adhkar", "الأذكار", "Adhkar", "Adhkar", Icons.Filled.VolunteerActivism, "Adhkar"),
+    QuickMenuItem("tasbih", "التسبيح", "Tasbih", "Tasbih", Icons.Filled.TouchApp, "Tasbih"),
+    QuickMenuItem("qibla", "القبلة", "Qibla", "Qibla", Icons.Filled.Explore, "Qibla"),
+    QuickMenuItem("prayers", "الصلاة", "Prières", "Prayers", Icons.Filled.AccessTime, "Oraciones"),
+    QuickMenuItem("widgets", "الودجات", "Widgets", "Widgets", Icons.Filled.Widgets, "Widgets"),
+    QuickMenuItem("settings", "الإعدادات", "Réglages", "Settings", Icons.Filled.Settings, "Ajustes"),
 )
 
 /**
@@ -151,6 +154,7 @@ fun FloatingQuickMenu(
                     AppLanguage.AR -> "القائمة السريعة"
                     AppLanguage.EN -> "Quick menu"
                     AppLanguage.FR -> "Menu rapide"
+                    AppLanguage.ES -> "Menú rápido"
                 }
             )
         }

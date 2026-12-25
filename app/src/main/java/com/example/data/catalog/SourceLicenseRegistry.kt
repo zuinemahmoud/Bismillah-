@@ -10,14 +10,52 @@ enum class AccessCategory(val labelFr: String, val labelAr: String) {
     TELECHARGEABLE_LIBRE("Téléchargeable libre", "قابل للتحميل الحر"),
     REDISTRIBUABLE("Redistribuable (sous conditions de licence)", "قابل لإعادة التوزيع"),
     CODE_OPEN_SOURCE("Code open source (référence)", "شيفرة مفتوحة المصدر"),
-    DROITS_DISTINCTS("Droits distincts (vérifier par œuvre)", "حقوق مستقلة لكل عمل"),
+    DROITS_DISTINCTS("Droits distincts (vérifier par œuvre)", "حقوق مستقلة لكل عمل");
+
+    fun label(langCode: String): String = when (langCode) {
+        "ar" -> labelAr
+        "en" -> when (this) {
+            API_GRATUITE -> "Free API"
+            CONSULTATION_EN_LIGNE -> "Online browsing"
+            TELECHARGEABLE_LIBRE -> "Free download"
+            REDISTRIBUABLE -> "Redistributable (under license)"
+            CODE_OPEN_SOURCE -> "Open source code (reference)"
+            DROITS_DISTINCTS -> "Distinct rights (check per work)"
+        }
+        "es" -> when (this) {
+            API_GRATUITE -> "API gratuita"
+            CONSULTATION_EN_LIGNE -> "Consulta en línea"
+            TELECHARGEABLE_LIBRE -> "Descarga libre"
+            REDISTRIBUABLE -> "Redistribuible (según licencia)"
+            CODE_OPEN_SOURCE -> "Código abierto (referencia)"
+            DROITS_DISTINCTS -> "Derechos propios (verificar por obra)"
+        }
+        else -> labelFr
+    }
 }
 
 enum class ProviderStatus(val labelFr: String, val labelAr: String) {
     VALIDE("VALIDÉ", "معتمد"),
     LIMITE("LIMITÉ", "محدود"),
     A_VERIFIER("À VÉRIFIER", "قيد التحقق"),
-    INDISPONIBLE("INDISPONIBLE", "غير متاح"),
+    INDISPONIBLE("INDISPONIBLE", "غير متاح");
+
+    fun label(langCode: String): String = when (langCode) {
+        "ar" -> labelAr
+        "en" -> when (this) {
+            VALIDE -> "VALIDATED"
+            LIMITE -> "LIMITED"
+            A_VERIFIER -> "TO VERIFY"
+            INDISPONIBLE -> "UNAVAILABLE"
+        }
+        "es" -> when (this) {
+            VALIDE -> "VALIDADO"
+            LIMITE -> "LIMITADO"
+            A_VERIFIER -> "POR VERIFICAR"
+            INDISPONIBLE -> "NO DISPONIBLE"
+        }
+        else -> labelFr
+    }
 }
 
 data class ProviderEntry(
@@ -33,7 +71,111 @@ data class ProviderEntry(
     val allowRedistribution: Boolean,
     val technicalNotes: String,
     val lastVerifiedDate: String = "2026-12-21",
-)
+) {
+    fun localizedName(langCode: String): String = if (langCode == "ar") {
+        when (id) {
+            "tanzil" -> "نص تنزيل للقرآن الكريم (حفص بالرسم العثماني)"
+            "fawazahmed0_quran" -> "مدونة القراءات والروايات (ورش وقالون وغيرها)"
+            "translation_fr_hamidullah" -> "الترجمة الفرنسية — د. محمد حميد الله"
+            "translation_en_sahih" -> "الترجمة الإنجليزية — صحيح إنترناشيونال"
+            "quran_com" -> "واجهة موقع القرآن الكريم (الإصدار الرابع)"
+            "quranenc" -> "موسوعة ترجمات القرآن"
+            "alquran_cloud" -> "سحابة القرآن ومواقيت الأذان"
+            "mp3quran" -> "إذاعات وتلاوات القرآن الصوتية"
+            "sunnah_com" -> "موسوعة السنة النبوية"
+            "fawazahmed0_hadith" -> "واجهات بيانات الحديث النبوي"
+            "ahmedbaset_hadith_json" -> "مدونة كتب الحديث التسعة والسبعة عشر"
+            "mhashim6_open_hadith" -> "بيانات الحديث المفتوحة بالتشكيل ودونه"
+            "sehalhussain_hadith_dua" -> "موسوعة الحديث والأدعية المأثورة"
+            "openiti" -> "مدونة النصوص الإسلامية المفتوحة"
+            "shamela_mcp" -> "المكتبة الشاملة (الواجهة الرسمية)"
+            "quran_nlp" -> "مرجع معالجة اللغة القرآنية"
+            "semantic_hadith_kg" -> "البيانات الدلالية للحديث النبوي"
+            "islamic_library_data" -> "بيانات المكتبة الإسلامية المفتوحة"
+            "internet_archive_audio" -> "الأرشيف المفتوح للصوتيات والكتب"
+            "rss_podcasts_official" -> "التغذيات الصوتية الإسلامية الرسمية"
+            "quran_android" -> "مرجع هندسي لمشروع مصحف مفتوح"
+            "adhan_android" -> "مرجع الحساب الفلكي لمواقيت الصلاة"
+            "yasser_ishamela" -> "مرجع واجهة قراءة المكتبة الإسلامية"
+            "warattil" -> "مرجع مبسط لقراءة القرآن الكريم"
+            "mihrab_hq" -> "مرجع معماري (للاطلاع المفهومي فقط)"
+            "quranhub_android" -> "مرجع مفاهيمي لتنظيم المصحف (دون نسخ شيفرة)"
+            else -> "مصدر إسلامي موثق"
+        }
+    } else {
+        name
+    }
+
+    fun localizedDomain(langCode: String): String = when (langCode) {
+        "ar" -> when (domain) {
+            "quran" -> "القرآن الكريم"
+            "hadith" -> "الحديث الشريف"
+            "tafsir" -> "التفسير"
+            "library" -> "المكتبة التراثية"
+            "audio" -> "الصوتيات والتلاوات"
+            "podcast" -> "الدروس والصوتيات"
+            "knowledge_graph" -> "الروابط المعرفية"
+            "prayer" -> "مواقيت الصلاة"
+            else -> "مرجع معماري"
+        }
+        "en" -> when (domain) {
+            "quran" -> "Quran"
+            "hadith" -> "Hadith"
+            "tafsir" -> "Tafsir"
+            "library" -> "Classical Library"
+            "audio" -> "Audio"
+            "podcast" -> "Podcasts"
+            "knowledge_graph" -> "Knowledge Graph"
+            "prayer" -> "Prayer"
+            else -> "Architecture"
+        }
+        "es" -> when (domain) {
+            "quran" -> "Corán"
+            "hadith" -> "Hadiz"
+            "tafsir" -> "Tafsir"
+            "library" -> "Biblioteca clásica"
+            "audio" -> "Audio"
+            "podcast" -> "Podcasts"
+            "knowledge_graph" -> "Grafo de conocimiento"
+            "prayer" -> "Oración"
+            else -> "Arquitectura"
+        }
+        else -> when (domain) {
+            "quran" -> "Coran"
+            "hadith" -> "Hadith"
+            "tafsir" -> "Tafsir"
+            "library" -> "Bibliothèque"
+            "audio" -> "Audio"
+            "podcast" -> "Podcasts"
+            "knowledge_graph" -> "Graphe de savoir"
+            "prayer" -> "Prière"
+            else -> "Architecture"
+        }
+    }
+
+    fun localizedLicense(langCode: String): String = if (langCode == "ar") {
+        when (accessCategory) {
+            AccessCategory.REDISTRIBUABLE -> "رخصة مفتوحة مع حفظ النص الأصلي وذكر المصدر"
+            AccessCategory.TELECHARGEABLE_LIBRE -> "مصدر حر للتحميل والاستعمال غير التجاري وفق شروط المصدر"
+            AccessCategory.API_GRATUITE -> "واجهة برمجية مجانية للاستعمال الشخصي والتعليمي مع حفظ النسبة"
+            AccessCategory.CONSULTATION_EN_LIGNE -> "متاح للمطالعة والاستماع العام عبر الإنترنت دون إعادة نشر"
+            AccessCategory.CODE_OPEN_SOURCE -> "مرجع مفتوح المصدر للاسترشاد دون تضمين شيفرات مقيدة"
+            AccessCategory.DROITS_DISTINCTS -> "حقوق النشر مستقلة لكل مصنف وتُراعى شروط الناشر"
+        }
+    } else {
+        license
+    }
+
+    fun localizedNotes(langCode: String): String = if (langCode == "ar") {
+        buildString {
+            append(localizedDomain(langCode))
+            append(" · ")
+            append(if (allowOfflineCache) "يدعم الحفظ المحلي دون اتصال" else "تصفح مباشر عند الاتصال")
+        }
+    } else {
+        technicalNotes
+    }
+}
 
 /**
  * Registre centralisé des sources, API publiques et dépôts GitHub audités pour Bismillah.

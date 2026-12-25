@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,7 +33,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
@@ -81,10 +79,13 @@ import com.example.data.catalog.RiwayaCatalog
 import com.example.data.local.BackupSnapshotEntity
 import com.example.data.preferences.UserPreferencesRepository
 import com.example.data.preferences.UserSettings
+import com.example.i18n.AppLanguage
+import com.example.i18n.formatLocalizedSize
+import com.example.i18n.pickLang
 import com.example.ui.AiDiscoveryUiState
 import com.example.ui.RafiqViewModel
 import com.example.ui.components.ProvenancePill
-import com.example.ui.components.formatBytes
+import com.example.ui.components.formatLocalizedDigits
 import java.text.DateFormat
 import java.util.Date
 import java.util.UUID
@@ -95,6 +96,8 @@ fun RiwayaSettingsCard(
     viewModel: RafiqViewModel,
     settings: UserSettings,
 ) {
+    val lang = settings.language
+    val arabicDigits = settings.useArabicIndicNumerals
     val installed by viewModel.installedRiwayat.collectAsStateWithLifecycle()
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -104,13 +107,28 @@ fun RiwayaSettingsCard(
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                "Lecture coranique active (Riwāya)",
+                pickLang(
+                    lang,
+                    "الرواية القرآنية النشطة",
+                    "Lecture coranique active (Riwāya)",
+                    "Active Quran Reading (Riwaya)",
+                    "Lectura coránica activa (Riwaya)"
+                ),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
             )
             Text(
-                "Hafs et Warsh sont intégrés 100 % hors ligne (114 sourates / 6 236 versets chacun). Les lectures sont strictement séparées.",
+                formatLocalizedDigits(
+                    pickLang(
+                        lang,
+                        "روايتا حفص وورش مدمجتان بالكامل دون إنترنت (114 سورة / 6236 آية لكل منهما)، وتُحفظ كل رواية بشكل مستقل تمامًا.",
+                        "Hafs et Warsh sont intégrés 100 % hors ligne (114 sourates / 6 236 versets chacun). Les lectures sont strictement séparées.",
+                        "Hafs and Warsh are bundled 100% offline (114 surahs / 6,236 verses each). Riwayat stay strictly separated.",
+                        "Hafs y Warsh están integradas 100 % sin conexión (114 suras / 6236 aleyas cada una) y permanecen estrictamente separadas."
+                    ),
+                    arabicDigits
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -123,7 +141,7 @@ fun RiwayaSettingsCard(
                     FilterChip(
                         selected = settings.activeRiwayaId == info.id,
                         onClick = { viewModel.setActiveRiwaya(info.id) },
-                        label = { Text(info.nameFr.substringBefore(" '") + if (!isInstalled) " ↓" else "") },
+                        label = { Text(info.name(lang) + if (!isInstalled) " ↓" else "") },
                         modifier = Modifier.testTag("settings_riwaya_${info.id}")
                     )
                 }
@@ -137,7 +155,15 @@ fun RiwayaSettingsCard(
                 ) {
                     Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Télécharger ${current.nameFr}")
+                    Text(
+                        pickLang(
+                            lang,
+                            "تحميل ${current.nameAr}",
+                            "Télécharger ${current.nameFr}",
+                            "Download ${current.nameFr}",
+                            "Descargar ${current.nameFr}"
+                        )
+                    )
                 }
             }
         }
@@ -149,6 +175,8 @@ fun DualAiSettingsSection(
     viewModel: RafiqViewModel,
     settings: UserSettings,
 ) {
+    val lang = settings.language
+    val arabicDigits = settings.useArabicIndicNumerals
     val connections = remember(settings) { UserPreferencesRepository.resolveAiConnections(settings) }
     val testResult by viewModel.aiTestResult.collectAsStateWithLifecycle()
     val discoveryState by viewModel.aiDiscoveryState.collectAsStateWithLifecycle()
@@ -170,9 +198,19 @@ fun DualAiSettingsSection(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.Security, contentDescription = "Sécurité des clés API", tint = MaterialTheme.colorScheme.primary)
+                    Icon(
+                        Icons.Filled.Security,
+                        contentDescription = pickLang(lang, "أمان مفاتيح الاتصال", "Sécurité des clés API", "API Key Security", "Seguridad de claves API"),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
                     Text(
-                        "Configuration universelle & chiffrée : connectez n'importe quelle API compatible (OpenAI, Ollama local, OpenRouter, LM Studio, vLLM ou serveur privé). Vos clés sont chiffrées via Android Keystore (AES-256/GCM), jamais journalisées et exclues des sauvegardes.",
+                        pickLang(
+                            lang,
+                            "إعداد شامل ومشفّر: اربط أي مزوّد ذكاء اصطناعي متوافق أو خادم محلي أو خاص. تُشفّر مفاتيحك عبر مخزن مفاتيح النظام، ولا تُسجَّل في السجلات، وتُستثنى من النسخ الاحتياطي.",
+                            "Configuration universelle & chiffrée : connectez n'importe quelle API compatible (OpenAI, Ollama local, OpenRouter, LM Studio, vLLM ou serveur privé). Vos clés sont chiffrées via Android Keystore (AES-256/GCM), jamais journalisées et exclues des sauvegardes.",
+                            "Universal encrypted setup: connect any compatible API (Gemini, OpenAI, local Ollama, OpenRouter, LM Studio, vLLM, or private server). Keys are encrypted with Android Keystore (AES-256/GCM), never logged, and excluded from backups.",
+                            "Configuración universal y cifrada: conecta cualquier API compatible (Gemini, OpenAI, Ollama local, OpenRouter o servidor privado). Tus claves se cifran con Android Keystore (AES-256/GCM) y se excluyen de las copias."
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -183,13 +221,21 @@ fun DualAiSettingsSection(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.testTag("ai_accept_privacy_btn")
                     ) {
-                        Text("Compris : les questions IA sont envoyées uniquement vers l'API que je configure")
+                        Text(
+                            pickLang(
+                                lang,
+                                "مفهوم: تُرسل الأسئلة فقط إلى المزوّد الذي أضبطه بنفسي",
+                                "Compris : les questions IA sont envoyées uniquement vers l'API que je configure",
+                                "Understood: AI questions are sent only to the provider I configure",
+                                "Entendido: las preguntas se envían solo al proveedor que configure"
+                            )
+                        )
                     }
                 }
             }
         }
 
-        // Main Header Card + "Ajouter une API" button
+        // Main Header Card + Add API button
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
@@ -204,13 +250,28 @@ fun DualAiSettingsSection(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Connexions IA configurées (${connections.size})",
+                            formatLocalizedDigits(
+                                pickLang(
+                                    lang,
+                                    "اتصالات الذكاء الاصطناعي المهيّأة (${connections.size})",
+                                    "Connexions IA configurées (${connections.size})",
+                                    "Configured AI Connections (${connections.size})",
+                                    "Conexiones IA configuradas (${connections.size})"
+                                ),
+                                arabicDigits
+                            ),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            "Ajoutez une API : URL + clé + détection automatique des modèles.",
+                            pickLang(
+                                lang,
+                                "أضف مزوّدًا: الرابط + المفتاح + اكتشاف النماذج المتاحة تلقائيًا.",
+                                "Ajoutez une API : URL + clé + détection automatique des modèles.",
+                                "Add an API: endpoint URL + key + automatic model detection.",
+                                "Añade una API: URL + clave + detección automática de modelos."
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -228,7 +289,7 @@ fun DualAiSettingsSection(
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Ajouter une API")
+                    Text(pickLang(lang, "إضافة اتصال ذكاء اصطناعي", "Ajouter une API", "Add AI Provider", "Añadir proveedor IA"))
                 }
 
                 if (connections.size >= 2) {
@@ -239,9 +300,28 @@ fun DualAiSettingsSection(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Basculement automatique de secours", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                             Text(
-                                "Bascule vers la connexion de secours uniquement sur erreur temporaire (429, 5xx, réseau, délai).",
+                                pickLang(
+                                    lang,
+                                    "التبديل التلقائي للاتصال الاحتياطي",
+                                    "Basculement automatique de secours",
+                                    "Automatic Fallback Switch",
+                                    "Cambio automático de respaldo"
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                formatLocalizedDigits(
+                                    pickLang(
+                                        lang,
+                                        "ينتقل تلقائيًا إلى الاتصال الاحتياطي عند تعذّر الاتصال أو الضغط المؤقت (429 أو أعطال الخادم).",
+                                        "Bascule vers la connexion de secours uniquement sur erreur temporaire (429, 5xx, réseau, délai).",
+                                        "Automatically switches to backup on temporary errors (429, 5xx, network, timeout).",
+                                        "Cambia al respaldo solo ante errores temporales (429, 5xx, red, tiempo de espera)."
+                                    ),
+                                    arabicDigits
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -260,9 +340,25 @@ fun DualAiSettingsSection(
                         color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Aucune API externe enregistrée", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                             Text(
-                                "Appuyez sur « Ajouter une API » pour connecter votre serveur IA avec détection automatique des modèles.",
+                                pickLang(
+                                    lang,
+                                    "لا يوجد اتصال خارجي مسجّل",
+                                    "Aucune API externe enregistrée",
+                                    "No external AI provider saved",
+                                    "No hay ningún proveedor externo guardado"
+                                ),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                pickLang(
+                                    lang,
+                                    "اضغط «إضافة اتصال ذكاء اصطناعي» لربط خادمك مع اكتشاف النماذج تلقائيًا.",
+                                    "Appuyez sur « Ajouter une API » pour connecter votre serveur IA avec détection automatique des modèles.",
+                                    "Tap \"Add AI Provider\" to connect your server with automatic model detection.",
+                                    "Toca «Añadir proveedor IA» para conectar tu servidor con detección automática de modelos."
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -282,6 +378,8 @@ fun DualAiSettingsSection(
                         val statusMsg = testResult?.takeIf { it.first == conn.slot }?.second
 
                         SavedAiConnectionCard(
+                            lang = lang,
+                            arabicDigits = arabicDigits,
                             connection = conn,
                             isActive = isActive,
                             isBackup = isBackup,
@@ -309,6 +407,8 @@ fun DualAiSettingsSection(
 
     if (isAddDialogOpen) {
         AddOrEditAiConnectionDialog(
+            lang = lang,
+            arabicDigits = arabicDigits,
             initial = editingConnection,
             existingMaskedKey = editingConnection?.let { viewModel.apiKeyStore.getMaskedPreview(it.slot) }.orEmpty(),
             isKeyUnreadable = editingConnection?.let { viewModel.apiKeyStore.isKeyUnreadable(it.slot) } == true,
@@ -343,10 +443,27 @@ fun DualAiSettingsSection(
     confirmDeleteConnection?.let { target ->
         AlertDialog(
             onDismissRequest = { confirmDeleteConnection = null },
-            title = { Text("Supprimer cette connexion IA ?") },
-            text = {
+            title = {
                 Text(
-                    "La connexion « ${target.name.ifBlank { target.modelId.ifBlank { target.baseUrl } }} » et sa clé API chiffrée seront définitivement supprimées de cet appareil."
+                    pickLang(
+                        lang,
+                        "حذف اتصال الذكاء الاصطناعي؟",
+                        "Supprimer cette connexion IA ?",
+                        "Delete this AI connection?",
+                        "¿Eliminar esta conexión de IA?"
+                    )
+                )
+            },
+            text = {
+                val targetName = target.name.ifBlank { target.modelId.ifBlank { target.baseUrl } }
+                Text(
+                    pickLang(
+                        lang,
+                        "سيتم حذف الاتصال «$targetName» ومفتاحه المشفّر نهائيًا من هذا الجهاز.",
+                        "La connexion « $targetName » et sa clé API chiffrée seront définitivement supprimées de cet appareil.",
+                        "The connection \"$targetName\" and its encrypted API key will be permanently removed from this device.",
+                        "La conexión «$targetName» y su clave cifrada se eliminarán permanentemente de este dispositivo."
+                    )
                 )
             },
             confirmButton = {
@@ -357,12 +474,12 @@ fun DualAiSettingsSection(
                     },
                     modifier = Modifier.testTag("ai_confirm_delete_btn")
                 ) {
-                    Text("Supprimer", color = MaterialTheme.colorScheme.error)
+                    Text(pickLang(lang, "حذف", "Supprimer", "Delete", "Eliminar"), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { confirmDeleteConnection = null }) {
-                    Text("Annuler")
+                    Text(pickLang(lang, "إلغاء", "Annuler", "Cancel", "Cancelar"))
                 }
             }
         )
@@ -372,6 +489,8 @@ fun DualAiSettingsSection(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SavedAiConnectionCard(
+    lang: AppLanguage,
+    arabicDigits: Boolean,
     connection: AiProviderProfile,
     isActive: Boolean,
     isBackup: Boolean,
@@ -401,15 +520,30 @@ private fun SavedAiConnectionCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
+                    val displayName = if (lang == AppLanguage.AR) {
+                        when {
+                            connection.name.contains("Primary", ignoreCase = true) || connection.name.contains("Principal", ignoreCase = true) -> "الاتصال الرئيسي"
+                            connection.name.contains("Fallback", ignoreCase = true) || connection.name.contains("Secours", ignoreCase = true) -> "الاتصال الاحتياطي"
+                            connection.name.isNotBlank() -> connection.name
+                            else -> "اتصال ذكاء اصطناعي"
+                        }
+                    } else {
+                        connection.name.ifBlank { connection.modelId.ifBlank { pickLang(lang, "اتصال ذكاء اصطناعي", "Connexion IA", "AI Connection", "Conexión IA") } }
+                    }
                     Text(
-                        text = connection.name.ifBlank { connection.modelId.ifBlank { "Connexion IA" } },
+                        text = displayName,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (connection.type == AiProviderType.FIREBASE_GEMINI) "Firebase AI Logic" else connection.baseUrl,
+                        text = if (lang == AppLanguage.AR) {
+                            if (connection.type == AiProviderType.FIREBASE_GEMINI) "خدمة الذكاء السحابية المدمجة"
+                            else "خادم ذكاء اصطناعي مهيّأ محليًا"
+                        } else {
+                            if (connection.type == AiProviderType.FIREBASE_GEMINI) "Firebase AI Logic" else connection.baseUrl
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -418,12 +552,12 @@ private fun SavedAiConnectionCard(
                 }
                 Row {
                     IconButton(onClick = onEdit, modifier = Modifier.testTag("ai_edit_${connection.slot}")) {
-                        Icon(Icons.Filled.Edit, contentDescription = "Modifier la connexion", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Edit, contentDescription = pickLang(lang, "تعديل الاتصال", "Modifier la connexion", "Edit connection", "Editar conexión"), modifier = Modifier.size(18.dp))
                     }
                     IconButton(onClick = onDelete, modifier = Modifier.testTag("ai_delete_${connection.slot}")) {
                         Icon(
                             Icons.Filled.DeleteOutline,
-                            contentDescription = "Supprimer la connexion",
+                            contentDescription = pickLang(lang, "حذف الاتصال", "Supprimer la connexion", "Delete connection", "Eliminar conexión"),
                             tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(18.dp)
                         )
@@ -435,21 +569,24 @@ private fun SavedAiConnectionCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                if (isActive) ProvenancePill(text = "Principale active")
-                if (isBackup) ProvenancePill(text = "Secours")
-                if (connection.modelId.isNotBlank()) {
-                    ProvenancePill(text = "Modèle : ${connection.modelId}")
+                if (isActive) ProvenancePill(text = pickLang(lang, "الاتصال الرئيسي النشط", "Principale active", "Active Primary", "Principal activa"))
+                if (isBackup) ProvenancePill(text = pickLang(lang, "احتياطي", "Secours", "Fallback", "Respaldo"))
+                if (connection.modelId.isNotBlank() && lang != AppLanguage.AR) {
+                    ProvenancePill(text = pickLang(lang, "النموذج: ${connection.modelId}", "Modèle : ${connection.modelId}", "Model: ${connection.modelId}", "Modelo: ${connection.modelId}"))
+                } else if (connection.modelId.isNotBlank()) {
+                    ProvenancePill(text = "نموذج مهيّأ")
                 }
                 if (maskedKey.isNotBlank()) {
-                    ProvenancePill(text = "Clé : $maskedKey")
+                    val maskedLabel = if (lang == AppLanguage.AR) "مفتاح محفوظ" else pickLang(lang, "", "Clé : $maskedKey", "Key: $maskedKey", "Clave: $maskedKey")
+                    ProvenancePill(text = maskedLabel)
                 } else if (keyUnreadable) {
-                    ProvenancePill(text = "Clé illisible (ressaisir)")
+                    ProvenancePill(text = pickLang(lang, "المفتاح يحتاج إعادة إدخال", "Clé illisible (ressaisir)", "Key unreadable (re-enter)", "Clave ilegible (reingresar)"))
                 }
             }
 
             if (!testStatus.isNullOrBlank()) {
                 Text(
-                    text = testStatus,
+                    text = formatLocalizedDigits(testStatus, arabicDigits),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (testStatus.startsWith("✓")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                 )
@@ -460,12 +597,17 @@ private fun SavedAiConnectionCard(
                     FilterChip(
                         selected = false,
                         onClick = onSetActive,
-                        label = { Text("Activer") }
+                        label = { Text(pickLang(lang, "تفعيل كرئيسي", "Activer", "Set Active", "Activar")) }
                     )
                     FilterChip(
                         selected = isBackup,
                         onClick = onSetBackup,
-                        label = { Text(if (isBackup) "Secours ✓" else "Secours") }
+                        label = {
+                            Text(
+                                if (isBackup) pickLang(lang, "احتياطي ✓", "Secours ✓", "Fallback ✓", "Respaldo ✓")
+                                else pickLang(lang, "احتياطي", "Secours", "Fallback", "Respaldo")
+                            )
+                        }
                     )
                 }
                 OutlinedButton(
@@ -474,7 +616,7 @@ private fun SavedAiConnectionCard(
                 ) {
                     Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Tester")
+                    Text(pickLang(lang, "اختبار", "Tester", "Test", "Probar"))
                 }
             }
         }
@@ -483,6 +625,8 @@ private fun SavedAiConnectionCard(
 
 @Composable
 private fun AddOrEditAiConnectionDialog(
+    lang: AppLanguage,
+    arabicDigits: Boolean,
     initial: AiProviderProfile?,
     existingMaskedKey: String,
     isKeyUnreadable: Boolean,
@@ -515,7 +659,6 @@ private fun AddOrEditAiConnectionDialog(
     val discoveredModels: List<DiscoveredModel> = (discoveryState as? AiDiscoveryUiState.Done)?.result?.models.orEmpty()
     val discoveryResult = (discoveryState as? AiDiscoveryUiState.Done)?.result
 
-    // Auto-select first returned model safely inside LaunchedEffect when models arrive
     LaunchedEffect(discoveredModels) {
         if (discoveredModels.isNotEmpty() && modelId.isBlank()) {
             modelId = discoveredModels.first().id
@@ -526,7 +669,15 @@ private fun AddOrEditAiConnectionDialog(
         slot = connectionId,
         enabled = true,
         type = providerType,
-        name = name.trim().ifBlank { modelId.trim().ifBlank { if (providerType == AiProviderType.GEMINI_NATIVE) "Gemini API" else "API IA" } },
+        name = name.trim().ifBlank {
+            modelId.trim().ifBlank {
+                if (providerType == AiProviderType.GEMINI_NATIVE) {
+                    pickLang(lang, "مزوّد جيميناي", "Gemini API", "Gemini API", "Gemini API")
+                } else {
+                    pickLang(lang, "اتصال ذكاء اصطناعي", "API IA", "AI API", "API IA")
+                }
+            }
+        },
         baseUrl = baseUrl.trim().ifBlank {
             if (providerType == AiProviderType.GEMINI_NATIVE) com.example.ai.GeminiNativeClient.DEFAULT_GEMINI_BASE_URL else ""
         },
@@ -546,7 +697,10 @@ private fun AddOrEditAiConnectionDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text(if (initial == null) "Ajouter une API IA" else "Modifier la connexion IA")
+                Text(
+                    if (initial == null) pickLang(lang, "إضافة مزوّد ذكاء اصطناعي", "Ajouter une API IA", "Add AI Connection", "Añadir conexión IA")
+                    else pickLang(lang, "تعديل الاتصال", "Modifier la connexion IA", "Edit AI Connection", "Editar conexión IA")
+                )
             }
         },
         text = {
@@ -561,13 +715,13 @@ private fun AddOrEditAiConnectionDialog(
                             providerType = AiProviderType.GEMINI_NATIVE
                             if (baseUrl.isBlank()) baseUrl = com.example.ai.GeminiNativeClient.DEFAULT_GEMINI_BASE_URL
                         },
-                        label = { Text("Gemini API") },
+                        label = { Text(pickLang(lang, "واجهة جيميناي المباشرة", "Gemini API", "Gemini API", "Gemini API")) },
                         modifier = Modifier.testTag("ai_type_gemini_native")
                     )
                     FilterChip(
                         selected = providerType == AiProviderType.OPENAI_COMPATIBLE,
                         onClick = { providerType = AiProviderType.OPENAI_COMPATIBLE },
-                        label = { Text("OpenAI / Local") },
+                        label = { Text(pickLang(lang, "متوافق / خادم محلي", "OpenAI / Local", "OpenAI / Local", "OpenAI / Local")) },
                         modifier = Modifier.testTag("ai_type_openai")
                     )
                 }
@@ -575,8 +729,8 @@ private fun AddOrEditAiConnectionDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Nom de la connexion (facultatif)") },
-                    placeholder = { Text("Ex : Gemini Principal, Gemini Secours...") },
+                    label = { Text(pickLang(lang, "اسم الاتصال (اختياري)", "Nom de la connexion (facultatif)", "Connection name (optional)", "Nombre de conexión (opcional)")) },
+                    placeholder = { Text(pickLang(lang, "مثال: الاتصال الرئيسي، الاتصال الاحتياطي...", "Ex : Gemini Principal, Gemini Secours...", "Ex: Primary, Fallback...", "Ej: Principal, Respaldo...")) },
                     modifier = Modifier.fillMaxWidth().testTag("ai_form_name"),
                     singleLine = true
                 )
@@ -587,9 +741,9 @@ private fun AddOrEditAiConnectionDialog(
                     label = {
                         Text(
                             when {
-                                existingMaskedKey.isNotBlank() -> "Clé API (actuelle : $existingMaskedKey)"
-                                isKeyUnreadable -> "Clé Keystore invalide — saisissez à nouveau"
-                                else -> "Clé API (chiffrée Keystore)"
+                                existingMaskedKey.isNotBlank() -> pickLang(lang, "مفتاح الاتصال (محفوظ)", "Clé API (actuelle : $existingMaskedKey)", "API Key (current: $existingMaskedKey)", "Clave API (actual: $existingMaskedKey)")
+                                isKeyUnreadable -> pickLang(lang, "المفتاح غير صالح — أعد الإدخال", "Clé Keystore invalide — saisissez à nouveau", "Key unreadable — re-enter", "Clave inválida — reingresar")
+                                else -> pickLang(lang, "مفتاح الاتصال (مشفّر)", "Clé API (chiffrée Keystore)", "API Key (encrypted)", "Clave API (cifrada)")
                             }
                         )
                     },
@@ -599,7 +753,8 @@ private fun AddOrEditAiConnectionDialog(
                         IconButton(onClick = { showKey = !showKey }) {
                             Icon(
                                 imageVector = if (showKey) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                contentDescription = if (showKey) "Masquer la clé" else "Afficher la clé"
+                                contentDescription = if (showKey) pickLang(lang, "إخفاء المفتاح", "Masquer la clé", "Hide key", "Ocultar clave")
+                                else pickLang(lang, "إظهار المفتاح", "Afficher la clé", "Show key", "Mostrar clave")
                             )
                         }
                     },
@@ -610,8 +765,7 @@ private fun AddOrEditAiConnectionDialog(
                 OutlinedTextField(
                     value = baseUrl,
                     onValueChange = { baseUrl = it },
-                    label = { Text("Base URL / Endpoint") },
-                    placeholder = { Text("https://api.example.com/v1") },
+                    label = { Text(pickLang(lang, "رابط الخادم الأساسي", "Base URL / Endpoint", "Base URL / Endpoint", "URL base / Endpoint")) },
                     modifier = Modifier.fillMaxWidth().testTag("ai_form_base_url"),
                     singleLine = true
                 )
@@ -628,18 +782,18 @@ private fun AddOrEditAiConnectionDialog(
                     if (discoveryState is AiDiscoveryUiState.Loading) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
-                        Text("Détection des modèles en cours...")
+                        Text(pickLang(lang, "جارٍ اكتشاف النماذج...", "Détection des modèles en cours...", "Detecting models...", "Detectando modelos..."))
                     } else {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Détecter les modèles")
+                        Text(pickLang(lang, "اكتشاف النماذج المتاحة", "Détecter les modèles", "Detect Models", "Detectar modelos"))
                     }
                 }
 
                 when (discoveryState) {
                     is AiDiscoveryUiState.Done -> {
                         Text(
-                            text = discoveryState.result.note,
+                            text = formatLocalizedDigits(discoveryState.result.note, arabicDigits),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (discoveryState.result.discoverySupported) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.secondary
@@ -655,16 +809,22 @@ private fun AddOrEditAiConnectionDialog(
                     else -> Unit
                 }
 
-                // Model selector dropdown when models were actually discovered from server
                 if (discoveredModels.isNotEmpty() && !manualModelMode) {
                     Box(modifier = Modifier.fillMaxWidth()) {
                         OutlinedTextField(
                             value = modelId,
                             onValueChange = {},
                             readOnly = true,
-                            label = { Text("Modèle détecté (${discoveredModels.size})") },
+                            label = {
+                                Text(
+                                    formatLocalizedDigits(
+                                        pickLang(lang, "النموذج المكتشف (${discoveredModels.size})", "Modèle détecté (${discoveredModels.size})", "Detected model (${discoveredModels.size})", "Modelo detectado (${discoveredModels.size})"),
+                                        arabicDigits
+                                    )
+                                )
+                            },
                             trailingIcon = {
-                                Icon(Icons.Filled.ArrowDropDown, contentDescription = "Choisir un modèle")
+                                Icon(Icons.Filled.ArrowDropDown, contentDescription = pickLang(lang, "اختيار نموذج", "Choisir un modèle", "Select model", "Elegir modelo"))
                             },
                             modifier = Modifier.fillMaxWidth().testTag("ai_model_dropdown_field"),
                             singleLine = true
@@ -697,31 +857,35 @@ private fun AddOrEditAiConnectionDialog(
                         }
                     }
                     TextButton(onClick = { manualModelMode = true }) {
-                        Text("Saisir un identifiant de modèle manuellement")
+                        Text(pickLang(lang, "إدخال معرف النموذج يدويًا", "Saisir un identifiant de modèle manuellement", "Enter model ID manually", "Introducir ID del modelo manualmente"))
                     }
                 } else {
                     OutlinedTextField(
                         value = modelId,
                         onValueChange = { modelId = it },
-                        label = { Text("Model ID (manuel)") },
-                        placeholder = { Text("Identifiant exact renvoyé par votre serveur") },
+                        label = { Text(pickLang(lang, "معرف النموذج (يدوي)", "Model ID (manuel)", "Model ID (manual)", "ID del modelo (manual)")) },
+                        placeholder = { Text(pickLang(lang, "المعرف الدقيق للنموذج لدى الخادم", "Identifiant exact renvoyé par votre serveur", "Exact model identifier from server", "Identificador exacto del modelo")) },
                         modifier = Modifier.fillMaxWidth().testTag("ai_form_model_manual"),
                         singleLine = true
                     )
                     if (discoveryResult?.discoverySupported == true && manualModelMode) {
                         TextButton(onClick = { manualModelMode = false }) {
-                            Text("Revenir à la liste détectée (${discoveredModels.size})")
+                            Text(
+                                formatLocalizedDigits(
+                                    pickLang(lang, "العودة للقائمة المكتشفة (${discoveredModels.size})", "Revenir à la liste détectée (${discoveredModels.size})", "Back to detected list (${discoveredModels.size})", "Volver a la lista (${discoveredModels.size})"),
+                                    arabicDigits
+                                )
+                            )
                         }
                     }
                 }
 
-                // Active / Backup switches
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Définir comme connexion principale", style = MaterialTheme.typography.bodySmall)
+                    Text(pickLang(lang, "تعيين كاتصال رئيسي", "Définir comme connexion principale", "Set as primary connection", "Definir como conexión principal"), style = MaterialTheme.typography.bodySmall)
                     Switch(checked = setAsActive, onCheckedChange = {
                         setAsActive = it
                         if (it) setAsBackup = false
@@ -733,23 +897,22 @@ private fun AddOrEditAiConnectionDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Définir comme API de secours", style = MaterialTheme.typography.bodySmall)
+                        Text(pickLang(lang, "تعيين كاتصال احتياطي", "Définir comme API de secours", "Set as fallback connection", "Definir como respaldo"), style = MaterialTheme.typography.bodySmall)
                         Switch(checked = setAsBackup, onCheckedChange = { setAsBackup = it })
                     }
                 }
 
-                // Collapsible advanced parameters
                 TextButton(onClick = { showAdvanced = !showAdvanced }) {
                     Icon(if (showAdvanced) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Options avancées (endpoint, timeout, tokens)")
+                    Text(pickLang(lang, "خيارات متقدمة (المسار، المهلة، الرموز)", "Options avancées (endpoint, timeout, tokens)", "Advanced options (endpoint, timeout, tokens)", "Opciones avanzadas (ruta, espera, tokens)"))
                 }
                 AnimatedVisibility(visible = showAdvanced) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = endpointPath,
                             onValueChange = { endpointPath = it },
-                            label = { Text("Chemin chat (ex : /chat/completions)") },
+                            label = { Text(pickLang(lang, "مسار المحادثة", "Chemin chat (ex : /chat/completions)", "Chat path (e.g. /chat/completions)", "Ruta de chat")) },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
@@ -757,7 +920,7 @@ private fun AddOrEditAiConnectionDialog(
                             OutlinedTextField(
                                 value = timeoutText,
                                 onValueChange = { timeoutText = it },
-                                label = { Text("Timeout (s)") },
+                                label = { Text(pickLang(lang, "المهلة (ث)", "Timeout (s)", "Timeout (s)", "Espera (s)")) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.weight(1f),
                                 singleLine = true
@@ -765,7 +928,7 @@ private fun AddOrEditAiConnectionDialog(
                             OutlinedTextField(
                                 value = tempText,
                                 onValueChange = { tempText = it },
-                                label = { Text("Temp.") },
+                                label = { Text(pickLang(lang, "التنوع", "Temp.", "Temp.", "Temp.")) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 modifier = Modifier.weight(1f),
                                 singleLine = true
@@ -773,7 +936,7 @@ private fun AddOrEditAiConnectionDialog(
                             OutlinedTextField(
                                 value = maxTokensText,
                                 onValueChange = { maxTokensText = it },
-                                label = { Text("Max tok.") },
+                                label = { Text(pickLang(lang, "أقصى طول", "Max tok.", "Max tok.", "Máx. tok.")) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.weight(1f),
                                 singleLine = true
@@ -790,12 +953,12 @@ private fun AddOrEditAiConnectionDialog(
                 ) {
                     Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Tester la connexion")
+                    Text(pickLang(lang, "اختبار الاتصال", "Tester la connexion", "Test Connection", "Probar conexión"))
                 }
 
                 if (!testStatus.isNullOrBlank()) {
                     Text(
-                        text = testStatus,
+                        text = formatLocalizedDigits(testStatus, arabicDigits),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (testStatus.startsWith("✓")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                     )
@@ -810,12 +973,12 @@ private fun AddOrEditAiConnectionDialog(
             ) {
                 Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Enregistrer")
+                Text(pickLang(lang, "حفظ", "Enregistrer", "Save", "Guardar"))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Annuler")
+                Text(pickLang(lang, "إلغاء", "Annuler", "Cancel", "Cancelar"))
             }
         }
     )
@@ -824,7 +987,10 @@ private fun AddOrEditAiConnectionDialog(
 @Composable
 fun DualBackupSettingsSection(
     viewModel: RafiqViewModel,
+    settings: UserSettings = UserSettings(),
 ) {
+    val lang = settings.language
+    val arabicDigits = settings.useArabicIndicNumerals
     val snapshots by viewModel.backupSnapshots.collectAsStateWithLifecycle()
     val pendingPreview by viewModel.pendingBackupPreview.collectAsStateWithLifecycle()
     val bySlot = remember(snapshots) { snapshots.associateBy { it.slot } }
@@ -857,14 +1023,26 @@ fun DualBackupSettingsSection(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Filled.Backup, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Text(
-                    "Deux sauvegardes indépendantes",
+                    pickLang(
+                        lang,
+                        "نسختان احتياطيتان مستقلتان",
+                        "Deux sauvegardes indépendantes",
+                        "Two Independent Backups",
+                        "Dos copias de seguridad independientes"
+                    ),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
             Text(
-                "Sauvegarde principale et sauvegarde de secours sont isolées (avec contrôle d'intégrité SHA-256). Les clés API ne sont jamais exportées.",
+                pickLang(
+                    lang,
+                    "النسخة الرئيسية والنسخة الاحتياطية معزولتان مع تحقق رقمي من السلامة، ولا يتم تصدير مفاتيح الذكاء الاصطناعي مطلقًا.",
+                    "Sauvegarde principale et sauvegarde de secours sont isolées (avec contrôle d'intégrité SHA-256). Les clés API ne sont jamais exportées.",
+                    "Primary and secondary backups are isolated with SHA-256 integrity checks. API keys are never exported.",
+                    "La copia principal y secundaria están aisladas con control de integridad SHA-256. Las claves API nunca se exportan."
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -873,12 +1051,17 @@ fun DualBackupSettingsSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Inclure références médias", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    pickLang(lang, "تضمين مراجع الوسائط", "Inclure références médias", "Include media references", "Incluir referencias multimedia"),
+                    style = MaterialTheme.typography.bodySmall
+                )
                 Switch(checked = includeMediaRefs, onCheckedChange = { includeMediaRefs = it })
             }
 
             BackupSlotBlock(
-                label = "Sauvegarde Principale",
+                lang = lang,
+                arabicDigits = arabicDigits,
+                label = pickLang(lang, "النسخة الاحتياطية الرئيسية", "Sauvegarde Principale", "Primary Backup", "Copia principal"),
                 snapshot = bySlot[BackupManager.SLOT_PRIMARY],
                 onSaveInternal = { viewModel.createInternalBackup(BackupManager.SLOT_PRIMARY, includeMediaRefs) },
                 onRestoreInternal = { viewModel.inspectInternalBackup(BackupManager.SLOT_PRIMARY) },
@@ -889,7 +1072,9 @@ fun DualBackupSettingsSection(
             )
             HorizontalDivider()
             BackupSlotBlock(
-                label = "Sauvegarde Secondaire / Secours",
+                lang = lang,
+                arabicDigits = arabicDigits,
+                label = pickLang(lang, "النسخة الاحتياطية الثانوية", "Sauvegarde Secondaire / Secours", "Secondary / Fallback Backup", "Copia secundaria"),
                 snapshot = bySlot[BackupManager.SLOT_SECONDARY],
                 onSaveInternal = { viewModel.createInternalBackup(BackupManager.SLOT_SECONDARY, includeMediaRefs) },
                 onRestoreInternal = { viewModel.inspectInternalBackup(BackupManager.SLOT_SECONDARY) },
@@ -906,27 +1091,62 @@ fun DualBackupSettingsSection(
             ) {
                 Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Importer un fichier de sauvegarde (vérif. SHA-256)")
+                Text(
+                    pickLang(
+                        lang,
+                        "استيراد ملف نسخة احتياطية مع فحص السلامة",
+                        "Importer un fichier de sauvegarde (vérif. SHA-256)",
+                        "Import Backup File (SHA-256 check)",
+                        "Importar archivo de copia (verif. SHA-256)"
+                    )
+                )
             }
         }
     }
 
     pendingPreview?.let { preview ->
-        val dateText = remember(preview.createdAt) {
+        val dateText = remember(preview.createdAt, arabicDigits) {
             if (preview.createdAt > 0L) {
-                DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(preview.createdAt))
-            } else "Date inconnue"
+                formatLocalizedDigits(
+                    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(preview.createdAt)),
+                    arabicDigits
+                )
+            } else {
+                pickLang(lang, "تاريخ غير معروف", "Date inconnue", "Unknown date", "Fecha desconocida")
+            }
         }
         AlertDialog(
             onDismissRequest = { viewModel.dismissBackupPreview() },
-            title = { Text("Confirmer la restauration ?") },
+            title = { Text(pickLang(lang, "تأكيد الاستعادة؟", "Confirmer la restauration ?", "Confirm restore?", "¿Confirmar restauración?")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("${preview.sourceLabel} · $dateText", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                    Text("Contenu vérifié : ${preview.summary}", style = MaterialTheme.typography.bodySmall)
-                    Text("SHA-256 : ${preview.sha256.take(24)}…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                     Text(
-                        "Les signets, notes, collections, historiques, Khatma et préférences (hors clés API) seront remplacés par cette sauvegarde.",
+                        formatLocalizedDigits(
+                            pickLang(
+                                lang,
+                                "المحتوى المفحوص: ${preview.summary}",
+                                "Contenu vérifié : ${preview.summary}",
+                                "Verified content: ${preview.summary}",
+                                "Contenido verificado: ${preview.summary}"
+                            ),
+                            arabicDigits
+                        ),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (lang != AppLanguage.AR) {
+                        Text("SHA-256 : ${preview.sha256.take(24)}…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                    } else {
+                        Text("تم التحقق من السلامة الرقمية للملف ✓", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                    }
+                    Text(
+                        pickLang(
+                            lang,
+                            "سيتم استبدال الإشارات المرجعية والملاحظات والمجموعات والسجلات والختمة والتفضيلات (دون المساس بمفاتيح الذكاء الاصطناعي).",
+                            "Les signets, notes, collections, historiques, Khatma et préférences (hors clés API) seront remplacés par cette sauvegarde.",
+                            "Bookmarks, notes, collections, history, Khatma, and preferences (excluding API keys) will be replaced by this backup.",
+                            "Los marcadores, notas, colecciones, historial, Jatmah y preferencias (sin claves API) se reemplazarán por esta copia."
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -937,12 +1157,12 @@ fun DualBackupSettingsSection(
                     onClick = { viewModel.confirmPendingBackupRestore() },
                     modifier = Modifier.testTag("backup_confirm_restore_btn")
                 ) {
-                    Text("Restaurer")
+                    Text(pickLang(lang, "استعادة", "Restaurer", "Restore", "Restaurar"))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.dismissBackupPreview() }) {
-                    Text("Annuler")
+                    Text(pickLang(lang, "إلغاء", "Annuler", "Cancel", "Cancelar"))
                 }
             }
         )
@@ -951,6 +1171,8 @@ fun DualBackupSettingsSection(
 
 @Composable
 private fun BackupSlotBlock(
+    lang: AppLanguage,
+    arabicDigits: Boolean,
     label: String,
     snapshot: BackupSnapshotEntity?,
     onSaveInternal: () -> Unit,
@@ -964,18 +1186,29 @@ private fun BackupSlotBlock(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-            ProvenancePill(text = snapshot?.status ?: "Aucune")
+            val statusText = when (snapshot?.status) {
+                "OK" -> pickLang(lang, "جاهزة", "OK", "OK", "Correcta")
+                null -> pickLang(lang, "غير متوفرة", "Aucune", "None", "Ninguna")
+                else -> pickLang(lang, "تنبيه", snapshot.status, snapshot.status, snapshot.status)
+            }
+            ProvenancePill(text = statusText)
         }
         if (snapshot != null) {
-            val formattedDate = remember(snapshot.createdAt) {
-                DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(snapshot.createdAt))
+            val formattedDate = remember(snapshot.createdAt, arabicDigits) {
+                formatLocalizedDigits(
+                    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(snapshot.createdAt)),
+                    arabicDigits
+                )
             }
             Text(
-                "$formattedDate · ${formatBytes(snapshot.sizeBytes)} · ${snapshot.itemSummary}",
+                formatLocalizedDigits(
+                    "$formattedDate · ${formatLocalizedSize(snapshot.sizeBytes, lang, arabicDigits)} · ${snapshot.itemSummary}",
+                    arabicDigits
+                ),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (snapshot.sha256.isNotBlank()) {
+            if (snapshot.sha256.isNotBlank() && lang != AppLanguage.AR) {
                 Text(
                     "SHA-256 : ${snapshot.sha256.take(20)}…",
                     style = MaterialTheme.typography.labelSmall,
@@ -992,7 +1225,7 @@ private fun BackupSlotBlock(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             Button(onClick = onSaveInternal, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) {
-                Text("Sauver", maxLines = 1)
+                Text(pickLang(lang, "حفظ", "Sauver", "Save", "Guardar"), maxLines = 1)
             }
             OutlinedButton(
                 onClick = onRestoreInternal,
@@ -1002,10 +1235,10 @@ private fun BackupSlotBlock(
             ) {
                 Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Restaurer", maxLines = 1)
+                Text(pickLang(lang, "استعادة", "Restaurer", "Restore", "Restaurar"), maxLines = 1)
             }
             OutlinedButton(onClick = onExportSaf, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) {
-                Text("Exporter", maxLines = 1)
+                Text(pickLang(lang, "تصدير", "Exporter", "Export", "Exportar"), maxLines = 1)
             }
         }
     }

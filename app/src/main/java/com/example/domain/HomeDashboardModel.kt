@@ -3,10 +3,17 @@ package com.example.domain
 /**
  * Home dashboard ("Ma Journée") layout presets and safe card reordering helpers.
  */
-enum class HomeLayoutPreset(val key: String, val labelFr: String, val labelAr: String, val labelEn: String) {
-    MINIMAL("minimal", "Minimaliste", "مختصر", "Minimal"),
-    COMPLETE("complete", "Complète", "شامل", "Complete"),
-    CUSTOM("custom", "Personnalisée", "مخصّص", "Custom");
+enum class HomeLayoutPreset(val key: String, val labelFr: String, val labelAr: String, val labelEn: String, val labelEs: String) {
+    MINIMAL("minimal", "Minimaliste", "مختصر", "Minimal", "Minimalista"),
+    COMPLETE("complete", "Complète", "شامل", "Complete", "Completo"),
+    CUSTOM("custom", "Personnalisée", "مخصّص", "Custom", "Personalizado");
+
+    fun label(langCode: String): String = when (langCode) {
+        "ar" -> labelAr
+        "en" -> labelEn
+        "es" -> labelEs
+        else -> labelFr
+    }
 
     companion object {
         fun fromKey(key: String): HomeLayoutPreset = entries.firstOrNull { it.key == key } ?: COMPLETE
@@ -81,6 +88,20 @@ object HomeDashboardModel {
             "discovery" -> "Word of the Day"
             "hadith" -> "Hadith of the Day"
             "dua" -> "Dua of the Moment"
+            else -> key
+        }
+        "es" -> when (key) {
+            "prayers" -> "5 Oraciones y Seguimiento"
+            "continue" -> "Continuar Lectura y Objetivo"
+            "hifz" -> "Progreso de Hifz y Repaso"
+            "faqih" -> "Acceso rápido a Al-Faqih"
+            "podcast" -> "Último Podcast / Relato"
+            "reciter" -> "Recitador Elegido"
+            "tools" -> "Herramientas Rápidas"
+            "events" -> "Próximos Eventos Islámicos"
+            "discovery" -> "Palabra Coránica del Día"
+            "hadith" -> "Hadiz del Día"
+            "dua" -> "Súplica del Momento"
             else -> key
         }
         else -> when (key) {

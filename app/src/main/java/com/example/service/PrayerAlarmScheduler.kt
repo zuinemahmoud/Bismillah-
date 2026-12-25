@@ -224,7 +224,7 @@ object PrayerAlarmScheduler {
         cancelPending(context, am, 3100)
         cancelPending(context, am, 3101)
 
-        if (settings.silentMode) return
+        if (settings.silentMode || settings.muteAllNotifications) return
 
         val city = com.example.data.catalog.IslamicCatalogExtras.allCities.find { it.id == settings.selectedCityId }
             ?: com.example.data.catalog.IslamicCatalogExtras.allCities.first()

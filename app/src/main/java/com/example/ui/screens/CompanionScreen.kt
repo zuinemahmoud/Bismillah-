@@ -88,9 +88,12 @@ import com.example.domain.PropheticCompanionModel.PropheticMoment
 import com.example.domain.PropheticCompanionModel.PropheticSunnahCategory
 import com.example.domain.PropheticCompanionModel.PropheticSunnahItem
 import com.example.domain.PropheticCompanionModel.RitualType
+import com.example.i18n.AppLanguage
 import com.example.i18n.LocalStrings
 import com.example.i18n.pickLang
 import com.example.ui.components.SectionTitleRow
+import com.example.ui.components.formatLocalized
+import com.example.ui.components.formatLocalizedDigits
 import java.util.Calendar
 
 @Composable
@@ -170,7 +173,7 @@ fun CompanionScreen(
                 ) {
                     Column {
                         Text(
-                            text = pickLang(lang, "الرفيق النبوي", "Compagnon Prophétique", "Prophetic Companion"),
+                            text = pickLang(lang, "الرفيق النبوي", "Compagnon Prophétique", "Prophetic Companion", "Compañero Profético"),
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground
@@ -180,7 +183,8 @@ fun CompanionScreen(
                                 lang,
                                 "على خُلق وسُنَّة رسول الله ﷺ",
                                 "Suivre les pas du Prophète Muhammad ﷺ",
-                                "Following the footsteps of Prophet Muhammad ﷺ"
+                                "Following the footsteps of Prophet Muhammad ﷺ",
+                                "Siguiendo los pasos del Profeta Muhammad ﷺ"
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
@@ -194,7 +198,7 @@ fun CompanionScreen(
                         border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
                     ) {
                         Text(
-                            text = hijriDate.format(lang.code),
+                            text = hijriDate.format(lang.code, settings.useArabicIndicNumerals),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -222,7 +226,13 @@ fun CompanionScreen(
                                 Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
                                 Spacer(Modifier.width(4.dp))
                                 Text(
-                                    pickLang(lang, "يوم الجمعة المبارك · سورة الكهف والصلاة على النبي ﷺ", "Vendredi béni · Al-Kahf & Salawat", "Blessed Friday · Al-Kahf & Salawat"),
+                                    pickLang(
+                                        lang,
+                                        "يوم الجمعة المبارك · سورة الكهف والصلاة على النبي ﷺ",
+                                        "Vendredi béni · Al-Kahf & Salawat",
+                                        "Blessed Friday · Al-Kahf & Salawat",
+                                        "Viernes bendito · Al-Kahf y Salawat"
+                                    ),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -242,7 +252,13 @@ fun CompanionScreen(
                                 Icon(Icons.Filled.SelfImprovement, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onTertiaryContainer)
                                 Spacer(Modifier.width(4.dp))
                                 Text(
-                                    pickLang(lang, "سنة الصيام (عرض الأعمال)", "Jour de jeûne recommandé", "Recommended Fasting Day"),
+                                    pickLang(
+                                        lang,
+                                        "سنة الصيام (عرض الأعمال)",
+                                        "Jour de jeûne recommandé",
+                                        "Recommended Fasting Day",
+                                        "Día de ayuno recomendado"
+                                    ),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer
@@ -256,7 +272,16 @@ fun CompanionScreen(
                             color = MaterialTheme.colorScheme.surfaceContainerHighest
                         ) {
                             Text(
-                                pickLang(lang, "الأيام البيض (13-15)", "Jours Blancs (13-15)", "White Days (13-15)"),
+                                formatLocalizedDigits(
+                                    pickLang(
+                                        lang,
+                                        "الأيام البيض (13-15)",
+                                        "Jours Blancs (13-15)",
+                                        "White Days (13-15)",
+                                        "Días Blancos (13-15)"
+                                    ),
+                                    settings.useArabicIndicNumerals
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -296,7 +321,7 @@ fun CompanionScreen(
                             Icon(momentIcon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = pickLang(lang, "لحظتك النبوية الحالية", "En ce moment prophétique", "Current Prophetic Phase"),
+                                text = pickLang(lang, "لحظتك النبوية الحالية", "En ce moment prophétique", "Current Prophetic Phase", "Fase Profética Actual"),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -309,7 +334,7 @@ fun CompanionScreen(
                             color = MaterialTheme.colorScheme.primary
                         ) {
                             Text(
-                                text = activeMoment.title(lang),
+                                text = formatLocalizedDigits(activeMoment.title(lang), settings.useArabicIndicNumerals),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimary,
@@ -320,13 +345,13 @@ fun CompanionScreen(
 
                     // Hadith Quote for this moment
                     Text(
-                        text = activeMoment.hadithQuote(lang),
+                        text = formatLocalizedDigits(activeMoment.hadithQuote(lang), settings.useArabicIndicNumerals),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Text(
-                        text = activeMoment.hadithSource,
+                        text = formatLocalizedDigits(activeMoment.hadithSource, settings.useArabicIndicNumerals),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
                     )
@@ -388,7 +413,7 @@ fun CompanionScreen(
                     ) {
                         Column {
                             Text(
-                                text = pickLang(lang, "مؤشر الاتباع النبوي اليومي", "Fidélité à la Sunnah aujourd'hui", "Daily Prophetic Emulation"),
+                                text = pickLang(lang, "مؤشر الاتباع النبوي اليومي", "Fidélité à la Sunnah aujourd'hui", "Daily Prophetic Emulation", "Emulación Profética Diaria"),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -406,7 +431,10 @@ fun CompanionScreen(
                             color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Text(
-                                text = "${emulationScore.percentage}%",
+                                text = formatLocalizedDigits(
+                                    if (lang == AppLanguage.AR) "${emulationScore.percentage}٪" else "${emulationScore.percentage}%",
+                                    settings.useArabicIndicNumerals
+                                ),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
@@ -432,13 +460,13 @@ fun CompanionScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "${emulationScore.checkedCount} / ${emulationScore.totalCount} ${pickLang(lang, "سُنّة مكتملة", "Sunan accomplies", "Sunan completed")}",
+                            text = "${emulationScore.checkedCount.formatLocalized(settings.useArabicIndicNumerals)} / ${emulationScore.totalCount.formatLocalized(settings.useArabicIndicNumerals)} ${pickLang(lang, "سُنّة مكتملة", "Sunan accomplies", "Sunan completed", "Sunan completadas")}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
                         Text(
-                            text = "${emulationScore.rawatibCompleted}/${emulationScore.totalRawatib} ${pickLang(lang, "رواتب (قصر الجنة)", "Rawâtib (Palais)", "Rawatib (Palace)")}",
+                            text = "${emulationScore.rawatibCompleted.formatLocalized(settings.useArabicIndicNumerals)}/${emulationScore.totalRawatib.formatLocalized(settings.useArabicIndicNumerals)} ${pickLang(lang, "رواتب (قصر الجنة)", "Rawâtib (Palais)", "Rawatib (Palace)", "Rawatib (Palacio)")}",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = if (emulationScore.hasCompletedRawatibPalace) FontWeight.Bold else FontWeight.Normal,
                             color = if (emulationScore.hasCompletedRawatibPalace) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
@@ -451,7 +479,7 @@ fun CompanionScreen(
                         color = MaterialTheme.colorScheme.surfaceContainer
                     ) {
                         Text(
-                            text = emulationScore.encouragement(lang),
+                            text = formatLocalizedDigits(emulationScore.encouragement(lang), settings.useArabicIndicNumerals),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(10.dp)
@@ -481,7 +509,7 @@ fun CompanionScreen(
                             Icon(Icons.Filled.Lightbulb, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = pickLang(lang, "سنة نبوية فورية للإحياء", "Une Sunnah à appliquer maintenant", "Instant Sunnah to Revive"),
+                                text = pickLang(lang, "سنة نبوية فورية للإحياء", "Une Sunnah à appliquer maintenant", "Instant Sunnah to Revive", "Una Sunnah para aplicar ahora"),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -497,25 +525,25 @@ fun CompanionScreen(
                         ) {
                             Icon(Icons.Filled.Casino, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(pickLang(lang, "أخرى", "Autre", "Next"), style = MaterialTheme.typography.labelSmall)
+                            Text(pickLang(lang, "أخرى", "Autre", "Next", "Otra"), style = MaterialTheme.typography.labelSmall)
                         }
                     }
 
                     Text(
-                        text = currentInstantSunnah.title(lang),
+                        text = formatLocalizedDigits(currentInstantSunnah.title(lang), settings.useArabicIndicNumerals),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
 
                     Text(
-                        text = currentInstantSunnah.prompt(lang),
+                        text = formatLocalizedDigits(currentInstantSunnah.prompt(lang), settings.useArabicIndicNumerals),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.9f)
                     )
 
                     Text(
-                        text = currentInstantSunnah.hadithProof,
+                        text = formatLocalizedDigits(currentInstantSunnah.hadithProof, settings.useArabicIndicNumerals),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f)
                     )
@@ -527,7 +555,7 @@ fun CompanionScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionTitleRow(
-                    title = pickLang(lang, "الأدلة والطقوس النبوية الموجهة", "Rituels Prophétiques Guidés", "Guided Prophetic Rituals")
+                    title = pickLang(lang, "الأدلة والطقوس النبوية الموجهة", "Rituels Prophétiques Guidés", "Guided Prophetic Rituals", "Rituales Proféticos Guiados")
                 )
 
                 Row(
@@ -547,12 +575,15 @@ fun CompanionScreen(
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(Icons.Filled.Bedtime, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Text(
-                                pickLang(lang, "سُنّة النوم", "Coucher Prophétique", "Prophetic Sleep"),
+                                pickLang(lang, "سُنّة النوم", "Coucher Prophétique", "Prophetic Sleep", "Sueño Profético"),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                pickLang(lang, "6 خطوات نبوية قبل النوم", "6 étapes avant de dormir", "6 steps before sleep"),
+                                formatLocalizedDigits(
+                                    pickLang(lang, "6 خطوات نبوية قبل النوم", "6 étapes avant de dormir", "6 steps before sleep", "6 pasos antes de dormir"),
+                                    settings.useArabicIndicNumerals
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -572,12 +603,15 @@ fun CompanionScreen(
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(Icons.Filled.Star, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                             Text(
-                                pickLang(lang, "سُنّة الجمعة", "Vendredi Prophétique", "Prophetic Friday"),
+                                pickLang(lang, "سُنّة الجمعة", "Vendredi Prophétique", "Prophetic Friday", "Viernes Profético"),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                pickLang(lang, "5 خطوات لبركة الجمعة", "5 étapes pour le Vendredi", "5 steps for Friday"),
+                                formatLocalizedDigits(
+                                    pickLang(lang, "5 خطوات لبركة الجمعة", "5 étapes pour le Vendredi", "5 steps for Friday", "5 pasos para el Viernes"),
+                                    settings.useArabicIndicNumerals
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -591,7 +625,7 @@ fun CompanionScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionTitleRow(
-                    title = pickLang(lang, "برنامج السنن اليومية", "Programme des Sunan quotidiennes", "Daily Sunnah Program")
+                    title = pickLang(lang, "برنامج السنن اليومية", "Programme des Sunan quotidiennes", "Daily Sunnah Program", "Programa Diario de la Sunnah")
                 )
 
                 Row(
@@ -650,13 +684,22 @@ fun CompanionScreen(
                             Spacer(Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = item.title(lang),
+                                    text = formatLocalizedDigits(item.title(lang), settings.useArabicIndicNumerals),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = if (isChecked) FontWeight.Bold else FontWeight.SemiBold
                                 )
                                 if (item.isRawatib) {
                                     Text(
-                                        text = pickLang(lang, "من السنن الرواتب (12 ركعة لبناء بيت في الجنة)", "Sunnah Rawâtib (Palais au Paradis)", "Rawatib Sunnah (Palace in Jannah)"),
+                                        text = formatLocalizedDigits(
+                                            pickLang(
+                                                lang,
+                                                "من السنن الرواتب (12 ركعة لبناء بيت في الجنة)",
+                                                "Sunnah Rawâtib (Palais au Paradis)",
+                                                "Rawatib Sunnah (Palace in Jannah)",
+                                                "Sunnah Rawatib (Palacio en el Paraíso)"
+                                            ),
+                                            settings.useArabicIndicNumerals
+                                        ),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.Medium
@@ -675,7 +718,7 @@ fun CompanionScreen(
                                         onNavigateRoute(item.actionRoute)
                                     }
                                 },
-                                modifier = Modifier.size(40.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 val actionIcon: ImageVector = when (item.actionRoute) {
                                     "tasbih" -> Icons.Filled.TouchApp
@@ -688,7 +731,7 @@ fun CompanionScreen(
                                 }
                                 Icon(
                                     actionIcon,
-                                    contentDescription = pickLang(lang, "فتح", "Ouvrir", "Open"),
+                                    contentDescription = pickLang(lang, "فتح", "Ouvrir", "Open", "Abrir"),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -698,7 +741,7 @@ fun CompanionScreen(
 
                     // Description & Virtue
                     Text(
-                        text = item.description(lang),
+                        text = formatLocalizedDigits(item.description(lang), settings.useArabicIndicNumerals),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -709,7 +752,7 @@ fun CompanionScreen(
                         color = MaterialTheme.colorScheme.surfaceContainer
                     ) {
                         Text(
-                            text = item.hadithProof,
+                            text = formatLocalizedDigits(item.hadithProof, settings.useArabicIndicNumerals),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -725,17 +768,17 @@ fun CompanionScreen(
         }
         item {
             val rows = listOf(
-                Triple("podcasts", pickLang(lang, "البودكاست والقصص الإسلامية", "Podcasts & Histoires islamiques", "Islamic Podcasts & Stories"), Icons.Filled.Podcasts),
-                Triple("encyclopedia", pickLang(lang, "موسوعة الإسلام", "Encyclopédie islamique", "Islamic Encyclopedia"), Icons.Filled.AutoStories),
+                Triple("podcasts", pickLang(lang, "البودكاست والقصص الإسلامية", "Podcasts & Histoires islamiques", "Islamic Podcasts & Stories", "Pódcasts e Historias Islámicas"), Icons.Filled.Podcasts),
+                Triple("encyclopedia", pickLang(lang, "موسوعة الإسلام", "Encyclopédie islamique", "Islamic Encyclopedia", "Enciclopedia Islámica"), Icons.Filled.AutoStories),
                 Triple("calendar", s.hijriCalendar, Icons.Filled.CalendarMonth),
-                Triple("learning", pickLang(lang, "التعلم التفاعلي (الوضوء والصلاة والاختبارات)", "Apprentissage (Ablutions, Prière & Quiz)", "Learning (Wudu, Prayer & Quiz)"), Icons.Filled.School),
+                Triple("learning", pickLang(lang, "التعلم التفاعلي (الوضوء والصلاة والاختبارات)", "Apprentissage (Ablutions, Prière & Quiz)", "Learning (Wudu, Prayer & Quiz)", "Aprendizaje (Wudu, Oración y Quiz)"), Icons.Filled.School),
                 Triple("tajwid", s.tajwid, Icons.Filled.Palette),
                 Triple("memorization", s.memorization, Icons.Filled.RecordVoiceOver),
                 Triple("tasbih", s.tasbih, Icons.Filled.TouchApp),
                 Triple("asma", s.asmaUlHusna, Icons.Filled.Star),
                 Triple("zakat", s.zakat, Icons.Filled.Calculate),
-                Triple("radio", s.radio, Icons.Filled.Radio),
-                Triple("widgets", pickLang(lang, "استوديو الودجات الشفافة المتحركة", "Studio de Widgets Transparents", "Animated Glass Widgets"), Icons.Filled.Star),
+                Triple("audio_hub", s.radio, Icons.Filled.Radio),
+                Triple("widgets", pickLang(lang, "استوديو الودجات الشفافة المتحركة", "Studio de Widgets Transparents", "Animated Glass Widgets", "Estudio de Widgets Transparentes"), Icons.Filled.Star),
                 Triple("mosques", s.mosques, Icons.Filled.Mosque),
             )
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -758,17 +801,21 @@ fun CompanionScreen(
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = pickLang(
-                                lang,
-                                "حفظ القرآن الكريم (${memorization.size} سورة)",
-                                "Mémorisation du Coran (${memorization.size} sourates)",
-                                "Quran Memorization (${memorization.size} surahs)"
+                            text = formatLocalizedDigits(
+                                pickLang(
+                                    lang,
+                                    "حفظ القرآن الكريم (${memorization.size} سورة)",
+                                    "Mémorisation du Coran (${memorization.size} sourates)",
+                                    "Quran Memorization (${memorization.size} surahs)",
+                                    "Memorización del Corán (${memorization.size} suras)"
+                                ),
+                                settings.useArabicIndicNumerals
                             ),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "$totalAyahsMemorized ${pickLang(lang, "آية مسجلة في المراجعة · اضغط للفتح", "versets enregistrés en suivi Hifz · Toucher pour ouvrir", "verses tracked in review · Tap to open")}",
+                            text = "${totalAyahsMemorized.formatLocalized(settings.useArabicIndicNumerals)} ${pickLang(lang, "آية مسجلة في المراجعة · اضغط للفتح", "versets enregistrés en suivi Hifz · Toucher pour ouvrir", "verses tracked in review · Tap to open", "aleyas registradas en repaso · Toca para abrir")}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -783,9 +830,9 @@ fun CompanionScreen(
         val ritualType = activeRitualDialog!!
         val steps = if (ritualType == RitualType.SLEEP) PropheticCompanionModel.sleepRitualSteps else PropheticCompanionModel.fridayRitualSteps
         val title = if (ritualType == RitualType.SLEEP) {
-            pickLang(lang, "دليل سُنَّة النوم النبوية", "Le Coucher Prophétique (Pas-à-pas)", "The Prophetic Sleep Guide")
+            pickLang(lang, "دليل سُنَّة النوم النبوية", "Le Coucher Prophétique (Pas-à-pas)", "The Prophetic Sleep Guide", "Guía del Sueño Profético")
         } else {
-            pickLang(lang, "دليل سُنَّة يوم الجمعة المبارك", "Le Vendredi Prophétique (Pas-à-pas)", "The Prophetic Friday Guide")
+            pickLang(lang, "دليل سُنَّة يوم الجمعة المبارك", "Le Vendredi Prophétique (Pas-à-pas)", "The Prophetic Friday Guide", "Guía del Viernes Profético")
         }
 
         AlertDialog(
@@ -795,7 +842,7 @@ fun CompanionScreen(
                     onClick = { activeRitualDialog = null },
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text(pickLang(lang, "تم الاستفادة والحمد لله", "Fermer & Appliquer", "Close & Apply"))
+                    Text(pickLang(lang, "تم الاستفادة والحمد لله", "Fermer & Appliquer", "Close & Apply", "Cerrar y aplicar"))
                 }
             },
             title = {
@@ -806,7 +853,7 @@ fun CompanionScreen(
                 ) {
                     Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     IconButton(onClick = { activeRitualDialog = null }) {
-                        Icon(Icons.Filled.Close, contentDescription = "Fermer")
+                        Icon(Icons.Filled.Close, contentDescription = s.close)
                     }
                 }
             },
@@ -830,7 +877,7 @@ fun CompanionScreen(
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Text(
-                                                text = "${step.order}",
+                                                text = step.order.formatLocalized(settings.useArabicIndicNumerals),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onPrimary,
                                                 fontWeight = FontWeight.Bold
@@ -846,7 +893,7 @@ fun CompanionScreen(
                                 }
 
                                 Text(
-                                    text = step.detail(lang),
+                                    text = formatLocalizedDigits(step.detail(lang), settings.useArabicIndicNumerals),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -867,7 +914,7 @@ fun CompanionScreen(
                                 }
 
                                 Text(
-                                    text = step.source,
+                                    text = formatLocalizedDigits(step.source, settings.useArabicIndicNumerals),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )

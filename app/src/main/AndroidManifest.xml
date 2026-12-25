@@ -160,6 +160,30 @@
                 android:resource="@xml/al_faqih_widget_info" />
         </receiver>
 
+        <!-- Home screen Compact 4x1 Prayer Strip widget -->
+        <receiver
+            android:name=".widget.PrayerCompactWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prayer_compact_widget_info" />
+        </receiver>
+
+        <!-- Home screen Circular 3x3 Clock Prayer widget -->
+        <receiver
+            android:name=".widget.PrayerCircleWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prayer_circle_widget_info" />
+        </receiver>
+
     </application>
 
 </manifest>

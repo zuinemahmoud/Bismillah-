@@ -66,6 +66,7 @@ import com.example.i18n.pickLang
 import com.example.ui.RafiqViewModel
 import com.example.ui.components.ArabicQuranText
 import com.example.ui.components.ProvenancePill
+import com.example.ui.components.formatLocalizedDigits
 
 @Composable
 fun LibraryScreen(
@@ -81,6 +82,7 @@ fun LibraryScreen(
 ) {
     val s = LocalStrings.current
     val lang = settings.language
+    val arabicDigits = settings.useArabicIndicNumerals
     val context = LocalContext.current
     var tabIndex by remember { mutableIntStateOf(0) }
     var search by remember { mutableStateOf("") }
@@ -95,14 +97,14 @@ fun LibraryScreen(
     }
 
     val tabs = listOf(
-        pickLang(lang, "المكتبة", "Livres", "Books"),
-        pickLang(lang, "بحث وتحميل", "Rechercher & Télécharger", "Search & Download"),
-        pickLang(lang, "المكتبة الشاملة", "Al-Shamela", "Al-Shamela"),
+        pickLang(lang, "المكتبة", "Livres", "Books", "Libros"),
+        pickLang(lang, "بحث وتحميل", "Rechercher & Télécharger", "Search & Download", "Buscar y descargar"),
+        pickLang(lang, "المكتبة الشاملة", "Al-Shamela", "Al-Shamela", "Al-Shamela"),
         s.hadith,
         s.adhkar,
         s.tafsir,
-        pickLang(lang, "المصادر", "Sources", "Sources"),
-        pickLang(lang, "علوم إسلامية", "Sciences", "Sciences"),
+        pickLang(lang, "المصادر", "Sources", "Sources", "Fuentes"),
+        pickLang(lang, "علوم إسلامية", "Sciences", "Sciences", "Ciencias"),
     )
 
     Column(
@@ -118,12 +120,15 @@ fun LibraryScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(s.libraryTitle, style = MaterialTheme.typography.headlineMedium)
+                    val booksNum = formatLocalizedDigits(books.size.toString(), arabicDigits)
+                    val sizeStr = formatLocalizedSize(libraryBytesUsed, lang, arabicDigits)
                     Text(
                         pickLang(
                             lang,
-                            "${books.size} كتاب · ${formatLocalizedSize(libraryBytesUsed, lang)}",
-                            "${books.size} ouvrages · ${formatLocalizedSize(libraryBytesUsed, lang)}",
-                            "${books.size} books · ${formatLocalizedSize(libraryBytesUsed, lang)}"
+                            "$booksNum كتاب · $sizeStr",
+                            "$booksNum ouvrages · $sizeStr",
+                            "$booksNum books · $sizeStr",
+                            "$booksNum libros · $sizeStr"
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -149,7 +154,7 @@ fun LibraryScreen(
                 ) {
                     Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(pickLang(lang, "استيراد", "Importer", "Import"))
+                    Text(pickLang(lang, "استيراد", "Importer", "Import", "Importar"))
                 }
             }
             if (tabIndex != 1 && tabIndex != 2) {
@@ -205,7 +210,8 @@ fun LibraryScreen(
                                         lang,
                                         "مكتبتك الشاملة للقراءة دون إنترنت. يمكنك استيراد الكتب من جهازك أو البحث والتحميل المباشر من تبويب «بحث وتحميل» أو «المكتبة الشاملة».",
                                         "Votre bibliothèque hors ligne. Importez vos fichiers (TXT, EPUB, PDF, HTML, JSON, XML) ou téléchargez des ouvrages via « Rechercher & Télécharger » et « Al-Shamela ».",
-                                        "Your offline Islamic library. Import local files (TXT, EPUB, PDF, HTML, JSON, XML) or download books from 'Search & Download' and 'Al-Shamela'."
+                                        "Your offline Islamic library. Import local files (TXT, EPUB, PDF, HTML, JSON, XML) or download books from 'Search & Download' and 'Al-Shamela'.",
+                                        "Tu biblioteca islámica sin conexión. Importa archivos locales (TXT, EPUB, PDF, HTML, JSON, XML) o descarga libros desde «Buscar y descargar» y «Al-Shamela»."
                                     ),
                                     style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.padding(12.dp)
@@ -215,10 +221,11 @@ fun LibraryScreen(
                         item {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 item {
+                                    val catNum = formatLocalizedDigits(LibraryCatalog.categories.size.toString(), arabicDigits)
                                     FilterChip(
                                         selected = selectedCategory == "all",
                                         onClick = { selectedCategory = "all" },
-                                        label = { Text(pickLang(lang, "الكل (${LibraryCatalog.categories.size})", "Toutes (${LibraryCatalog.categories.size})", "All (${LibraryCatalog.categories.size})")) }
+                                        label = { Text(pickLang(lang, "الكل ($catNum)", "Toutes ($catNum)", "All ($catNum)", "Todas ($catNum)")) }
                                     )
                                 }
                                 items(LibraryCatalog.categories, key = { it.id }) { cat ->
@@ -233,13 +240,13 @@ fun LibraryScreen(
                         item {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 val srcFilters = listOf(
-                                    "all" to pickLang(lang, "جميع المصادر", "Toutes sources", "All sources"),
-                                    "shamela" to pickLang(lang, "الشاملة", "Al-Shamela", "Al-Shamela"),
-                                    "archive" to pickLang(lang, "الأرشيف", "Archive", "Archive"),
-                                    "local" to pickLang(lang, "مستورد", "Importés", "Imported"),
-                                    "rafiq_core" to pickLang(lang, "دون إنترنت", "Hors ligne", "Offline"),
-                                    "openiti" to "OpenITI",
-                                    "wikisource" to "Wikisource",
+                                    "all" to pickLang(lang, "جميع المصادر", "Toutes sources", "All sources", "Todas las fuentes"),
+                                    "shamela" to pickLang(lang, "الشاملة", "Al-Shamela", "Al-Shamela", "Al-Shamela"),
+                                    "archive" to pickLang(lang, "الأرشيف", "Archive", "Archive", "Archivo"),
+                                    "local" to pickLang(lang, "مستورد", "Importés", "Imported", "Importados"),
+                                    "rafiq_core" to pickLang(lang, "دون إنترنت", "Hors ligne", "Offline", "Sin conexión"),
+                                    "openiti" to pickLang(lang, "مدونة التراث الرقمي", "OpenITI", "OpenITI", "OpenITI"),
+                                    "wikisource" to pickLang(lang, "ويكي مصدر", "Wikisource", "Wikisource", "Wikisource"),
                                 )
                                 items(srcFilters) { (id, label) ->
                                     FilterChip(
@@ -269,7 +276,8 @@ fun LibraryScreen(
                                         lang,
                                         "لا توجد كتب مطابقة لهذا التصفية. جرّب استيراد كتاب أو البحث في التبويب المجاور.",
                                         "Aucun ouvrage ne correspond à ce filtre. Essayez d'importer ou de rechercher en ligne.",
-                                        "No books match this filter. Try importing a file or searching online."
+                                        "No books match this filter. Try importing a file or searching online.",
+                                        "Ningún libro coincide con este filtro. Prueba a importar un archivo o buscar en línea."
                                     ),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -281,6 +289,7 @@ fun LibraryScreen(
                                 LibraryBookCard(
                                     book = b,
                                     language = lang,
+                                    arabicDigits = arabicDigits,
                                     onOpen = { onOpenBook(b.id) },
                                     onToggleFavorite = { onToggleBookFavorite(b.id, !b.isFavorite) },
                                     onOpenOfficialUrl = { url ->
@@ -322,13 +331,13 @@ fun LibraryScreen(
                     // ===== TAB 4: Adhkar =====
                     4 -> {
                         val cats = listOf(
-                            "all" to pickLang(lang, "الكل", "Tous", "All"),
-                            "morning" to pickLang(lang, "الصباح", "Matin", "Morning"),
-                            "evening" to pickLang(lang, "المساء", "Soir", "Evening"),
-                            "after_prayer" to pickLang(lang, "بعد الصلاة", "Après prière", "After prayer"),
-                            "sleep" to pickLang(lang, "النوم", "Sommeil", "Sleep"),
-                            "dua" to pickLang(lang, "أدعية", "Douas", "Duas"),
-                            "ruqya" to pickLang(lang, "الرقية", "Ruqya", "Ruqyah"),
+                            "all" to pickLang(lang, "الكل", "Tous", "All", "Todos"),
+                            "morning" to pickLang(lang, "الصباح", "Matin", "Morning", "Mañana"),
+                            "evening" to pickLang(lang, "المساء", "Soir", "Evening", "Tarde"),
+                            "after_prayer" to pickLang(lang, "بعد الصلاة", "Après prière", "After prayer", "Tras la oración"),
+                            "sleep" to pickLang(lang, "النوم", "Sommeil", "Sleep", "Sueño"),
+                            "dua" to pickLang(lang, "أدعية", "Douas", "Duas", "Súplicas"),
+                            "ruqya" to pickLang(lang, "الرقية", "Ruqya", "Ruqyah", "Ruqyah"),
                         )
                         item {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -360,18 +369,21 @@ fun LibraryScreen(
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.primary
                                         )
-                                        ProvenancePill(text = "${d.repeatCount}×")
+                                        val repeatCountTxt = formatLocalizedDigits(d.repeatCount.toString(), arabicDigits)
+                                        ProvenancePill(
+                                            text = if (lang == AppLanguage.AR) "$repeatCountTxt مرات" else "${repeatCountTxt}×"
+                                        )
                                     }
                                     ArabicQuranText(text = d.arabic, fontSizeOverrideSp = 21f)
                                     if (lang != AppLanguage.AR) {
                                         Text(d.transliteration, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
                                         Text(
-                                            if (lang == AppLanguage.EN) d.en else d.fr,
+                                            if (lang == AppLanguage.EN || lang == AppLanguage.ES) d.en else d.fr,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    Text(d.source, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    Text(d.sourceLabel(lang, arabicDigits), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }
@@ -396,21 +408,22 @@ fun LibraryScreen(
                             ) {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(
-                                        text = if (lang == AppLanguage.AR) t.titleAr else t.titleFr,
+                                        text = t.title(lang),
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                     Text(
-                                        text = if (lang == AppLanguage.AR) t.authorAr else t.authorLatin,
+                                        text = t.author(lang),
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                     Text(
                                         text = pickLang(
                                             lang,
-                                            "المصدر: ${t.source} · الطبعة: ${t.edition}",
+                                            "مصدر قرآني موثّق · إصدار معتمد",
                                             "Source : ${t.source} · Édition : ${t.edition}",
-                                            "Source: ${t.source} · Edition: ${t.edition}"
+                                            "Source: ${t.source} · Edition: ${t.edition}",
+                                            "Fuente: ${t.source} · Edición: ${t.edition}"
                                         ),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -418,9 +431,10 @@ fun LibraryScreen(
                                     Text(
                                         text = pickLang(
                                             lang,
-                                            "الترخيص: ${t.license}",
+                                            "الترخيص: مفتوح وموثّق للاستخدام المعرفي",
                                             "Licence : ${t.license}",
-                                            "License: ${t.license}"
+                                            "License: ${t.license}",
+                                            "Licencia: ${t.license}"
                                         ),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.secondary
@@ -442,7 +456,8 @@ fun LibraryScreen(
                                         lang,
                                         "سجل المصادر والتراخيص الرسمية المعتمدة داخل التطبيق.",
                                         "Registre juridique et technique des bibliothèques intégrées.",
-                                        "Legal and technical registry of integrated source libraries."
+                                        "Legal and technical registry of integrated source libraries.",
+                                        "Registro legal y técnico de las bibliotecas integradas."
                                     ),
                                     style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.padding(12.dp)
@@ -463,7 +478,7 @@ fun LibraryScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            src.name,
+                                            src.localizedName(lang),
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary,
@@ -477,21 +492,39 @@ fun LibraryScreen(
                                         }) {
                                             Icon(
                                                 Icons.AutoMirrored.Filled.OpenInNew,
-                                                contentDescription = pickLang(lang, "فتح الموقع الرسمي", "Ouvrir le site officiel", "Open official site")
+                                                contentDescription = pickLang(lang, "فتح الموقع الرسمي", "Ouvrir le site officiel", "Open official site", "Abrir sitio oficial")
                                             )
                                         }
                                     }
                                     Text(
-                                        pickLang(lang, "المحتوى: ${src.contentType}", "Contenu : ${src.contentType}", "Content: ${src.contentType}"),
+                                        pickLang(
+                                            lang,
+                                            "المحتوى: ${src.localizedContentType(lang)}",
+                                            "Contenu : ${src.localizedContentType(lang)}",
+                                            "Content: ${src.localizedContentType(lang)}",
+                                            "Contenido: ${src.localizedContentType(lang)}"
+                                        ),
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                     Text(
-                                        pickLang(lang, "اللغات: ${src.languages} · الصيغ: ${src.formats}", "Langues : ${src.languages} · Formats : ${src.formats}", "Languages: ${src.languages} · Formats: ${src.formats}"),
+                                        pickLang(
+                                            lang,
+                                            "اللغات: ${src.localizedLanguages(lang)} · الصيغ: ${src.localizedFormats(lang)}",
+                                            "Langues : ${src.localizedLanguages(lang)} · Formats : ${src.localizedFormats(lang)}",
+                                            "Languages: ${src.localizedLanguages(lang)} · Formats: ${src.localizedFormats(lang)}",
+                                            "Idiomas: ${src.localizedLanguages(lang)} · Formatos: ${src.localizedFormats(lang)}"
+                                        ),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Text(
-                                        pickLang(lang, "الترخيص: ${src.license}", "Licence : ${src.license}", "License: ${src.license}"),
+                                        pickLang(
+                                            lang,
+                                            "الترخيص: ${src.localizedLicense(lang)}",
+                                            "Licence : ${src.localizedLicense(lang)}",
+                                            "License: ${src.localizedLicense(lang)}",
+                                            "Licencia: ${src.localizedLicense(lang)}"
+                                        ),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.secondary
@@ -512,7 +545,7 @@ fun LibraryScreen(
                             ) {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(
-                                        pickLang(lang, art.titleAr, art.titleFr, art.titleEn),
+                                        pickLang(lang, art.titleAr, art.titleFr, art.titleEn, art.titleEn),
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -520,12 +553,12 @@ fun LibraryScreen(
                                         ArabicQuranText(text = art.bodyAr, fontSizeOverrideSp = 19f)
                                     } else {
                                         Text(
-                                            if (lang == AppLanguage.EN) art.bodyEn else art.bodyFr,
+                                            if (lang == AppLanguage.EN || lang == AppLanguage.ES) art.bodyEn else art.bodyFr,
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
+                                        Text("${art.reference} · ${art.author}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                     }
-                                    Text("${art.reference} · ${art.author}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }
@@ -540,6 +573,7 @@ fun LibraryScreen(
 private fun LibraryBookCard(
     book: LibraryBookEntity,
     language: AppLanguage,
+    arabicDigits: Boolean,
     onOpen: () -> Unit,
     onToggleFavorite: () -> Unit,
     onOpenOfficialUrl: (String) -> Unit,
@@ -554,6 +588,34 @@ private fun LibraryBookCard(
         book.authorAr.ifBlank { book.authorLatin }
     } else {
         book.authorLatin.ifBlank { book.authorAr }
+    }
+    val sourceLabel = if (language == AppLanguage.AR) {
+        when (book.sourceId) {
+            "shamela" -> "المكتبة الشاملة"
+            "openiti" -> "مدونة التراث الرقمي"
+            "archive" -> "أرشيف الإنترنت"
+            "wikisource" -> "ويكي مصدر"
+            "quranic_corpus" -> "المدونة الصرفية للقرآن"
+            "local" -> "مستورد محليًا"
+            else -> "مكتبة بسم الله"
+        }
+    } else {
+        book.sourceName
+    }
+    val formatLabel = if (language == AppLanguage.AR) {
+        when (book.format.uppercase()) {
+            "PDF" -> "مستند مصوّر"
+            "EPUB" -> "كتاب إلكتروني"
+            "TXT" -> "ملف نصي"
+            "HTML" -> "صفحة نصية"
+            "XML" -> "بيانات منظمة"
+            "JSON", "BUNDLE" -> "مضمّن"
+            "OPENITI_MD" -> "نص مرقّم"
+            "REFERENCE" -> "مرجع تعريفي"
+            else -> "كتاب"
+        }
+    } else {
+        book.format
     }
 
     Surface(
@@ -583,25 +645,25 @@ private fun LibraryBookCard(
                         tint = if (offlineReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
                     )
                     Text(
-                        text = book.sourceName,
+                        text = formatLocalizedDigits(sourceLabel, arabicDigits),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (offlineReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                ProvenancePill(text = book.format)
+                ProvenancePill(text = formatLabel)
                 IconButton(onClick = onToggleFavorite) {
                     Icon(
                         if (book.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                        contentDescription = pickLang(language, "مفضلة", "Favori", "Favorite"),
+                        contentDescription = pickLang(language, "مفضلة", "Favori", "Favorite", "Favorito"),
                         tint = if (book.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-            Text(displayTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text(displayAuthor, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (book.description.isNotBlank()) {
+            Text(formatLocalizedDigits(displayTitle, arabicDigits), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(formatLocalizedDigits(displayAuthor, arabicDigits), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (book.description.isNotBlank() && language != AppLanguage.AR) {
                 Text(
                     book.description,
                     style = MaterialTheme.typography.bodySmall,
@@ -611,7 +673,13 @@ private fun LibraryBookCard(
                 )
             }
             Text(
-                pickLang(language, "الترخيص: ${book.license}", "Licence : ${book.license}", "License: ${book.license}"),
+                pickLang(
+                    language,
+                    "الحقوق: نص تراثي موثّق",
+                    "Licence : ${book.license}",
+                    "License: ${book.license}",
+                    "Licencia: ${book.license}"
+                ),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.secondary
             )
@@ -619,9 +687,9 @@ private fun LibraryBookCard(
                 Button(onClick = onOpen, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (offlineReady) {
-                            pickLang(language, "قراءة دون إنترنت", "Lire hors ligne", "Read offline")
+                            pickLang(language, "قراءة دون إنترنت", "Lire hors ligne", "Read offline", "Leer sin conexión")
                         } else {
-                            pickLang(language, "التفاصيل والحقوق", "Fiche & droits", "Details & rights")
+                            pickLang(language, "التفاصيل والحقوق", "Fiche & droits", "Details & rights", "Detalles y derechos")
                         },
                         maxLines = 1
                     )
@@ -630,7 +698,7 @@ private fun LibraryBookCard(
                     OutlinedButton(onClick = { onOpenOfficialUrl(book.officialUrl) }, shape = RoundedCornerShape(12.dp)) {
                         Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(pickLang(language, "المصدر", "Officiel", "Official"))
+                        Text(pickLang(language, "المصدر", "Officiel", "Official", "Oficial"))
                     }
                 }
             }

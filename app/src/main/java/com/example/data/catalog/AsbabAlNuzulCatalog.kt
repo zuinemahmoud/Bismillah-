@@ -21,6 +21,20 @@ data class SababAlNuzulEntry(
     val tag: EditorialTag = EditorialTag.HADITH_AUTHENTIFIE,
 ) {
     fun matches(s: Int, a: Int): Boolean = s == surah && a in ayahStart..ayahEnd
+
+    fun localizedFigures(lang: com.example.i18n.AppLanguage): String =
+        if (lang == com.example.i18n.AppLanguage.AR) "النبي ﷺ والصحابة رضي الله عنهم"
+        else figuresInvolved
+
+    fun localizedAuthenticity(lang: com.example.i18n.AppLanguage): String = when (lang) {
+        com.example.i18n.AppLanguage.AR -> tag.labelAr
+        com.example.i18n.AppLanguage.EN, com.example.i18n.AppLanguage.ES -> tag.label(lang.code)
+        com.example.i18n.AppLanguage.FR -> authenticityNote
+    }
+
+    fun localizedReference(lang: com.example.i18n.AppLanguage): String =
+        if (lang == com.example.i18n.AppLanguage.AR) "المصدر النبوي والتفسيري الموثق ($surah:$ayahStart)"
+        else reference
 }
 
 data class QuranLexiconEntry(
@@ -39,6 +53,7 @@ object AsbabAlNuzulCatalog {
     const val NO_AUTHENTICATED_SABAB_AR = "لم يُثبت سبب نزول خاص صحيح لهذه الآية في المصادر المعتمدة المتوفرة محلياً."
     const val NO_AUTHENTICATED_SABAB_FR = "Aucune circonstance spécifique authentifiée identifiée dans les sources consultées."
     const val NO_AUTHENTICATED_SABAB_EN = "No specific authenticated occasion of revelation identified in the consulted sources."
+    const val NO_AUTHENTICATED_SABAB_ES = "No se identificó ninguna circunstancia de revelación específica autenticada en las fuentes consultadas."
 
     val entries: List<SababAlNuzulEntry> = listOf(
         SababAlNuzulEntry(

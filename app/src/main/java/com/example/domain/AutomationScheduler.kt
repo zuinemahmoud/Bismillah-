@@ -134,31 +134,37 @@ object AutomationScheduler {
             AppLanguage.AR -> "أذكار الصباح" to "ابدأ يومك بذكر الله وطمأنينة القلب."
             AppLanguage.EN -> "Morning Adhkar" to "Begin your day with remembrance and calm."
             AppLanguage.FR -> "Adhkar du matin" to "Commencez la journée par le rappel et la sérénité."
+            AppLanguage.ES -> "Adhkar de la mañana" to "Comienza tu día con el recuerdo de Allah y serenidad."
         }
         TYPE_EVENING_ADHKAR -> when (lang) {
             AppLanguage.AR -> "أذكار المساء" to "وقت أذكار المساء والسكينة."
             AppLanguage.EN -> "Evening Adhkar" to "Time for evening remembrance and peace."
             AppLanguage.FR -> "Adhkar du soir" to "Prenez un instant pour vos invocations du soir."
+            AppLanguage.ES -> "Adhkar de la tarde" to "Momento para las súplicas de la tarde y paz."
         }
         TYPE_QURAN_DAILY -> when (lang) {
             AppLanguage.AR -> "وردك اليومي من القرآن" to "واصل تلاوتك اليومية من حيث توقفت."
             AppLanguage.EN -> "Daily Quran Reading" to "Continue your daily recitation right where you left off."
             AppLanguage.FR -> "Lecture quotidienne du Coran" to "Reprenez votre lecture là où vous vous êtes arrêté."
+            AppLanguage.ES -> "Lectura diaria del Corán" to "Continúa tu lectura diaria donde la dejaste."
         }
         TYPE_HIFZ_REVIEW -> when (lang) {
             AppLanguage.AR -> "مراجعة الحفظ" to "بضع دقائق لمراجعة محفوظك اليوم وتثبيته."
             AppLanguage.EN -> "Hifz Review" to "Take a few calm minutes to review your memorized verses."
             AppLanguage.FR -> "Révision du Hifz" to "Quelques minutes sereines pour consolider vos versets."
+            AppLanguage.ES -> "Repaso de Hifz" to "Dedica unos minutos tranquilos a repasar tus aleyas."
         }
         TYPE_FRIDAY_KAHF -> when (lang) {
             AppLanguage.AR -> "سورة الكهف · يوم الجمعة" to "لا تنسَ قراءة سورة الكهف والإكثار من الصلاة على النبي ﷺ."
             AppLanguage.EN -> "Surah Al-Kahf · Friday" to "Reminder to read Surah Al-Kahf and send blessings upon the Prophet ﷺ."
             AppLanguage.FR -> "Sourate Al-Kahf · Vendredi" to "Pensez à lire Sourate Al-Kahf et prier sur le Prophète ﷺ."
+            AppLanguage.ES -> "Sura Al-Kahf · Viernes" to "Recuerda leer la Sura Al-Kahf y enviar bendiciones al Profeta ﷺ."
         }
         else -> when (lang) {
             AppLanguage.AR -> "أذكار النوم" to "اختم يومك بأذكار النوم وراحة البال."
             AppLanguage.EN -> "Sleep Remembrance" to "Close your day with Prophetic sleep invocations."
             AppLanguage.FR -> "Invocations du sommeil" to "Terminez la journée avec les rappels avant le coucher."
+            AppLanguage.ES -> "Súplicas para dormir" to "Cierra tu día con las súplicas proféticas antes de dormir."
         }
     }
 }

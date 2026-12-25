@@ -21,7 +21,43 @@ data class RiwayaInfo(
     val availability: String,  // "BUNDLED_OFFLINE", "DOWNLOADABLE"
     val estimatedBytes: Long,
     val notes: String,
-)
+) {
+    fun name(lang: com.example.i18n.AppLanguage): String = when (lang) {
+        com.example.i18n.AppLanguage.AR -> nameAr
+        com.example.i18n.AppLanguage.FR -> nameFr
+        com.example.i18n.AppLanguage.EN -> nameEn
+        com.example.i18n.AppLanguage.ES -> nameEn
+    }
+
+    fun localizedNumberingSystem(lang: com.example.i18n.AppLanguage, arabicDigits: Boolean): String {
+        val raw = when (lang) {
+            com.example.i18n.AppLanguage.AR -> if (numberingSystem.startsWith("Kufi")) "العدّ الكوفي (6236 آية)" else "موافق لـ 6236 موضعاً (المرجع الموثق)"
+            com.example.i18n.AppLanguage.FR -> numberingSystem
+            com.example.i18n.AppLanguage.EN -> if (numberingSystem.startsWith("Kufi")) "Kufi count (6,236 verses)" else "Aligned to 6,236 entries (verified reference)"
+            com.example.i18n.AppLanguage.ES -> if (numberingSystem.startsWith("Kufi")) "Cómputo Kufi (6.236 aleyas)" else "Alineado a 6.236 entradas (referencia verificada)"
+        }
+        return com.example.i18n.convertDigits(raw, arabicDigits)
+    }
+
+    fun localizedNotes(lang: com.example.i18n.AppLanguage): String = when (lang) {
+        com.example.i18n.AppLanguage.AR -> when (id) {
+            "hafs" -> "النص الكامل (١١٤ سورة / ٦٢٣٦ آية) مدمج بالكامل دون اتصال منذ التشغيل الأول."
+            "warsh" -> "الرواية المنتشرة في المغرب العربي وإفريقيا. النص الكامل مدمج دون اتصال (تنبيه: التلاوات الصوتية الافتراضية برواية حفص)."
+            else -> "متاحة للتحميل للاستعمال دون اتصال (نص عربي خالص)."
+        }
+        com.example.i18n.AppLanguage.FR -> notes
+        com.example.i18n.AppLanguage.EN -> when (id) {
+            "hafs" -> "Full 114 surahs / 6,236 verses bundled 100% offline from first launch."
+            "warsh" -> "Widely recited across Morocco and the Maghreb. Full corpus bundled offline (note: default audio streams follow Hafs)."
+            else -> "Available for offline download (Arabic text only)."
+        }
+        com.example.i18n.AppLanguage.ES -> when (id) {
+            "hafs" -> "Corpus completo de 114 suras / 6.236 aleyas integrado sin conexión desde el primer inicio."
+            "warsh" -> "Lectura extendida en Marruecos y el Magreb. Corpus completo sin conexión (nota: los audios predeterminados son en Hafs)."
+            else -> "Disponible para descarga sin conexión (solo texto árabe)."
+        }
+    }
+}
 
 object RiwayaCatalog {
     const val HAFS_ID = "hafs"
@@ -171,6 +207,13 @@ object RiwayaCatalog {
      * no verified digital text file is currently integrated from the CDN.
      */
     val unavailableStudyNote = "Autres transmissions des dix lectures (Ibn 'Amir : Hisham/Ibn Dhakwan, Hamzah : Khalaf/Khallad, Al-Kisa'i, Abu Ja'far, Ya'qub, Khalaf al-'Ashir) : non proposées à la sélection tant qu'un corpus numérique vérifié n'est pas intégré."
+
+    fun unavailableStudyNoteFor(lang: com.example.i18n.AppLanguage): String = when (lang) {
+        com.example.i18n.AppLanguage.AR -> "بقية القراءات العشر (ابن عامر: هشام وابن ذكوان، وحمزة: خلف وخلاد، والكسائي، وأبو جعفر، ويعقوب، وخلف العاشر): غير متاحة للاختيار حتى يُعتمد لها نص رقمي موثق بالكامل."
+        com.example.i18n.AppLanguage.FR -> unavailableStudyNote
+        com.example.i18n.AppLanguage.EN -> "Other transmissions of the Ten Qira'at (Ibn 'Amir, Hamzah, Al-Kisa'i, Abu Ja'far, Ya'qub, Khalaf): not offered for selection until a verified digital corpus is integrated."
+        com.example.i18n.AppLanguage.ES -> "Otras transmisiones de las diez lecturas (Ibn 'Amir, Hamzah, Al-Kisa'i, Abu Ya'far, Ya'qub, Jalaf): no disponibles hasta integrar un corpus digital verificado."
+    }
 
     fun byId(id: String): RiwayaInfo = allRiwayat.find { it.id == id } ?: allRiwayat.first()
 }
