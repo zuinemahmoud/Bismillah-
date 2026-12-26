@@ -581,9 +581,9 @@ fun WidgetGalleryScreen(
                             Button(
                                 onClick = {
                                     val mgr = AppWidgetManager.getInstance(context)
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && mgr.isRequestPinAppWidgetSupported) {
+                                    if (com.example.util.AndroidCompatHelper.canPinWidgets(context)) {
                                         val cn = ComponentName(context, spec.providerClass)
-                                        val ok = mgr.requestPinAppWidget(cn, null, null)
+                                        val ok = runCatching { mgr.requestPinAppWidget(cn, null, null) }.getOrDefault(false)
                                         feedback = if (ok) {
                                             pickLang(lang, "تم إرسال طلب إضافة الودجت للنظام.", "Demande d'ajout envoyée.", "Pin request sent.", "Solicitud de fijación enviada.")
                                         } else {

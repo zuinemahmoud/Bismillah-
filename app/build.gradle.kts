@@ -23,7 +23,7 @@ android {
   }
 
   androidResources {
-    localeFilters += listOf("ar", "fr", "en")
+    localeFilters += listOf("ar", "fr", "en", "es")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,

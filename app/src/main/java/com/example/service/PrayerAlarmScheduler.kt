@@ -357,7 +357,11 @@ object PrayerAlarmScheduler {
             context, reqCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         // Play-compliant alarm scheduling without restricted exact-alarm permissions
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
+        runCatching {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
+        }.onFailure {
+            runCatching { am.set(AlarmManager.RTC_WAKEUP, triggerAtMs, pi) }
+        }
     }
 
     private fun scheduleEventAlarm(
@@ -380,7 +384,11 @@ object PrayerAlarmScheduler {
         val pi = PendingIntent.getBroadcast(
             context, reqCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
+        runCatching {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
+        }.onFailure {
+            runCatching { am.set(AlarmManager.RTC_WAKEUP, triggerAtMs, pi) }
+        }
     }
 
     private fun cancelPending(context: Context, am: AlarmManager, reqCode: Int) {
@@ -442,8 +450,8 @@ object PrayerAlarmScheduler {
             builder.setVibrate(longArrayOf(0L))
         }
 
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(notificationId, builder.build())
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        runCatching { nm.notify(notificationId, builder.build()) }
     }
 }
 

@@ -5,15 +5,27 @@ import android.net.Uri
 import androidx.core.net.toUri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBarDefaults
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
@@ -309,6 +321,24 @@ fun RafiqAppRoot(
                 nightComfortWarmth = settings.nightComfortWarmth,
             )
         ) {
+            val isDarkNow = com.example.ui.theme.LocalReadingVisuals.current.isDark
+            DisposableEffect(isDarkNow) {
+                val activity = context as? ComponentActivity
+                val transparent = android.graphics.Color.TRANSPARENT
+                activity?.enableEdgeToEdge(
+                    statusBarStyle = if (isDarkNow) {
+                        SystemBarStyle.dark(transparent)
+                    } else {
+                        SystemBarStyle.light(transparent, transparent)
+                    },
+                    navigationBarStyle = if (isDarkNow) {
+                        SystemBarStyle.dark(transparent)
+                    } else {
+                        SystemBarStyle.light(transparent, transparent)
+                    }
+                )
+                onDispose { }
+            }
             val suppressChrome = activeScreen is ActiveScreen.QuranReader && isReaderFullscreen
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
@@ -333,42 +363,74 @@ fun RafiqAppRoot(
                             )
                         }
                         if (isMainTabScreen) {
-                            NavigationBar {
-                                NavigationBarItem(
-                                    selected = activeTab == 0,
-                                    onClick = { navigateToRootTab(0) },
-                                    icon = { Icon(if (activeTab == 0) Icons.Filled.Home else Icons.Outlined.Home, contentDescription = strings.navHome) },
-                                    label = { Text(strings.navHome, maxLines = 1) },
-                                    modifier = Modifier.testTag("nav_home")
-                                )
-                                NavigationBarItem(
-                                    selected = activeTab == 1,
-                                    onClick = { navigateToRootTab(1) },
-                                    icon = { Icon(if (activeTab == 1) Icons.AutoMirrored.Filled.MenuBook else Icons.AutoMirrored.Outlined.MenuBook, contentDescription = strings.navQuran) },
-                                    label = { Text(strings.navQuran, maxLines = 1) },
-                                    modifier = Modifier.testTag("nav_quran")
-                                )
-                                NavigationBarItem(
-                                    selected = activeTab == 2,
-                                    onClick = { navigateToRootTab(2) },
-                                    icon = { Icon(if (activeTab == 2) Icons.Filled.LocalLibrary else Icons.Outlined.LocalLibrary, contentDescription = strings.navLibrary) },
-                                    label = { Text(strings.navLibrary, maxLines = 1) },
-                                    modifier = Modifier.testTag("nav_library")
-                                )
-                                NavigationBarItem(
-                                    selected = activeTab == 3,
-                                    onClick = { navigateToRootTab(3) },
-                                    icon = { Icon(if (activeTab == 3) Icons.Filled.Explore else Icons.Outlined.Explore, contentDescription = strings.navCompanion) },
-                                    label = { Text(strings.navCompanion, maxLines = 1) },
-                                    modifier = Modifier.testTag("nav_companion")
-                                )
-                                NavigationBarItem(
-                                    selected = activeTab == 4,
-                                    onClick = { navigateToRootTab(4) },
-                                    icon = { Icon(if (activeTab == 4) Icons.Filled.AutoAwesome else Icons.Outlined.AutoAwesome, contentDescription = strings.navAssistant) },
-                                    label = { Text(strings.navAssistant, maxLines = 1) },
-                                    modifier = Modifier.testTag("nav_assistant")
-                                )
+                            val navAccent = if (com.example.ui.theme.LocalReadingVisuals.current.isDark) {
+                                Color(0xFFD4AF37)
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            }
+                            val navItemColors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = navAccent,
+                                selectedTextColor = navAccent,
+                                indicatorColor = navAccent.copy(alpha = 0.14f),
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                tonalElevation = 2.dp,
+                            ) {
+                                Column {
+                                    HorizontalDivider(
+                                        thickness = 0.6.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                    )
+                                    NavigationBar(
+                                        containerColor = Color.Transparent,
+                                        tonalElevation = 0.dp,
+                                        windowInsets = WindowInsets(0, 0, 0, 0),
+                                    ) {
+                                        NavigationBarItem(
+                                            selected = activeTab == 0,
+                                            onClick = { navigateToRootTab(0) },
+                                            colors = navItemColors,
+                                            icon = { Icon(if (activeTab == 0) Icons.Filled.Home else Icons.Outlined.Home, contentDescription = strings.navHome) },
+                                            label = { Text(strings.navHome, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                            modifier = Modifier.testTag("nav_home")
+                                        )
+                                        NavigationBarItem(
+                                            selected = activeTab == 1,
+                                            onClick = { navigateToRootTab(1) },
+                                            colors = navItemColors,
+                                            icon = { Icon(if (activeTab == 1) Icons.AutoMirrored.Filled.MenuBook else Icons.AutoMirrored.Outlined.MenuBook, contentDescription = strings.navQuran) },
+                                            label = { Text(strings.navQuran, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                            modifier = Modifier.testTag("nav_quran")
+                                        )
+                                        NavigationBarItem(
+                                            selected = activeTab == 2,
+                                            onClick = { navigateToRootTab(2) },
+                                            colors = navItemColors,
+                                            icon = { Icon(if (activeTab == 2) Icons.Filled.LocalLibrary else Icons.Outlined.LocalLibrary, contentDescription = strings.navLibrary) },
+                                            label = { Text(strings.navLibrary, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                            modifier = Modifier.testTag("nav_library")
+                                        )
+                                        NavigationBarItem(
+                                            selected = activeTab == 3,
+                                            onClick = { navigateToRootTab(3) },
+                                            colors = navItemColors,
+                                            icon = { Icon(if (activeTab == 3) Icons.Filled.Explore else Icons.Outlined.Explore, contentDescription = strings.navCompanion) },
+                                            label = { Text(strings.navCompanion, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                            modifier = Modifier.testTag("nav_companion")
+                                        )
+                                        NavigationBarItem(
+                                            selected = activeTab == 4,
+                                            onClick = { navigateToRootTab(4) },
+                                            colors = navItemColors,
+                                            icon = { Icon(if (activeTab == 4) Icons.Filled.AutoAwesome else Icons.Outlined.AutoAwesome, contentDescription = strings.navAssistant) },
+                                            label = { Text(strings.navAssistant, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                            modifier = Modifier.testTag("nav_assistant")
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -425,6 +487,12 @@ fun RafiqAppRoot(
                                 onQuickTasbihPlusOne = {
                                     val nextCount = settings.tasbihCount + 1
                                     viewModel.saveTasbih(nextCount, settings.tasbihTarget, settings.tasbihPhraseIndex)
+                                    if (settings.tasbihVibrate) {
+                                        com.example.util.AndroidCompatHelper.triggerSoberHaptic(
+                                            context,
+                                            isStrong = nextCount % settings.tasbihTarget.coerceAtLeast(1) == 0
+                                        )
+                                    }
                                     if (settings.floatingNotifSoundEnabled && !settings.muteAllNotifications) {
                                         com.example.service.SoberSoundNotifier.playBeep(
                                             context = context,
@@ -630,8 +698,15 @@ fun RafiqAppRoot(
                             onSelectUseArabicIndicNumerals = { viewModel.setUseArabicIndicNumerals(it) },
                             onSelectRiwaya = { viewModel.setActiveRiwaya(it) },
                             onSelectFont = { viewModel.setArabicFont(it) },
+                            onSelectMushafDarkInk = { viewModel.setMushafDarkInkStyle(it) },
                             onSelectCity = { viewModel.setCity(it) },
+                            onSelectMethod = { viewModel.setCalculationMethod(it) },
+                            onSelectKhatmaWird = { viewModel.setKhatmaConfig(wirdPages = it) },
+                            onSelectTasbihTarget = { viewModel.saveTasbih(settings.tasbihCount, it, settings.tasbihPhraseIndex) },
                             onSelectPalette = { viewModel.setThemePalette(it) },
+                            onSelectThemeMode = { viewModel.setThemeMode(it) },
+                            onToggleFloatingNotif = { viewModel.setFloatingNotifEnabled(it) },
+                            onToggleFloatingSound = { viewModel.setFloatingNotifSoundEnabled(it) },
                             onFinish = {
                                 viewModel.setOnboardingCompleted(true)
                                 navigateToRootTab(0)
@@ -756,6 +831,12 @@ fun RafiqAppRoot(
                             onQuickTasbihPlusOne = {
                                 val nextCount = settings.tasbihCount + 1
                                 viewModel.saveTasbih(nextCount, settings.tasbihTarget, settings.tasbihPhraseIndex)
+                                if (settings.tasbihVibrate) {
+                                    com.example.util.AndroidCompatHelper.triggerSoberHaptic(
+                                        context,
+                                        isStrong = nextCount % settings.tasbihTarget.coerceAtLeast(1) == 0
+                                    )
+                                }
                                 if (settings.floatingNotifSoundEnabled && !settings.muteAllNotifications) {
                                     com.example.service.SoberSoundNotifier.playBeep(
                                         context = context,

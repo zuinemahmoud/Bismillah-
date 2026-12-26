@@ -818,6 +818,70 @@ private fun SystemDiagnosticsPanel(
             )
         }
 
+        val compat = remember { com.example.util.AndroidCompatHelper.computeCompatProfile() }
+        val batteryUnrestricted = remember(context) { com.example.util.AndroidCompatHelper.isIgnoringBatteryOptimizations(context) }
+        SettingsCard(
+            title = pickLang(
+                lang,
+                "توافق أندرويد (8.0 إلى أحدث إصدار)",
+                "Compatibilité Android (8.0 à récent)",
+                "Android Compatibility (8.0 to latest)",
+                "Compatibilidad Android (8.0 a reciente)"
+            )
+        ) {
+            DiagnosticRow(
+                label = pickLang(lang, "إصدار النظام المكتشف", "Version Android détectée", "Detected Android version", "Versión Android detectada"),
+                ok = compat.isSupportedRange,
+                statusText = formatLocalizedDigits(
+                    com.example.util.AndroidCompatHelper.compatBadgeLabel(lang, compat.sdkInt),
+                    arabicDigits
+                )
+            )
+            HorizontalDivider()
+            DiagnosticRow(
+                label = pickLang(lang, "النطاق المدعوم بالكامل", "Plage prise en charge", "Full supported range", "Rango compatible"),
+                ok = true,
+                statusText = formatLocalizedDigits(
+                    pickLang(lang, "أندرويد 8.0+ ← 16+", "Android 8.0+ → 16+", "Android 8.0+ → 16+", "Android 8.0+ → 16+"),
+                    arabicDigits
+                )
+            )
+            HorizontalDivider()
+            DiagnosticRow(
+                label = pickLang(lang, "قنوات الإشعارات وتثبيت الودجات", "Canaux d'alerte & widgets épinglés", "Notification channels & widget pinning", "Canales de avisos y widgets"),
+                ok = compat.notificationChannelsSupported,
+                statusText = if (compat.notificationChannelsSupported) {
+                    pickLang(lang, "مفعّل", "Disponible", "Active", "Activo")
+                } else {
+                    pickLang(lang, "وضع التوافق", "Mode compatible", "Legacy mode", "Modo clásico")
+                }
+            )
+            HorizontalDivider()
+            DiagnosticRow(
+                label = pickLang(lang, "استقرار التنبيهات في الخلفية", "Stabilité batterie (Adhan)", "Background battery mode", "Batería en segundo plano"),
+                ok = batteryUnrestricted,
+                statusText = if (batteryUnrestricted) {
+                    pickLang(lang, "مثالي", "Optimal", "Optimal", "Óptimo")
+                } else {
+                    pickLang(lang, "مقيّد جزئيًا", "Optimisé par le système", "System-optimized", "Optimizado")
+                }
+            )
+            OutlinedButton(
+                onClick = { com.example.util.AndroidCompatHelper.openAppNotificationSettings(context) },
+                modifier = Modifier.fillMaxWidth().testTag("diag_open_notif_settings_btn")
+            ) {
+                Text(
+                    pickLang(
+                        lang,
+                        "فتح إعدادات إشعارات التطبيق بالنظام",
+                        "Ouvrir les réglages notifications système",
+                        "Open system notification settings",
+                        "Abrir ajustes de notificaciones del sistema"
+                    )
+                )
+            }
+        }
+
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = {

@@ -162,10 +162,14 @@ object PrayerQuietModeManager {
     }
 
     private fun setInexactSafeAlarm(am: AlarmManager, triggerAtMs: Long, pi: PendingIntent) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
-        } else {
-            am.set(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
+            } else {
+                am.set(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
+            }
+        }.onFailure {
+            runCatching { am.set(AlarmManager.RTC_WAKEUP, triggerAtMs, pi) }
         }
     }
 }

@@ -324,4 +324,40 @@ class ArabicAndWidgetTest {
         val es = com.example.ui.screens.formatHizbFooterLabel(hizb = 5, juz = 3, lang = AppLanguage.ES, arabicDigits = false)
         assertTrue("Expected Spanish Yuz label: $es", es.contains("Yuz") && es.contains("5") && es.contains("3"))
     }
+
+    @Test
+    fun androidCompatProfileCoversAndroid8ThroughRecentVersions() {
+        val api26 = com.example.util.AndroidCompatHelper.computeCompatProfile(26)
+        assertEquals("8.0", api26.marketingVersion)
+        assertTrue(api26.isSupportedRange)
+        assertTrue(api26.notificationChannelsSupported)
+        assertTrue(api26.pinWidgetSupportedApi)
+        assertTrue(api26.vibrationEffectSupported)
+        assertFalse(api26.runtimeNotificationPermissionRequired)
+        assertFalse(api26.vibratorManagerSupported)
+        assertFalse(api26.edgeToEdgeEnforcedByOs)
+
+        val api31 = com.example.util.AndroidCompatHelper.computeCompatProfile(31)
+        assertEquals("12", api31.marketingVersion)
+        assertTrue(api31.vibratorManagerSupported)
+        assertTrue(api31.scopedStorageActive)
+
+        val api33 = com.example.util.AndroidCompatHelper.computeCompatProfile(33)
+        assertEquals("13", api33.marketingVersion)
+        assertTrue(api33.runtimeNotificationPermissionRequired)
+        assertTrue(api33.predictiveBackSupported)
+
+        val api35 = com.example.util.AndroidCompatHelper.computeCompatProfile(35)
+        assertEquals("15", api35.marketingVersion)
+        assertTrue(api35.fgsMediaPlaybackTypeRequired)
+        assertTrue(api35.edgeToEdgeEnforcedByOs)
+
+        val api36 = com.example.util.AndroidCompatHelper.computeCompatProfile(36)
+        assertEquals("16", api36.marketingVersion)
+        assertTrue(api36.isSupportedRange)
+
+        val arBadge = com.example.util.AndroidCompatHelper.compatBadgeLabel(AppLanguage.AR, 35)
+        assertFalse("Arabic compat badge leaked Latin: $arBadge", latinRegex.containsMatchIn(arBadge))
+        assertEquals(8, com.example.ui.screens.ONBOARDING_TOTAL_STEPS)
+    }
 }
