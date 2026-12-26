@@ -1,5 +1,6 @@
 package com.example.util
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -102,6 +103,18 @@ object AndroidCompatHelper {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
         return runCatching {
             AppWidgetManager.getInstance(context).isRequestPinAppWidgetSupported
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Safely requests launcher widget pinning on Android 8.0+ (API 26+) with an explicit
+     * in-method SDK check so Android Lint [NewApi] stays clean for minSdk 24.
+     */
+    fun requestPinAppWidget(context: Context, provider: ComponentName): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        return runCatching {
+            val mgr = AppWidgetManager.getInstance(context)
+            mgr.isRequestPinAppWidgetSupported && mgr.requestPinAppWidget(provider, null, null)
         }.getOrDefault(false)
     }
 

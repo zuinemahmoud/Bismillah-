@@ -81,7 +81,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           cache-disabled: false
-          cache-encryption-key: ''
 
       - name: Set up and verify Android SDK (API 37)
         shell: bash
@@ -225,9 +224,9 @@ jobs:
             local sha_file="${file}.sha512"
             [ -s "$file" ] && [ -s "$sha_file" ] || return 1
             local expected actual
-            expected="$(tr -d ' \r\n' < "$sha_file")"
+            expected="$(awk '{print $1}' "$sha_file" | tr -d ' \r\n')"
             actual="$(sha512sum "$file" | awk '{print $1}')"
-            [ "$expected" = "$actual" ]
+            [ -n "$expected" ] && [ "$expected" = "$actual" ]
           }
 
           for ext in pom jar; do
@@ -291,6 +290,17 @@ jobs:
           set -euo pipefail
           ./gradlew :app:lintDebug --no-daemon
 
+      - name: Upload Android Lint report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bismillah-lint-report
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-debug.txt
+          retention-days: 14
+          if-no-files-found: ignore
+
       - name: Build Debug APK
         shell: bash
         run: |
@@ -324,7 +334,8 @@ jobs:
           [ -x "$AAPT2" ] || { echo "::error::aapt2 not found"; exit 1; }
           APKSIGNER="$(find "${ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
           [ -x "$APKSIGNER" ] || { echo "::error::apksigner not found"; exit 1; }
-          "$APKSIGNER" verify --print-certs "$APK_PATH" | head -n 6
+          CERTS_OUT="$("$APKSIGNER" verify --print-certs "$APK_PATH")"
+          printf '%s\n' "$CERTS_OUT" | sed -n '1,6p'
 
           BADGING_FULL="$("$AAPT2" dump badging "$APK_PATH")"
           printf '%s\n' "$BADGING_FULL" | sed -n '1,10p'
