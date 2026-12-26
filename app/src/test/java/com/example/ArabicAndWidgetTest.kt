@@ -219,4 +219,109 @@ class ArabicAndWidgetTest {
         assertNotNull(circleView.findViewById<Chronometer>(R.id.widget_chronometer))
         assertNotNull(circleView.findViewById<ProgressBar>(R.id.widget_circle_progress))
     }
+
+    @Test
+    fun newNotificationAndMushafDefaultsAreEnabled() {
+        val defaults = UserSettings()
+        assertTrue(defaults.floatingNotifEnabled)
+        assertTrue(defaults.floatingNotifSoundEnabled)
+        assertEquals("soft_chime", defaults.floatingNotifSoundStyle)
+        assertTrue(defaults.mushafDarkInkStyle)
+        assertTrue(defaults.mushafKeepScreenOn)
+    }
+
+    @Test
+    fun soberBeepRespectsMuteToggleAndRingerMode() {
+        val amNormal = android.media.AudioManager.RINGER_MODE_NORMAL
+        val amVibrate = android.media.AudioManager.RINGER_MODE_VIBRATE
+        val amSilent = android.media.AudioManager.RINGER_MODE_SILENT
+
+        assertTrue(com.example.service.SoberSoundNotifier.shouldPlayBeep(false, true, amNormal))
+        assertFalse(com.example.service.SoberSoundNotifier.shouldPlayBeep(true, true, amNormal))
+        assertFalse(com.example.service.SoberSoundNotifier.shouldPlayBeep(false, false, amNormal))
+        assertFalse(com.example.service.SoberSoundNotifier.shouldPlayBeep(false, true, amVibrate))
+        assertFalse(com.example.service.SoberSoundNotifier.shouldPlayBeep(false, true, amSilent))
+    }
+
+    @Test
+    fun floatingNotificationInfersTypeAcrossLanguages() {
+        assertEquals(
+            com.example.ui.components.FloatingNotifType.REMINDER,
+            com.example.ui.components.FloatingNotification.inferNotifType("حان وقت صلاة المغرب")
+        )
+        assertEquals(
+            com.example.ui.components.FloatingNotifType.REMINDER,
+            com.example.ui.components.FloatingNotification.inferNotifType("Rappel de prière : Fajr")
+        )
+        assertEquals(
+            com.example.ui.components.FloatingNotifType.WARNING,
+            com.example.ui.components.FloatingNotification.inferNotifType("تعذر تحميل الملف")
+        )
+        assertEquals(
+            com.example.ui.components.FloatingNotifType.SUCCESS,
+            com.example.ui.components.FloatingNotification.inferNotifType("تم حفظ العلامة المرجعية")
+        )
+        assertEquals(
+            com.example.ui.components.FloatingNotifType.INFO,
+            com.example.ui.components.FloatingNotification.inferNotifType("مرحباً بك في بسم الله")
+        )
+    }
+
+    @Test
+    fun allQuickMenuItemsHaveUniqueKeysAndZeroLatinInArabic() {
+        val items = com.example.ui.components.AllQuickMenuItems
+        assertEquals("Quick menu keys must be unique", items.size, items.map { it.key }.toSet().size)
+        assertTrue("Expected comprehensive hub of 20+ modules", items.size >= 20)
+        items.forEach { item ->
+            val arLabel = item.label(AppLanguage.AR)
+            assertFalse(
+                "QuickMenuItem '${item.key}' leaked Latin in AR: '$arLabel'",
+                latinRegex.containsMatchIn(arLabel)
+            )
+            assertFalse("QuickMenuItem '${item.key}' ES label should not be blank", item.label(AppLanguage.ES).isBlank())
+        }
+    }
+
+    @Test
+    fun smartQuickActionsPrioritizePrayerProximityAndFridayContext() {
+        val prayerSoon = com.example.ui.components.computeSmartQuickActions(
+            com.example.ui.components.FloatingMenuContext(
+                currentRoute = "home",
+                minutesToNextPrayer = 12L,
+                isFriday = false,
+            )
+        )
+        val soonKeys = prayerSoon.map { it.key }
+        assertTrue("Expected prayers/qibla prioritized when prayer is soon: $soonKeys", "prayers" in soonKeys && "qibla" in soonKeys)
+
+        val friday = com.example.ui.components.computeSmartQuickActions(
+            com.example.ui.components.FloatingMenuContext(
+                currentRoute = "home",
+                minutesToNextPrayer = 180L,
+                isFriday = true,
+            )
+        )
+        val fridayKeys = friday.map { it.key }
+        assertTrue("Expected resume_quran prioritized on Friday: $fridayKeys", "resume_quran" in fridayKeys)
+
+        val audioCtx = com.example.ui.components.computeSmartQuickActions(
+            com.example.ui.components.FloatingMenuContext(
+                currentRoute = "radio",
+                minutesToNextPrayer = 180L,
+                hasActiveAudio = true,
+            )
+        )
+        val audioKeys = audioCtx.map { it.key }
+        assertFalse("Current route should not duplicate in smart suggestions: $audioKeys", "radio" in audioKeys)
+    }
+
+    @Test
+    fun hizbFooterLabelFormatsPureArabicAndSpanish() {
+        val ar = com.example.ui.screens.formatHizbFooterLabel(hizb = 5, juz = 3, lang = AppLanguage.AR, arabicDigits = true)
+        assertTrue(ar.contains("٥") && ar.contains("٣"))
+        assertFalse("Hizb footer leaked Latin in AR: $ar", latinRegex.containsMatchIn(ar))
+
+        val es = com.example.ui.screens.formatHizbFooterLabel(hizb = 5, juz = 3, lang = AppLanguage.ES, arabicDigits = false)
+        assertTrue("Expected Spanish Yuz label: $es", es.contains("Yuz") && es.contains("5") && es.contains("3"))
+    }
 }

@@ -227,7 +227,7 @@ fun WidgetGalleryScreen(
         else -> pickLang(lang, "الظهر", "Dhuhr", "Dhuhr", "Dhuhr")
     }
     val nextTimeText = formatLocalizedDigits(
-        if (nextPair != null && prayerTimes != null) prayerTimes.formatTime(nextPair.second) else "12:30",
+        if (nextPair != null) prayerTimes.formatTime(nextPair.second) else "12:30",
         arabicDigits
     )
 

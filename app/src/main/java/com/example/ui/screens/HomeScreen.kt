@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -41,6 +43,24 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VolunteerActivism
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.LocalLibrary
+import androidx.compose.material.icons.outlined.Mosque
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Podcasts
+import androidx.compose.material.icons.outlined.Radio
+import androidx.compose.material.icons.outlined.RecordVoiceOver
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.VolunteerActivism
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -116,6 +136,8 @@ fun HomeScreen(
     onToggleHomeCard: (String, Boolean) -> Unit = { _, _ -> },
     onResetHomeLayout: () -> Unit = {},
     onAskAi: (String) -> Unit = {},
+    onToggleFloatingSound: () -> Unit = {},
+    onQuickTasbihPlusOne: () -> Unit = {},
 ) {
     val s = LocalStrings.current
     var showSearchSheet by remember { mutableStateOf(false) }
@@ -170,25 +192,46 @@ fun HomeScreen(
 
     val activeRiwaya = remember(settings.activeRiwayaId) { RiwayaCatalog.byId(settings.activeRiwayaId) }
 
-    val quickTools = listOf(
-        QuickToolItem("audio_hub", pickLang(lang, "الصوتيات", "Audio", "Audio", "Audio"), Icons.Filled.GraphicEq),
-        QuickToolItem("radio", s.radio, Icons.Filled.Radio),
-        QuickToolItem("library", s.navLibrary, Icons.AutoMirrored.Filled.MenuBook),
-        QuickToolItem("podcasts", pickLang(lang, "البودكاست", "Podcasts", "Podcasts", "Pódcasts"), Icons.Filled.GraphicEq),
-        QuickToolItem("downloads", s.downloads, Icons.Filled.CloudDownload),
-        QuickToolItem("calendar", s.hijriCalendar, Icons.Filled.CalendarMonth),
-        QuickToolItem("learning", pickLang(lang, "التعلّم", "Apprendre", "Learn", "Aprender"), Icons.Filled.School),
-        QuickToolItem("qibla", s.qibla, Icons.Filled.Explore),
-        QuickToolItem("tasbih", s.tasbih, Icons.Filled.TouchApp),
-        QuickToolItem("tafsir", s.tafsir, Icons.AutoMirrored.Filled.MenuBook),
-        QuickToolItem("tajwid", s.tajwid, Icons.Filled.Palette),
-        QuickToolItem("memorization", s.memorization, Icons.Filled.RecordVoiceOver),
-        QuickToolItem("encyclopedia", pickLang(lang, "الموسوعة", "Encyclopédie", "Encyclopedia", "Enciclopedia"), Icons.Filled.Star),
-        QuickToolItem("asma", s.asmaUlHusna, Icons.Filled.Star),
-        QuickToolItem("zakat", s.zakat, Icons.Filled.Calculate),
-        QuickToolItem("mosques", s.mosques, Icons.Filled.Mosque),
-        QuickToolItem("prayer", s.prayerTimes, Icons.Filled.VolunteerActivism),
-    )
+    var expandAllModules by remember { mutableStateOf(false) }
+    val goldAccent = Color(0xFFC9A23F)
+
+    val quickTools = remember(lang, s) {
+        listOf(
+            QuickToolItem("audio_hub", pickLang(lang, "الصوتيات", "Audio", "Audio", "Audio"), Icons.Outlined.Headphones),
+            QuickToolItem("radio", s.radio, Icons.Outlined.Radio),
+            QuickToolItem("library", s.navLibrary, Icons.Outlined.LocalLibrary),
+            QuickToolItem("podcasts", pickLang(lang, "البودكاست", "Podcasts", "Podcasts", "Pódcasts"), Icons.Outlined.Podcasts),
+            QuickToolItem("downloads", s.downloads, Icons.Outlined.CloudDownload),
+            QuickToolItem("calendar", s.hijriCalendar, Icons.Outlined.CalendarMonth),
+            QuickToolItem("learning", pickLang(lang, "التعلّم", "Apprendre", "Learn", "Aprender"), Icons.Outlined.School),
+            QuickToolItem("qibla", s.qibla, Icons.Outlined.Explore),
+            QuickToolItem("tasbih", s.tasbih, Icons.Outlined.TouchApp),
+            QuickToolItem("adhkar", pickLang(lang, "الأذكار", "Adhkar", "Adhkar", "Adhkar"), Icons.Outlined.VolunteerActivism),
+            QuickToolItem("tajwid", s.tajwid, Icons.Outlined.Palette),
+            QuickToolItem("memorization", s.memorization, Icons.Outlined.RecordVoiceOver),
+            QuickToolItem("encyclopedia", pickLang(lang, "الموسوعة", "Encyclopédie", "Encyclopedia", "Enciclopedia"), Icons.Outlined.GraphicEq),
+            QuickToolItem("asma", s.asmaUlHusna, Icons.Outlined.StarOutline),
+            QuickToolItem("zakat", s.zakat, Icons.Outlined.Calculate),
+            QuickToolItem("mosques", s.mosques, Icons.Outlined.Mosque),
+            QuickToolItem("prayer", s.prayerTimes, Icons.Outlined.VolunteerActivism),
+            QuickToolItem("widgets", pickLang(lang, "الودجات", "Widgets", "Widgets", "Widgets"), Icons.Outlined.Widgets),
+            QuickToolItem("faqih", pickLang(lang, "الفقيه", "Al-Faqih", "Al-Faqih", "Al-Faqih"), Icons.Outlined.AutoAwesome),
+            QuickToolItem("settings", s.settings, Icons.Filled.Settings),
+        )
+    }
+
+    val dailyVerses = remember {
+        listOf(
+            Triple(2, 286, "لَا يُكَلِّفُ اللَّهُ نَفْسًا إِلَّا وُسْعَهَا"),
+            Triple(13, 28, "أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ"),
+            Triple(94, 5, "فَإِنَّ مَعَ الْعُسْرِ يُسْرًا ﴿٥﴾ إِنَّ مَعَ الْعُسْرِ يُسْرًا"),
+            Triple(3, 8, "رَبَّنَا لَا تُزِغْ قُلُوبَنَا بَعْدَ إِذْ هَدَيْتَنَا وَهَبْ لَنَا مِن لَّدُنكَ رَحْمَةً"),
+            Triple(2, 152, "فَاذْكُرُونِي أَذْكُرْكُمْ وَاشْكُرُوا لِي وَلَا تَكْفُرُونِ"),
+            Triple(39, 53, "لَا تَقْنَطُوا مِن رَّحْمَةِ اللَّهِ إِنَّ اللَّهَ يَغْفِرُ الذُّنُوبَ جَمِيعًا"),
+            Triple(65, 3, "وَمَن يَتَوَكَّلْ عَلَى اللَّهِ فَهُوَ حَسْبُهُ"),
+        )
+    }
+    val verseOfDay = dailyVerses[dayOfYear % dailyVerses.size]
 
     LazyColumn(
         modifier = Modifier
@@ -214,6 +257,20 @@ fun HomeScreen(
                         text = s.appName,
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+                IconButton(
+                    onClick = onToggleFloatingSound,
+                    modifier = Modifier.testTag("home_beep_toggle_btn")
+                ) {
+                    Icon(
+                        imageVector = if (settings.floatingNotifSoundEnabled && !settings.muteAllNotifications) {
+                            Icons.AutoMirrored.Outlined.VolumeUp
+                        } else {
+                            Icons.AutoMirrored.Outlined.VolumeOff
+                        },
+                        contentDescription = pickLang(lang, "صوت التنبيهات الهادئ", "Bip des notifications", "Notification beep", "Sonido de avisos"),
+                        tint = if (settings.floatingNotifSoundEnabled && !settings.muteAllNotifications) goldAccent else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 IconButton(
@@ -892,49 +949,191 @@ fun HomeScreen(
             }
         }
 
-        // Quick Tools Carousel
+        // Expandable Sober Monochrome Grid covering ALL 20 app modules
                 "tools" -> if (settings.homeShowTools) item(key = "card_tools") {
-            SectionTitleRow(title = s.quickTools)
+            val visibleTools = if (expandAllModules) quickTools else quickTools.take(8)
+            SectionTitleRow(
+                title = pickLang(lang, "أبواب التطبيق", "Tous les modules", "All Modules", "Todos los módulos"),
+                actionLabel = if (expandAllModules) {
+                    pickLang(lang, "عرض أقل", "Réduire", "Show less", "Ver menos")
+                } else {
+                    pickLang(lang, "عرض الكل (${fmt(quickTools.size.toString())})", "Tout (${quickTools.size})", "All (${quickTools.size})", "Todo (${quickTools.size})")
+                },
+                onAction = { expandAllModules = !expandAllModules }
+            )
             Spacer(Modifier.height(8.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(quickTools, key = { it.id }) { tool ->
-                    Surface(
-                        modifier = Modifier
-                            .width(92.dp)
-                            .clickable { onNavigateRoute(tool.id) }
-                            .testTag("quick_tool_${tool.id}"),
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                visibleTools.chunked(4).forEach { rowTools ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(vertical = 14.dp, horizontal = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Box(
+                        rowTools.forEach { tool ->
+                            Surface(
                                 modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
-                                contentAlignment = Alignment.Center
+                                    .weight(1f)
+                                    .clickable { onNavigateRoute(tool.id) }
+                                    .testTag("quick_tool_${tool.id}"),
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
                             ) {
-                                Icon(
-                                    imageVector = tool.icon,
-                                    contentDescription = tool.label,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                                Column(
+                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(goldAccent.copy(alpha = 0.12f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = tool.icon,
+                                            contentDescription = tool.label,
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = tool.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
-                            Text(
-                                text = tool.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        }
+                        repeat(4 - rowTools.size) {
+                            Spacer(Modifier.weight(1f))
                         }
                     }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            // Quick Interactive Tasbih Strip + Daily Companion Pulse side-by-side
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onQuickTasbihPlusOne() }
+                        .testTag("home_quick_tasbih_card"),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(0.7.dp, goldAccent.copy(alpha = 0.4f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Outlined.TouchApp, contentDescription = null, tint = goldAccent, modifier = Modifier.size(18.dp))
+                            Text(
+                                pickLang(lang, "تسبيح سريع", "Tasbih rapide", "Quick Tasbih", "Tasbih rápido"),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = goldAccent,
+                                maxLines = 1
+                            )
+                        }
+                        val target = settings.tasbihTarget.coerceAtLeast(1)
+                        val cycleCount = settings.tasbihCount % target
+                        Text(
+                            text = fmt("$cycleCount / $target"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        LinearProgressIndicator(
+                            progress = { (cycleCount.toFloat() / target.toFloat()).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)),
+                            color = goldAccent,
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                        )
+                    }
+                }
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onNavigateRoute("adhkar") }
+                        .testTag("home_companion_pulse_card"),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Outlined.VolunteerActivism, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                            Text(
+                                pickLang(lang, "رفيق السنن", "Compagnon", "Sunnah Pulse", "Compañero"),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1
+                            )
+                        }
+                        val pDone = settings.dailyPrayersChecked.size
+                        val tDone = settings.dailyTasksChecked.size
+                        Text(
+                            text = fmt(pickLang(lang, "الصلوات $pDone/5 · مهام $tDone", "Prières $pDone/5 · $tDone tâches", "Prayers $pDone/5 · $tDone done", "Oraciones $pDone/5 · $tDone")),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        LinearProgressIndicator(
+                            progress = { (pDone / 5f).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            // Verse of Reflection Card (authentic Quranic ayah, pure AR default, direct Mushaf & Al-Faqih actions)
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenQuranReader(verseOfDay.first, verseOfDay.second) }
+                    .testTag("home_verse_of_reflection_card"),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(0.8.dp, goldAccent.copy(alpha = 0.45f))
+            ) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = pickLang(lang, "آية للتأمل", "Verset du jour", "Verse of Reflection", "Aleya del día"),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = goldAccent
+                        )
+                        val vSurah = QuranCatalog.surahByNumber(verseOfDay.first)
+                        val vRef = if (lang == AppLanguage.AR) "${vSurah?.nameArabic ?: ""} · ${verseOfDay.first}:${verseOfDay.second}"
+                        else "${vSurah?.nameLatin ?: ""} ${verseOfDay.first}:${verseOfDay.second}"
+                        ProvenancePill(text = fmt(vRef))
+                    }
+                    ArabicQuranText(
+                        text = verseOfDay.third,
+                        fontSizeOverrideSp = 22f,
+                        fontFamilyOverride = com.example.ui.theme.AmiriQuranFamily,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
                 }
             }
         }
@@ -993,13 +1192,13 @@ fun HomeScreen(
             }
         }
 
-        // Hadith of the day
+        // Hadith of the day (styled after Salaat First dark & antique-gold Hadith card)
                 "hadith" -> if (settings.homeShowHadith) item(key = "card_hadith") {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+                border = BorderStroke(0.8.dp, goldAccent.copy(alpha = 0.35f))
             ) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -1011,13 +1210,14 @@ fun HomeScreen(
                             text = s.hadithOfDay,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = goldAccent
                         )
                         ProvenancePill(text = hadithOfDay.gradingLabel(lang))
                     }
                     ArabicQuranText(
-                        text = hadithOfDay.arabic,
-                        fontSizeOverrideSp = 21f
+                        text = "«${hadithOfDay.arabic}»",
+                        fontSizeOverrideSp = 21f,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
                     if (lang != AppLanguage.AR) {
                         Text(
@@ -1029,8 +1229,9 @@ fun HomeScreen(
                     Text(
                         text = "${hadithOfDay.collectionLabel(lang)} · ${hadithOfDay.referenceLabel(lang, arabicDigits)}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.secondary,
-                        fontWeight = FontWeight.SemiBold
+                        color = goldAccent,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
                     )
                 }
             }

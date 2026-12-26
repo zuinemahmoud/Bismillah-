@@ -1390,6 +1390,21 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     fun setOnboardingCompleted(done: Boolean) = viewModelScope.launch { prefs.setOnboardingCompleted(done) }
     fun setFloatingMenuEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setFloatingMenuEnabled(enabled) }
     fun setFloatingMenuShortcuts(keys: Set<String>) = viewModelScope.launch { prefs.setFloatingMenuShortcuts(keys) }
+    fun setFloatingNotifEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setFloatingNotifEnabled(enabled) }
+    fun setFloatingNotifSoundEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setFloatingNotifSoundEnabled(enabled) }
+    fun setFloatingNotifSoundStyle(styleKey: String) = viewModelScope.launch { prefs.setFloatingNotifSoundStyle(styleKey) }
+    fun setMushafDarkInkStyle(enabled: Boolean) = viewModelScope.launch { prefs.setMushafDarkInkStyle(enabled) }
+    fun setMushafKeepScreenOn(enabled: Boolean) = viewModelScope.launch { prefs.setMushafKeepScreenOn(enabled) }
+    fun recordRecentQuickRoute(route: String) = viewModelScope.launch { prefs.recordRecentQuickRoute(route) }
+    fun previewSoberBeep(styleKey: String = settings.value.floatingNotifSoundStyle) {
+        com.example.service.SoberSoundNotifier.playBeep(
+            context = getApplication(),
+            kind = com.example.service.SoberBeepKind.fromKey(styleKey),
+            muteAllNotifications = settings.value.muteAllNotifications,
+            floatingNotifSoundEnabled = true,
+            forcePreview = true,
+        )
+    }
     fun updateQuietMode(enabled: Boolean? = null, durationMin: Int? = null, useDnd: Boolean? = null) = viewModelScope.launch {
         prefs.setQuietModeConfig(enabled = enabled, durationMin = durationMin, useDnd = useDnd)
     }

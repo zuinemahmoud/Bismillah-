@@ -174,6 +174,13 @@ data class UserSettings(
     val khatmaTotalSeconds: Long = 0L,
     val khatmaReminderHour: Int = 9,
     val khatmaReminderMin: Int = 0,
+    // Floating notifications with sober beep & El-Mohafez Mushaf options & Smart quick menu memory
+    val floatingNotifEnabled: Boolean = true,
+    val floatingNotifSoundEnabled: Boolean = true,
+    val floatingNotifSoundStyle: String = "soft_chime",
+    val mushafDarkInkStyle: Boolean = true,
+    val mushafKeepScreenOn: Boolean = true,
+    val recentQuickRoutesCsv: String = "",
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -326,6 +333,12 @@ class UserPreferencesRepository(private val context: Context) {
         val KHATMA_TOTAL_SECONDS = longPreferencesKey("khatma_total_seconds")
         val KHATMA_REMINDER_HOUR = intPreferencesKey("khatma_reminder_hour")
         val KHATMA_REMINDER_MIN = intPreferencesKey("khatma_reminder_min")
+        val FLOATING_NOTIF_ENABLED = booleanPreferencesKey("floating_notif_enabled")
+        val FLOATING_NOTIF_SOUND_ENABLED = booleanPreferencesKey("floating_notif_sound_enabled")
+        val FLOATING_NOTIF_SOUND_STYLE = stringPreferencesKey("floating_notif_sound_style")
+        val MUSHAF_DARK_INK_STYLE = booleanPreferencesKey("mushaf_dark_ink_style")
+        val MUSHAF_KEEP_SCREEN_ON = booleanPreferencesKey("mushaf_keep_screen_on")
+        val RECENT_QUICK_ROUTES_CSV = stringPreferencesKey("recent_quick_routes_csv")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { p ->
@@ -489,6 +502,12 @@ class UserPreferencesRepository(private val context: Context) {
             khatmaTotalSeconds = (p[Keys.KHATMA_TOTAL_SECONDS] ?: 0L).coerceAtLeast(0L),
             khatmaReminderHour = (p[Keys.KHATMA_REMINDER_HOUR] ?: 9).coerceIn(0, 23),
             khatmaReminderMin = (p[Keys.KHATMA_REMINDER_MIN] ?: 0).coerceIn(0, 59),
+            floatingNotifEnabled = p[Keys.FLOATING_NOTIF_ENABLED] ?: true,
+            floatingNotifSoundEnabled = p[Keys.FLOATING_NOTIF_SOUND_ENABLED] ?: true,
+            floatingNotifSoundStyle = p[Keys.FLOATING_NOTIF_SOUND_STYLE] ?: "soft_chime",
+            mushafDarkInkStyle = p[Keys.MUSHAF_DARK_INK_STYLE] ?: true,
+            mushafKeepScreenOn = p[Keys.MUSHAF_KEEP_SCREEN_ON] ?: true,
+            recentQuickRoutesCsv = p[Keys.RECENT_QUICK_ROUTES_CSV] ?: "",
         )
     }
 
@@ -515,6 +534,29 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setFloatingMenuEnabled(enabled: Boolean) = context.dataStore.edit { it[Keys.FLOATING_MENU_ENABLED] = enabled }
     suspend fun setFloatingMenuShortcuts(keys: Set<String>) = context.dataStore.edit {
         it[Keys.FLOATING_MENU_SHORTCUTS] = keys.joinToString(",")
+    }
+    suspend fun setFloatingNotifEnabled(enabled: Boolean) = context.dataStore.edit {
+        it[Keys.FLOATING_NOTIF_ENABLED] = enabled
+    }
+    suspend fun setFloatingNotifSoundEnabled(enabled: Boolean) = context.dataStore.edit {
+        it[Keys.FLOATING_NOTIF_SOUND_ENABLED] = enabled
+    }
+    suspend fun setFloatingNotifSoundStyle(styleKey: String) = context.dataStore.edit {
+        it[Keys.FLOATING_NOTIF_SOUND_STYLE] = styleKey
+    }
+    suspend fun setMushafDarkInkStyle(enabled: Boolean) = context.dataStore.edit {
+        it[Keys.MUSHAF_DARK_INK_STYLE] = enabled
+    }
+    suspend fun setMushafKeepScreenOn(enabled: Boolean) = context.dataStore.edit {
+        it[Keys.MUSHAF_KEEP_SCREEN_ON] = enabled
+    }
+    suspend fun recordRecentQuickRoute(route: String) = context.dataStore.edit { p ->
+        val clean = route.trim()
+        if (clean.isBlank()) return@edit
+        val existing = p[Keys.RECENT_QUICK_ROUTES_CSV]
+            ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() && it != clean }
+            ?: emptyList()
+        p[Keys.RECENT_QUICK_ROUTES_CSV] = (listOf(clean) + existing).take(8).joinToString(",")
     }
     suspend fun setQuietModeConfig(
         enabled: Boolean? = null,
@@ -899,6 +941,11 @@ class UserPreferencesRepository(private val context: Context) {
         if (p.has("lastPage")) prefs[Keys.LAST_PAGE] = p.optInt("lastPage", 1).coerceIn(1, 604)
         if (p.has("useArabicIndicNumerals")) prefs[Keys.USE_ARABIC_INDIC_NUMERALS] = p.optBoolean("useArabicIndicNumerals", false)
         if (p.has("muteAllNotifications")) prefs[Keys.MUTE_ALL_NOTIFICATIONS] = p.optBoolean("muteAllNotifications", false)
+        if (p.has("floatingNotifEnabled")) prefs[Keys.FLOATING_NOTIF_ENABLED] = p.optBoolean("floatingNotifEnabled", true)
+        if (p.has("floatingNotifSoundEnabled")) prefs[Keys.FLOATING_NOTIF_SOUND_ENABLED] = p.optBoolean("floatingNotifSoundEnabled", true)
+        if (p.has("floatingNotifSoundStyle")) prefs[Keys.FLOATING_NOTIF_SOUND_STYLE] = p.optString("floatingNotifSoundStyle", "soft_chime")
+        if (p.has("mushafDarkInkStyle")) prefs[Keys.MUSHAF_DARK_INK_STYLE] = p.optBoolean("mushafDarkInkStyle", true)
+        if (p.has("mushafKeepScreenOn")) prefs[Keys.MUSHAF_KEEP_SCREEN_ON] = p.optBoolean("mushafKeepScreenOn", true)
     }
 
     companion object {

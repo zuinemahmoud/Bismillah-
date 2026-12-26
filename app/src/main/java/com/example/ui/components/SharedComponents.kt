@@ -73,9 +73,17 @@ fun Int.formatLocalized(useArabicIndic: Boolean): String =
  * Builds an AnnotatedString with optional indicative Tajwid letter coloring
  * (Qalqala, Ghunna on doubled Nun/Mim, Madd al-laazim/muttasil signs).
  */
-fun formatArabicWithTajwid(text: String, enabled: Boolean): AnnotatedString {
+fun formatArabicWithTajwid(
+    text: String,
+    enabled: Boolean,
+    darkInkTealStyle: Boolean = false,
+): AnnotatedString {
     if (!enabled) return AnnotatedString(text)
     val qalqalaLetters = setOf('ق', 'ط', 'ب', 'ج', 'د')
+    // El-Mohafez dark-ink palette uses calm serene teal/gold accents for crisp legibility on obsidian ink
+    val ghunnaColor = if (darkInkTealStyle) Color(0xFF43C6B9) else TajwidGhunna
+    val qalqalaColor = if (darkInkTealStyle) Color(0xFF39B2A8) else TajwidQalqala
+    val maddColor = if (darkInkTealStyle) Color(0xFFE0B454) else TajwidMadd
     return buildAnnotatedString {
         append(text)
         var i = 0
@@ -86,15 +94,15 @@ fun formatArabicWithTajwid(text: String, enabled: Boolean): AnnotatedString {
             // Shaddah on Nun or Mim => Ghunna
             if ((ch == 'ن' || ch == 'م') && (next == '\u0651' || next2 == '\u0651')) {
                 val end = (i + 3).coerceAtMost(text.length)
-                addStyle(SpanStyle(color = TajwidGhunna), i, end)
+                addStyle(SpanStyle(color = ghunnaColor), i, end)
             }
             // Sukun on Qalqala letters
             if (ch in qalqalaLetters && next == '\u0652') {
-                addStyle(SpanStyle(color = TajwidQalqala), i, (i + 2).coerceAtMost(text.length))
+                addStyle(SpanStyle(color = qalqalaColor), i, (i + 2).coerceAtMost(text.length))
             }
             // Maddah sign
             if (ch == '\u0653' || ch == 'آ' || ch == '\u0670') {
-                addStyle(SpanStyle(color = TajwidMadd), (i - 1).coerceAtLeast(0), (i + 1).coerceAtMost(text.length))
+                addStyle(SpanStyle(color = maddColor), (i - 1).coerceAtLeast(0), (i + 1).coerceAtMost(text.length))
             }
             i++
         }
@@ -110,8 +118,11 @@ fun ArabicQuranText(
     text: String,
     ayahNumber: Int? = null,
     tajwidEnabled: Boolean = false,
+    darkInkTealStyle: Boolean = false,
     textAlign: TextAlign = TextAlign.Right,
     fontSizeOverrideSp: Float? = null,
+    textColorOverride: Color? = null,
+    fontFamilyOverride: androidx.compose.ui.text.font.FontFamily? = null,
     modifier: Modifier = Modifier,
 ) {
     val visuals = LocalReadingVisuals.current
@@ -124,12 +135,12 @@ fun ArabicQuranText(
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Text(
-            text = formatArabicWithTajwid(display, tajwidEnabled),
-            fontFamily = visuals.arabicFontChoice.toFontFamily(),
+            text = formatArabicWithTajwid(display, tajwidEnabled, darkInkTealStyle),
+            fontFamily = fontFamilyOverride ?: visuals.arabicFontChoice.toFontFamily(),
             fontSize = fontSizeSp.sp,
             lineHeight = (fontSizeSp * visuals.lineHeightMultiplier).sp,
             textAlign = textAlign,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = textColorOverride ?: MaterialTheme.colorScheme.onSurface,
             modifier = modifier.fillMaxWidth()
         )
     }

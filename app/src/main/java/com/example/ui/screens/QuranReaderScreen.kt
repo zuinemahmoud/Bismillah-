@@ -60,6 +60,7 @@ import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.AlertDialog
@@ -177,6 +178,7 @@ fun QuranReaderScreen(
     var showIndexDrawer by remember { mutableStateOf(false) }
     var showUserLog by remember { mutableStateOf(false) }
     var showMainMenu by remember { mutableStateOf(false) }
+    var showOptionsSheet by remember { mutableStateOf(false) }
     var jumpRequestPage by remember { mutableStateOf<Int?>(null) }
     var jumpRequestTick by remember { mutableIntStateOf(0) }
     var showTranslationsPanel by remember { mutableStateOf(settings.showTranslationFr || settings.showTranslationEn) }
@@ -226,8 +228,14 @@ fun QuranReaderScreen(
         }
     }
 
+    // Keep screen awake while reading if enabled
+    LaunchedEffect(settings.mushafKeepScreenOn) {
+        view.keepScreenOn = settings.mushafKeepScreenOn
+    }
+
     DisposableEffect(Unit) {
         onDispose {
+            view.keepScreenOn = false
             onFullscreenChanged(false)
             activity?.window?.let { win ->
                 WindowCompat.getInsetsController(win, view).show(WindowInsetsCompat.Type.systemBars())
@@ -254,17 +262,23 @@ fun QuranReaderScreen(
         }
     }
 
+    val useDarkMushafChrome = mushafMode && settings.mushafDarkInkStyle
+    val readerBgColor = if (useDarkMushafChrome) androidx.compose.ui.graphics.Color(0xFF0A0B0D) else MaterialTheme.colorScheme.background
+    val topBarBgColor = if (useDarkMushafChrome) androidx.compose.ui.graphics.Color(0xFF101114) else MaterialTheme.colorScheme.surfaceContainerLow
+    val topBarInkColor = if (useDarkMushafChrome) androidx.compose.ui.graphics.Color(0xFFEBE6D9) else MaterialTheme.colorScheme.onSurface
+    val goldAccent = androidx.compose.ui.graphics.Color(0xFFD4AA49)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(readerBgColor)
     ) {
     Column(modifier = Modifier.fillMaxSize()) {
         // Top reader bar (hidden in immersive fullscreen)
         if (!isFullscreen) {
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            tonalElevation = 2.dp
+            color = topBarBgColor,
+            tonalElevation = if (useDarkMushafChrome) 0.dp else 2.dp
         ) {
             Column {
                 Row(
@@ -274,42 +288,41 @@ fun QuranReaderScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("reader_back_btn")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = pickLang(settings.language, "رجوع", "Retour", "Back", "Volver"))
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = pickLang(settings.language, "رجوع", "Retour", "Back", "Volver"),
+                            tint = if (useDarkMushafChrome) goldAccent else topBarInkColor
+                        )
                     }
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (useDarkMushafChrome) androidx.compose.ui.graphics.Color(0xFF1B1D22) else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
+                        border = if (useDarkMushafChrome) BorderStroke(0.6.dp, goldAccent.copy(alpha = 0.35f)) else null,
                         modifier = Modifier
                             .weight(1f)
                             .clickable { showIndexDrawer = true }
                             .testTag("reader_index_pill")
                     ) {
-                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
                             val pageLabelNum = formatLocalizedDigits(activeMushafPage.toString(), settings.useArabicIndicNumerals)
                             val surahNumDisp = formatLocalizedDigits(surah.number.toString(), settings.useArabicIndicNumerals)
                             Text(
                                 text = if (settings.language == AppLanguage.AR) "$surahNumDisp- ${surah.nameArabic} ﴿$pageLabelNum﴾" else "$surahNumDisp. ${surah.nameLatin} · ${surah.nameArabic}",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
+                                color = topBarInkColor,
                                 maxLines = 1
                             )
                             Text(
                                 text = "${s.juzLabel} ${formatLocalizedDigits(surah.startJuz.toString(), settings.useArabicIndicNumerals)} · ${s.hizbLabel} ${formatLocalizedDigits(surah.startHizb.toString(), settings.useArabicIndicNumerals)} · ${s.pageLabel} $pageLabelNum",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (useDarkMushafChrome) goldAccent.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1
                             )
                         }
-                    }
-                    IconButton(
-                        onClick = { showIndexDrawer = true },
-                        modifier = Modifier.testTag("reader_index_btn")
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.FormatListBulleted,
-                            contentDescription = pickLang(settings.language, "فهرس السور والأجزاء", "Index sourates & Juz", "Surah & Juz Index", "Índice de Suras y Yuz"),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
                     }
                     IconButton(
                         onClick = { showUserLog = true },
@@ -318,7 +331,17 @@ fun QuranReaderScreen(
                         Icon(
                             Icons.Outlined.Person,
                             contentDescription = pickLang(settings.language, "سجل المستخدم", "Journal de lecture", "User Log", "Registro de lectura"),
-                            tint = MaterialTheme.colorScheme.secondary
+                            tint = if (useDarkMushafChrome) goldAccent else MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                    IconButton(
+                        onClick = { showOptionsSheet = true },
+                        modifier = Modifier.testTag("reader_options_btn")
+                    ) {
+                        Icon(
+                            Icons.Filled.Tune,
+                            contentDescription = pickLang(settings.language, "إعدادات المصحف", "Options Mushaf", "Mushaf Options", "Opciones Mushaf"),
+                            tint = if (useDarkMushafChrome) topBarInkColor else MaterialTheme.colorScheme.primary
                         )
                     }
                     IconButton(
@@ -328,7 +351,7 @@ fun QuranReaderScreen(
                         Icon(
                             Icons.Filled.Menu,
                             contentDescription = pickLang(settings.language, "القائمة الرئيسية", "Menu principal", "Main Menu", "Menú principal"),
-                            tint = MaterialTheme.colorScheme.onSurface
+                            tint = topBarInkColor
                         )
                     }
                 }
@@ -584,6 +607,7 @@ fun QuranReaderScreen(
                         viewModel.markReadingProgress(first.surahNumber, first.ayahNumber, page)
                     }
                 },
+                onOpenRiwayaSheet = { showRiwayaSheet = true },
                 externalJumpPage = jumpRequestPage,
                 externalJumpTick = jumpRequestTick,
             )
@@ -1482,6 +1506,35 @@ fun QuranReaderScreen(
             },
             onNavigateRoute = { route -> onNavigateRoute(route) },
             onDismiss = { showMainMenu = false }
+        )
+    }
+
+    if (showOptionsSheet) {
+        ElMohafezOptionsSheet(
+            settings = settings,
+            mushafMode = mushafMode,
+            hifzMaskLevel = hifzMaskLevel,
+            onSetMushafMode = { enabled ->
+                mushafMode = enabled
+                viewModel.setMushafModeEnabled(enabled)
+            },
+            onSetDarkInkStyle = { viewModel.setMushafDarkInkStyle(it) },
+            onSetArabicFont = { viewModel.setArabicFont(it) },
+            onSetArabicFontSize = { viewModel.setArabicFontSize(it) },
+            onSetLineHeight = { viewModel.setLineHeightMultiplier(it) },
+            onSetTajwid = { viewModel.setTajwidColors(it) },
+            onSetTranslationFr = { viewModel.setShowTranslationFr(it) },
+            onSetTranslationEn = { viewModel.setShowTranslationEn(it) },
+            onSetHifzMaskLevel = { lvl ->
+                hifzMaskLevel = lvl
+                revealedInteractive.clear()
+            },
+            onSetRepeat = { target, pause -> viewModel.setQuranRepeat(target, pause) },
+            onSetAutoScroll = { viewModel.setAutoScroll(it) },
+            onSetKeepScreenOn = { viewModel.setMushafKeepScreenOn(it) },
+            onSetOrientation = { viewModel.setReaderOrientation(it) },
+            onOpenRiwayaSheet = { showRiwayaSheet = true },
+            onDismiss = { showOptionsSheet = false }
         )
     }
 }

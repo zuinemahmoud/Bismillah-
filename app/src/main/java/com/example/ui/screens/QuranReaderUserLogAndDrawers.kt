@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LocalLibrary
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -572,7 +571,7 @@ fun ElMohafezUserLogSheet(
                             items(history.take(30), key = { "hist_${it.id}" }) { h ->
                                 val meta = QuranCatalog.surahByNumber(h.surahNumber)
                                 val timeStr = remember(h.timestamp, lang, arabicDigits) {
-                                    val loc = Locale(lang.code)
+                                    val loc = Locale.forLanguageTag(lang.code)
                                     formatLocalizedDigits(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, loc).format(Date(h.timestamp)), arabicDigits)
                                 }
                                 Surface(
@@ -644,7 +643,7 @@ fun ElMohafezMainMenuSheet(
                 onDismiss()
                 onOpenQuranHub()
             }
-            MenuSheetRow(Icons.Filled.MenuBook, pickLang(lang, "المصاحف والروايات", "Riwāyāt & Éditions", "Mushaf & Riwayat", "Mushaf y Riwayat")) {
+            MenuSheetRow(Icons.AutoMirrored.Filled.MenuBook, pickLang(lang, "المصاحف والروايات", "Riwāyāt & Éditions", "Mushaf & Riwayat", "Mushaf y Riwayat")) {
                 onDismiss()
                 onOpenRiwayaSheet()
             }

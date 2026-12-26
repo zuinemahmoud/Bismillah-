@@ -158,11 +158,32 @@ fun RafiqAppRoot(
     val toastMsg by viewModel.toastMessage.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
+    var activeFloatingNotif by remember { mutableStateOf<com.example.ui.components.FloatingNotification?>(null) }
     LaunchedEffect(toastMsg) {
-        toastMsg?.let {
-            snackbarHostState.showSnackbar(
-                com.example.i18n.convertDigits(it, settings.useArabicIndicNumerals)
-            )
+        toastMsg?.let { raw ->
+            val formatted = com.example.i18n.convertDigits(raw, settings.useArabicIndicNumerals)
+            val notifType = com.example.ui.components.FloatingNotification.inferNotifType(raw)
+            if (settings.floatingNotifEnabled) {
+                activeFloatingNotif = com.example.ui.components.FloatingNotification(
+                    message = formatted,
+                    type = notifType,
+                    playSound = settings.floatingNotifSoundEnabled
+                )
+                if (settings.floatingNotifSoundEnabled && !settings.muteAllNotifications) {
+                    val soundKind = when (notifType) {
+                        com.example.ui.components.FloatingNotifType.INFO -> com.example.service.SoberBeepKind.fromKey(settings.floatingNotifSoundStyle)
+                        else -> notifType.toBeepKind()
+                    }
+                    com.example.service.SoberSoundNotifier.playBeep(
+                        context = context,
+                        kind = soundKind,
+                        muteAllNotifications = settings.muteAllNotifications,
+                        floatingNotifSoundEnabled = settings.floatingNotifSoundEnabled,
+                    )
+                }
+            } else {
+                snackbarHostState.showSnackbar(formatted)
+            }
             viewModel.clearMessage()
         }
     }
@@ -202,7 +223,12 @@ fun RafiqAppRoot(
     }
 
     fun navigateRoute(route: String) {
+        if (route !in setOf("home", "settings")) {
+            viewModel.recordRecentQuickRoute(route)
+        }
         when (route) {
+            "home" -> navigateToRootTab(0)
+            "resume_quran" -> activeScreen = ActiveScreen.QuranReader(settings.lastSurah, settings.lastAyah)
             "qibla" -> activeScreen = ActiveScreen.Prayer(startOnQibla = true)
             "prayer" -> activeScreen = ActiveScreen.Prayer(startOnQibla = false)
             "downloads" -> activeScreen = ActiveScreen.Downloads
@@ -379,6 +405,49 @@ fun RafiqAppRoot(
                                 onAskAi = { q ->
                                     viewModel.askAi(q)
                                     navigateToRootTab(4)
+                                },
+                                onToggleFloatingSound = {
+                                    val next = !settings.floatingNotifSoundEnabled
+                                    viewModel.setFloatingNotifSoundEnabled(next)
+                                    if (next) {
+                                        viewModel.previewSoberBeep()
+                                    }
+                                    viewModel.showMessage(
+                                        com.example.i18n.pickLang(
+                                            settings.language,
+                                            if (next) "تم تفعيل صوت التنبيهات الهادئ." else "تم كتم صوت التنبيهات.",
+                                            if (next) "Bip discret des notifications activé." else "Son des notifications coupé.",
+                                            if (next) "Sober notification beep enabled." else "Notification beep muted.",
+                                            if (next) "Aviso sonoro discreto activado." else "Sonido de avisos silenciado."
+                                        )
+                                    )
+                                },
+                                onQuickTasbihPlusOne = {
+                                    val nextCount = settings.tasbihCount + 1
+                                    viewModel.saveTasbih(nextCount, settings.tasbihTarget, settings.tasbihPhraseIndex)
+                                    if (settings.floatingNotifSoundEnabled && !settings.muteAllNotifications) {
+                                        com.example.service.SoberSoundNotifier.playBeep(
+                                            context = context,
+                                            kind = if (nextCount % settings.tasbihTarget.coerceAtLeast(1) == 0) {
+                                                com.example.service.SoberBeepKind.SUCCESS
+                                            } else {
+                                                com.example.service.SoberBeepKind.SUBTLE_TICK
+                                            },
+                                            muteAllNotifications = settings.muteAllNotifications,
+                                            floatingNotifSoundEnabled = settings.floatingNotifSoundEnabled,
+                                        )
+                                    }
+                                    if (nextCount % settings.tasbihTarget.coerceAtLeast(1) == 0) {
+                                        viewModel.showMessage(
+                                            com.example.i18n.pickLang(
+                                                settings.language,
+                                                "تم إتمام دورة التسبيح ($nextCount).",
+                                                "Cycle de Tasbih complété ($nextCount).",
+                                                "Tasbih cycle completed ($nextCount).",
+                                                "Ciclo de Tasbih completado ($nextCount)."
+                                            )
+                                        )
+                                    }
                                 },
                             )
                         }
@@ -609,17 +678,117 @@ fun RafiqAppRoot(
                         )
                     }
 
-                    // Customizable Quick Floating Menu (toggled in Settings, hidden in fullscreen & Assistant)
-                    if (settings.floatingMenuEnabled && isMainTabScreen && !suppressChrome && activeScreen !is ActiveScreen.Assistant) {
+                    // Intelligent, fully integrated Floating Quick Menu (available across screens, hidden in fullscreen/Onboarding/Assistant)
+                    val hideFloatingMenu = suppressChrome ||
+                        activeScreen is ActiveScreen.Assistant ||
+                        activeScreen is ActiveScreen.Onboarding
+                    if (settings.floatingMenuEnabled && !hideFloatingMenu) {
+                        val currentRouteKey = when (activeScreen) {
+                            is ActiveScreen.Home -> "home"
+                            is ActiveScreen.QuranHub -> "quran"
+                            is ActiveScreen.QuranReader -> "quran_reader"
+                            is ActiveScreen.Library -> "library"
+                            is ActiveScreen.BookReader -> "book_reader"
+                            is ActiveScreen.Companion -> "companion"
+                            is ActiveScreen.AudioHub, is ActiveScreen.AudioPlayer -> "audio_hub"
+                            is ActiveScreen.Radio -> "radio"
+                            is ActiveScreen.Podcasts -> "podcasts"
+                            is ActiveScreen.Downloads -> "downloads"
+                            is ActiveScreen.Prayer -> "prayer"
+                            is ActiveScreen.Tasbih -> "tasbih"
+                            is ActiveScreen.Memorization -> "memorization"
+                            is ActiveScreen.Tajwid -> "tajwid"
+                            is ActiveScreen.IslamicCalendar -> "calendar"
+                            is ActiveScreen.Asma -> "asma"
+                            is ActiveScreen.Zakat -> "zakat"
+                            is ActiveScreen.Encyclopedia -> "encyclopedia"
+                            is ActiveScreen.Learning -> "learning"
+                            is ActiveScreen.Widgets -> "widgets"
+                            is ActiveScreen.Settings -> "settings"
+                            else -> "home"
+                        }
+                        val nowMs = System.currentTimeMillis()
+                        val (nextPrayerName, nextPrayerMs) = prayerTimes.nextPrayer(nowMs)
+                        val minToNext = ((nextPrayerMs - nowMs).coerceAtLeast(0L) / 60_000L)
+                        val cdStr = if (settings.language == com.example.i18n.AppLanguage.AR) {
+                            "${minToNext / 60} س %02d د".format(minToNext % 60)
+                        } else {
+                            "${minToNext / 60}h %02dm".format(minToNext % 60)
+                        }
+                        val isFriday = remember(nowMs / 3_600_000L) {
+                            java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK) == java.util.Calendar.FRIDAY
+                        }
+                        val recentList = remember(settings.recentQuickRoutesCsv) {
+                            settings.recentQuickRoutesCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                        }
+                        val menuCtx = com.example.ui.components.FloatingMenuContext(
+                            currentRoute = currentRouteKey,
+                            nextPrayerLabel = com.example.ui.screens.prayerDisplayName(nextPrayerName, strings),
+                            nextPrayerCountdown = cdStr,
+                            minutesToNextPrayer = minToNext,
+                            isFriday = isFriday,
+                            hasActiveAudio = audioState.hasActiveTrack,
+                            recentRoutes = recentList,
+                            soundEnabled = settings.floatingNotifSoundEnabled && !settings.muteAllNotifications
+                        )
                         com.example.ui.components.FloatingQuickMenu(
                             lang = settings.language,
                             enabledKeys = settings.floatingMenuShortcuts,
+                            useArabicIndic = settings.useArabicIndicNumerals,
+                            menuContext = menuCtx,
+                            audioState = audioState,
+                            onToggleAudioPlay = { viewModel.audio.togglePlayPause() },
+                            onAudioNext = { viewModel.audio.skipNext() },
+                            onToggleSoundBeep = {
+                                val next = !settings.floatingNotifSoundEnabled
+                                viewModel.setFloatingNotifSoundEnabled(next)
+                                if (next) viewModel.previewSoberBeep()
+                                viewModel.showMessage(
+                                    com.example.i18n.pickLang(
+                                        settings.language,
+                                        if (next) "تم تفعيل الصوت الهادئ." else "تم كتم صوت التنبيهات.",
+                                        if (next) "Bip discret activé." else "Bip discret coupé.",
+                                        if (next) "Sober beep enabled." else "Sober beep muted.",
+                                        if (next) "Sonido discreto activado." else "Sonido discreto silenciado."
+                                    )
+                                )
+                            },
+                            onQuickTasbihPlusOne = {
+                                val nextCount = settings.tasbihCount + 1
+                                viewModel.saveTasbih(nextCount, settings.tasbihTarget, settings.tasbihPhraseIndex)
+                                if (settings.floatingNotifSoundEnabled && !settings.muteAllNotifications) {
+                                    com.example.service.SoberSoundNotifier.playBeep(
+                                        context = context,
+                                        kind = com.example.service.SoberBeepKind.SUBTLE_TICK,
+                                        muteAllNotifications = settings.muteAllNotifications,
+                                        floatingNotifSoundEnabled = settings.floatingNotifSoundEnabled,
+                                    )
+                                }
+                                viewModel.showMessage(
+                                    com.example.i18n.pickLang(
+                                        settings.language,
+                                        "تسبيح: $nextCount",
+                                        "Tasbih : $nextCount",
+                                        "Tasbih: $nextCount",
+                                        "Tasbih: $nextCount"
+                                    )
+                                )
+                            },
                             onSelect = ::navigateRoute,
                             modifier = Modifier
                                 .align(androidx.compose.ui.Alignment.BottomEnd)
-                                .padding(16.dp)
+                                .padding(horizontal = 14.dp, vertical = if (activeScreen is ActiveScreen.QuranReader) 58.dp else 14.dp)
                         )
                     }
+
+                    // Global Floating Notification Banner Overlay (top safe area)
+                    com.example.ui.components.FloatingNotificationBanner(
+                        notification = activeFloatingNotif,
+                        lang = settings.language,
+                        useArabicIndic = settings.useArabicIndicNumerals,
+                        onDismiss = { activeFloatingNotif = null },
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
+                    )
                 }
             }
         }

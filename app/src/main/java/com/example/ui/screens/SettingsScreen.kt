@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Backup
@@ -35,7 +36,6 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PrivacyTip
@@ -248,7 +248,7 @@ fun SettingsScreen(
                     val activeRiwaya = remember(settings.activeRiwayaId) { RiwayaCatalog.byId(settings.activeRiwayaId) }
                     val sizeNum = formatLocalizedDigits(settings.arabicFontSizeSp.toInt().toString(), arabicDigits)
                     SettingsHubRow(
-                        icon = Icons.Filled.MenuBook,
+                        icon = Icons.AutoMirrored.Filled.MenuBook,
                         title = pickLang(lang, "إعدادات القرآن والرواية", "Paramètres du Coran & Riwāya", "Quran & Riwaya Settings", "Ajustes del Corán y Riwaya"),
                         subtitle = "${activeRiwaya.name(lang)} · " + pickLang(lang, "$sizeNum نقطة", "$sizeNum sp", "$sizeNum sp", "$sizeNum sp"),
                         testTag = "settings_cat_quran",
@@ -337,6 +337,57 @@ fun SettingsScreen(
                                 onCheckedChange = { viewModel.setMuteAllNotifications(it) },
                                 modifier = Modifier.testTag("settings_mute_all_switch")
                             )
+                        }
+                    }
+                }
+
+                // Floating in-app notifications & sober beep tones
+                item {
+                    SettingsCard(title = pickLang(lang, "الإشعارات العائمة والصوت الهادئ", "Notifications flottantes & bips sobres", "Floating Alerts & Sober Beeps", "Avisos flotantes y tonos discretos")) {
+                        ToggleRow(
+                            label = pickLang(lang, "إظهار الإشعارات العائمة أعلى الشاشة", "Afficher les bannières flottantes", "Show floating notification banners", "Mostrar avisos flotantes"),
+                            checked = settings.floatingNotifEnabled
+                        ) { viewModel.setFloatingNotifEnabled(it) }
+                        ToggleRow(
+                            label = pickLang(lang, "تفعيل صوت البيب الهادئ", "Bip sonore discret à l'affichage", "Enable subtle sober beep sound", "Activar sonido discreto"),
+                            checked = settings.floatingNotifSoundEnabled
+                        ) { viewModel.setFloatingNotifSoundEnabled(it) }
+                        Spacer(Modifier.height(4.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(
+                                "soft_chime" to pickLang(lang, "نغمة ناعمة", "Carillon doux", "Soft chime", "Campana suave"),
+                                "subtle_tick" to pickLang(lang, "نقرة خفيفة", "Tic discret", "Subtle tick", "Toque sutil"),
+                                "alert_bell" to pickLang(lang, "تنبيه هادئ", "Double bip", "Calm double beep", "Doble tono"),
+                            ).forEach { (key, lbl) ->
+                                FilterChip(
+                                    selected = settings.floatingNotifSoundStyle == key,
+                                    onClick = {
+                                        viewModel.setFloatingNotifSoundStyle(key)
+                                        viewModel.previewSoberBeep(key)
+                                    },
+                                    label = { Text(lbl) },
+                                    modifier = Modifier.testTag("beep_style_$key")
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedButton(
+                            onClick = {
+                                viewModel.previewSoberBeep(settings.floatingNotifSoundStyle)
+                                viewModel.showMessage(
+                                    pickLang(
+                                        lang,
+                                        "تجربة الإشعار العائم مع الصوت الهادئ.",
+                                        "Test de notification flottante avec bip sobre.",
+                                        "Preview of floating notification with sober beep.",
+                                        "Prueba de aviso flotante con tono discreto."
+                                    )
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth().testTag("test_floating_notif_btn"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(pickLang(lang, "تجربة الإشعار والصوت", "Tester notification & bip", "Test alert & beep", "Probar aviso y sonido"))
                         }
                     }
                 }

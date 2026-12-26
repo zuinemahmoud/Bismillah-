@@ -77,7 +77,7 @@ class ArabicSpeechManager(context: Context) {
                         val offline = !voice.isNetworkConnectionRequired
                         val label = buildString {
                             val displayLoc = if (language == AppLanguage.AR) {
-                                voice.locale.getDisplayName(Locale("ar"))
+                                voice.locale.getDisplayName(Locale.forLanguageTag("ar"))
                             } else {
                                 voice.locale.displayName
                             }
