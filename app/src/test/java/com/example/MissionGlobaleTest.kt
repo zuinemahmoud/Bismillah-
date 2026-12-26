@@ -29,8 +29,8 @@ class MissionGlobaleTest {
 
     @Test
     fun expandedThemeGalleryHas14UniquePalettesAndPreservesLegacyKeys() {
-        assertEquals(30, ThemePalette.entries.size)
-        assertEquals(30, ThemePalette.entries.map { it.key }.toSet().size)
+        assertEquals(36, ThemePalette.entries.size)
+        assertEquals(36, ThemePalette.entries.map { it.key }.toSet().size)
         assertEquals(ThemePalette.SAGE_GREEN, ThemePalette.fromKey("sage_green"))
         assertEquals(ThemePalette.SOFT_ORANGE, ThemePalette.fromKey("soft_orange"))
         assertEquals(ThemePalette.SOFT_BLUE, ThemePalette.fromKey("soft_blue"))
@@ -118,6 +118,13 @@ class MissionGlobaleTest {
         assertEquals(AiProviderType.GEMINI_NATIVE, AiProviderType.fromKey("gemini_native"))
         val profile = AiProviderProfile(slot = "p1", type = AiProviderType.GEMINI_NATIVE, modelId = "alpha-1")
         assertEquals(AiProviderType.GEMINI_NATIVE, profile.type)
+
+        assertTrue(GeminiNativeClient.safeError("", 503).contains("503"))
+        assertTrue(GeminiNativeClient.safeError("", 504).contains("504"))
+        assertTrue(com.example.ai.OpenAiCompatibleClient.extractSafeErrorMessage("""{"error":"overloaded"}""", 502).contains("overloaded"))
+        assertTrue(com.example.ai.OpenAiCompatibleClient.extractSafeErrorMessage("""{"message":"bad gateway"}""", 502).contains("bad gateway"))
+        assertTrue(com.example.ai.OpenAiCompatibleClient.extractSafeErrorMessage("", 503).contains("503"))
+        assertTrue(com.example.ai.OpenAiCompatibleClient.extractSafeErrorMessage("", 504).contains("504"))
     }
 
     @Test

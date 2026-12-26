@@ -299,7 +299,7 @@ fun CompanionScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("prophetic_moment_card"),
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
             ) {
@@ -401,7 +401,7 @@ fun CompanionScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("emulation_score_card"),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(10.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
@@ -495,7 +495,7 @@ fun CompanionScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("instant_sunnah_card"),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(10.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)),
                 border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
             ) {
@@ -923,7 +923,7 @@ fun CompanionScreen(
                     }
                 }
             },
-            shape = RoundedCornerShape(22.dp)
+            shape = RoundedCornerShape(10.dp)
         )
     }
 }

@@ -1,6 +1,9 @@
 package com.example.ai
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
@@ -210,6 +213,7 @@ class OpenAiCompatibleClient {
         var lastNotFoundUrl = candidates.first()
 
         for (candidateUrl in candidates) {
+            currentCoroutineContext().ensureActive()
             val reqBuilder = Request.Builder()
                 .url(candidateUrl)
                 .header("Accept", "application/json")
@@ -352,7 +356,7 @@ class OpenAiCompatibleClient {
     }
 
     suspend fun testConnection(profile: AiProviderProfile, apiKey: String): Result<String> =
-        runCatching {
+        try {
             val reply = chat(
                 profile = profile.copy(maxTokens = 64, timeoutSeconds = profile.timeoutSeconds.coerceIn(8, 25)),
                 apiKey = apiKey,
@@ -360,7 +364,11 @@ class OpenAiCompatibleClient {
                 history = emptyList(),
                 userPrompt = "Reply OK."
             )
-            "Connexion réussie (${profile.modelId}) : ${reply.take(48)}"
+            Result.success("Connexion réussie (${profile.modelId}) : ${reply.take(48)}")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
         }
 
     companion object {
@@ -479,15 +487,25 @@ class OpenAiCompatibleClient {
             }.getOrNull()
         }
 
-        private fun extractSafeErrorMessage(rawBody: String, httpCode: Int): String {
+        internal fun extractSafeErrorMessage(rawBody: String, httpCode: Int): String {
             val serverMsg = runCatching {
-                JSONObject(rawBody).optJSONObject("error")?.optString("message").orEmpty()
-            }.getOrDefault("").take(140)
+                val root = JSONObject(rawBody)
+                val err = root.opt("error")
+                if (err is JSONObject) {
+                    err.optString("message").orEmpty()
+                } else if (err is String) {
+                    err
+                } else {
+                    root.optString("message").orEmpty()
+                }
+            }.getOrDefault("").trim().take(140)
             return when (httpCode) {
                 401 -> "Clé API invalide ou non autorisée (HTTP 401)."
                 403 -> "Accès refusé par le fournisseur (HTTP 403)."
                 404 -> "Endpoint ou modèle introuvable (HTTP 404)."
                 429 -> "Quota atteint / trop de requêtes (HTTP 429)."
+                503 -> "Service IA temporairement indisponible (HTTP 503)."
+                504 -> "Délai de réponse dépassé côté serveur (HTTP 504)."
                 else -> if (serverMsg.isNotBlank()) "HTTP $httpCode : $serverMsg" else "Erreur HTTP $httpCode."
             }
         }

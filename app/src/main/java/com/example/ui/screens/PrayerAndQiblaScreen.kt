@@ -320,7 +320,7 @@ private fun DailyPrayerScheduleTab(
                     .fillMaxWidth()
                     .height(176.dp)
                     .testTag("prayer_hero_card"),
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = SalaatObsidianDeep,
                 border = BorderStroke(1.dp, SalaatGold.copy(alpha = 0.4f))
             ) {
@@ -1115,7 +1115,7 @@ fun HadithQuoteModal(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.Center),
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = SalaatObsidianCard,
                 border = BorderStroke(0.8.dp, SalaatGold.copy(alpha = 0.25f))
             ) {
@@ -1702,7 +1702,7 @@ private fun QiblaCompassView(
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth().height(170.dp),
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.primary
         ) {
             Box {

@@ -25,7 +25,7 @@ enum class ThemeMode(val key: String) {
 }
 
 /**
- * Rich collection of 30 curated high-contrast themes (preserving all original keys for full backward compatibility).
+ * Rich collection of 36 curated high-contrast themes (preserving all original keys for full backward compatibility).
  * Each palette defines harmonious light, dark, and Mushaf reading paper tones.
  */
 enum class ThemePalette(
@@ -210,6 +210,42 @@ enum class ThemePalette(
         "Brun torréfié profond & parchemin doré", "Deep roasted mocha & golden parchment", "بني داكن وورق ذهبي دافئ",
         0xFF3E2618, 0xFFD7A56B, 0xFF18110C,
         suggestedMode = ThemeMode.DARK
+    ),
+    SAMARKAND_AZURE(
+        "samarkand_azure", "Azur de Samarcande", "Samarkand Azure", "أزرق سمرقند",
+        "Bleu coupole profond & dorure contrastée", "Deep dome azure & crisp gilt contrast", "أزرق قبة وتذهيب واضح التباين",
+        0xFF14426D, 0xFF69C5E8, 0xFF0B1826,
+        suggestedMode = ThemeMode.DARK
+    ),
+    ALEPPO_CEDAR(
+        "aleppo_cedar", "Cèdre d'Alep", "Aleppo Cedar", "أرز حلب",
+        "Vert antique reposant & papier chaud clair", "Aged cedar green & crisp warm paper", "أخضر عتيق وورق دافئ واضح",
+        0xFF375942, 0xFF9E8852, 0xFFF7F5ED,
+        suggestedMode = ThemeMode.LIGHT
+    ),
+    TIMBUKTU_OCHRE(
+        "timbuktu_ochre", "Ocre de Tombouctou", "Timbuktu Ochre", "مغرة تمبكتو",
+        "Terre ocre nocturne & lueur manuscrite", "Night earthen ochre & bright manuscript glow", "مغرة ترابية ليلية وتباين مشرق",
+        0xFF5C3A21, 0xFFE6B067, 0xFF1A120C,
+        suggestedMode = ThemeMode.DARK
+    ),
+    MUSCAT_PEARL(
+        "muscat_pearl", "Perle de Mascate", "Muscat Pearl", "لؤلؤة مسقط",
+        "Nacre claire, sarcelle marine & encre nette", "Bright sea pearl, teal & bold ink", "لؤلؤي بحري وخط داكن صافٍ",
+        0xFF1C5F6E, 0xFF64A6B4, 0xFFF7FBFB,
+        suggestedMode = ThemeMode.LIGHT
+    ),
+    CAIRO_SUNSET(
+        "cairo_sunset", "Soir du Caire", "Cairo Dusk", "غسق القاهرة",
+        "Cuivre crépusculaire & nuit lisible", "Twilight copper & crisp night contrast", "نحاسي مسائي وتباين ليلي مريح",
+        0xFF4A2524, 0xFFDF946E, 0xFF191010,
+        suggestedMode = ThemeMode.DARK
+    ),
+    RIYADH_SAND(
+        "riyadh_sand", "Dune de Riyad", "Riyadh Dune", "كثبان الرياض",
+        "Sable lumineux, bordures nettes & encre sombre", "Bright dune sand, crisp borders & dark ink", "رملي مشرق وحدود واضحة للقراءة",
+        0xFF7D5D33, 0xFFC89B54, 0xFFFCF7EE,
+        suggestedMode = ThemeMode.LIGHT
     );
 
     fun label(lang: String): String = when (lang) {
@@ -246,6 +282,12 @@ enum class ThemePalette(
             SHIRAZ_GARDEN -> "Jardín de Shiraz"
             ATLAS_SLATE -> "Pizarra del Atlas"
             YEMEN_COFFEE -> "Moka de Yemen"
+            SAMARKAND_AZURE -> "Azul de Samarcanda"
+            ALEPPO_CEDAR -> "Cedro de Alepo"
+            TIMBUKTU_OCHRE -> "Ocre de Tombuctú"
+            MUSCAT_PEARL -> "Perla de Mascate"
+            CAIRO_SUNSET -> "Atardecer de El Cairo"
+            RIYADH_SAND -> "Duna de Riad"
         }
         else -> labelFr
     }
@@ -284,6 +326,12 @@ enum class ThemePalette(
             SHIRAZ_GARDEN -> "Verde ciprés sereno y jazmín"
             ATLAS_SLATE -> "Pizarra mineral y plata legible"
             YEMEN_COFFEE -> "Moka profundo y pergamino dorado"
+            SAMARKAND_AZURE -> "Azul cúpula profundo y dorado nítido"
+            ALEPPO_CEDAR -> "Verde cedro antiguo y papel cálido"
+            TIMBUKTU_OCHRE -> "Ocre nocturno y brillo manuscrito"
+            MUSCAT_PEARL -> "Perla marina, verde azulado y tinta nítida"
+            CAIRO_SUNSET -> "Cobre crepuscular y lectura nocturna clara"
+            RIYADH_SAND -> "Arena luminosa y bordes bien definidos"
         }
         else -> descriptionFr
     }
@@ -560,6 +608,42 @@ private val PaletteTokenMap: Map<ThemePalette, PaletteTokens> = mapOf(
         Color(0xFFFAF5EF), Color(0xFFECE2D6), Color(0xFF22160F), Color(0xFFFDF9F4), Color(0xFF9B704F),
         Color(0xFFE5BA85), Color(0xFF331B07), Color(0xFF4A311E), Color(0xFFFAE9D2), Color(0xFFD7A56B),
         Color(0xFF120D09), Color(0xFF241A13), Color(0xFFF4EDE6), Color(0xFF18110C), Color(0xFFD7A56B),
+    ),
+    ThemePalette.SAMARKAND_AZURE to PaletteTokens(
+        Color(0xFF14426D), Color(0xFFCDE3F7), Color(0xFF061E36), Color(0xFF2882A8),
+        Color(0xFFF2F7FC), Color(0xFFDEEAF5), Color(0xFF0F1B26), Color(0xFFF7FAFE), Color(0xFF4981B0),
+        Color(0xFF72CBF0), Color(0xFF042538), Color(0xFF123656), Color(0xFFD9F1FC), Color(0xFFE4BC5C),
+        Color(0xFF08111A), Color(0xFF132232), Color(0xFFEEF5FB), Color(0xFF0B1826), Color(0xFF69C5E8),
+    ),
+    ThemePalette.ALEPPO_CEDAR to PaletteTokens(
+        Color(0xFF375942), Color(0xFFD8E8DC), Color(0xFF122719), Color(0xFF8A7542),
+        Color(0xFFF7F5ED), Color(0xFFE7E5D8), Color(0xFF1B201A), Color(0xFFFAF8F2), Color(0xFF7D8E79),
+        Color(0xFF9ED0AE), Color(0xFF0F2B19), Color(0xFF223D2B), Color(0xFFDFF4E5), Color(0xFFD1B77B),
+        Color(0xFF101511), Color(0xFF1E2720), Color(0xFFEDF2ED), Color(0xFF151C16), Color(0xFF9E8852),
+    ),
+    ThemePalette.TIMBUKTU_OCHRE to PaletteTokens(
+        Color(0xFF6E4322), Color(0xFFF6E1CC), Color(0xFF2F1A08), Color(0xFF9E682B),
+        Color(0xFFFAF4EC), Color(0xFFECE1D3), Color(0xFF24170D), Color(0xFFFDF8F1), Color(0xFFB37E4B),
+        Color(0xFFF0B86B), Color(0xFF301A04), Color(0xFF472C16), Color(0xFFFBE9CF), Color(0xFFE6B067),
+        Color(0xFF130D08), Color(0xFF241911), Color(0xFFF6EDE3), Color(0xFF1A120C), Color(0xFFE6B067),
+    ),
+    ThemePalette.MUSCAT_PEARL to PaletteTokens(
+        Color(0xFF1C5F6E), Color(0xFFCDE9EE), Color(0xFF072B33), Color(0xFF568D9A),
+        Color(0xFFF7FBFB), Color(0xFFE3EEF0), Color(0xFF101E22), Color(0xFFFBFEFE), Color(0xFF5A8D99),
+        Color(0xFF78C7D6), Color(0xFF042930), Color(0xFF143C45), Color(0xFFD7F3F8), Color(0xFFDAB66A),
+        Color(0xFF0A1316), Color(0xFF152529), Color(0xFFEDF5F7), Color(0xFF0E1B1F), Color(0xFF64A6B4),
+    ),
+    ThemePalette.CAIRO_SUNSET to PaletteTokens(
+        Color(0xFF6B312E), Color(0xFFF5DCD9), Color(0xFF30100E), Color(0xFFA66041),
+        Color(0xFFFAF4F3), Color(0xFFECE1DF), Color(0xFF231413), Color(0xFFFDF8F7), Color(0xFFB0726B),
+        Color(0xFFEB9F86), Color(0xFF36120A), Color(0xFF4A2524), Color(0xFFFCE5DE), Color(0xFFE2AE6A),
+        Color(0xFF130C0C), Color(0xFF251818), Color(0xFFF5ECEB), Color(0xFF191010), Color(0xFFDF946E),
+    ),
+    ThemePalette.RIYADH_SAND to PaletteTokens(
+        Color(0xFF7D5D33), Color(0xFFF5E6CD), Color(0xFF33230C), Color(0xFF9F7A44),
+        Color(0xFFFCF7EE), Color(0xFFEDE4D2), Color(0xFF221B11), Color(0xFFFDF9F2), Color(0xFF9E8255),
+        Color(0xFFE3BE7B), Color(0xFF302006), Color(0xFF4A371A), Color(0xFFFAECCF), Color(0xFFCFA35E),
+        Color(0xFF12100B), Color(0xFF262016), Color(0xFFF2ECE1), Color(0xFF1B160F), Color(0xFFC89B54),
     ),
 )
 

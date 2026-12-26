@@ -1,5 +1,6 @@
 package com.example.ai
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -178,16 +179,21 @@ class GeminiNativeClient {
         }
     }
 
-    suspend fun testConnection(profile: AiProviderProfile, apiKey: String): Result<String> = runCatching {
-        val reply = chat(
-            profile = profile.copy(maxTokens = 64, timeoutSeconds = profile.timeoutSeconds.coerceIn(8, 25)),
-            apiKey = apiKey,
-            systemPrompt = "You are a connectivity probe. Reply briefly with OK.",
-            history = emptyList(),
-            userPrompt = "Reply OK."
-        )
-        "Gemini OK (${profile.modelId}) : ${reply.take(40)}"
-    }
+    suspend fun testConnection(profile: AiProviderProfile, apiKey: String): Result<String> =
+        try {
+            val reply = chat(
+                profile = profile.copy(maxTokens = 64, timeoutSeconds = profile.timeoutSeconds.coerceIn(8, 25)),
+                apiKey = apiKey,
+                systemPrompt = "You are a connectivity probe. Reply briefly with OK.",
+                history = emptyList(),
+                userPrompt = "Reply OK."
+            )
+            Result.success("Gemini OK (${profile.modelId}) : ${reply.take(40)}")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
 
     private suspend fun execute(client: OkHttpClient, request: Request): Pair<Int, String> =
         suspendCancellableCoroutine { cont ->
@@ -273,6 +279,8 @@ class GeminiNativeClient {
                 401, 403 -> "Clé API Gemini invalide ou refusée (HTTP $httpCode)."
                 404 -> "Modèle Gemini introuvable (HTTP 404)."
                 429 -> "Quota Gemini atteint / trop de requêtes (HTTP 429)."
+                503 -> "Serveur Gemini surchargé, réessayez (HTTP 503)."
+                504 -> "Délai de réponse Gemini dépassé (HTTP 504)."
                 else -> if (msg.isNotBlank()) "HTTP $httpCode : $msg" else "Erreur Gemini HTTP $httpCode."
             }
         }

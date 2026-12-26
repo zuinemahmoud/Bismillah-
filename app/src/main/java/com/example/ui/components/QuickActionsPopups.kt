@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Palette
@@ -47,6 +48,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -91,6 +93,25 @@ fun QuickThemePopupDialog(
 ) {
     val lang = settings.language
     val goldAccent = Color(0xFFD4AF37)
+    var toneFilter by remember { mutableIntStateOf(0) } // 0=All, 1=Light, 2=Dark
+    var searchQuery by remember { mutableStateOf("") }
+
+    val filteredPalettes = remember(toneFilter, searchQuery, lang) {
+        val q = searchQuery.trim().lowercase()
+        ThemePalette.entries.filter { p ->
+            val isDark = p.suggestedMode == ThemeMode.DARK || p.suggestedMode == ThemeMode.OLED
+            val toneMatch = when (toneFilter) {
+                1 -> !isDark
+                2 -> isDark
+                else -> true
+            }
+            val queryMatch = q.isEmpty() ||
+                p.label(lang.code).lowercase().contains(q) ||
+                p.description(lang.code).lowercase().contains(q) ||
+                p.labelAr.contains(q)
+            toneMatch && queryMatch
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -103,10 +124,10 @@ fun QuickThemePopupDialog(
             shadowElevation = 12.dp,
             modifier = Modifier
                 .fillMaxWidth(0.94f)
-                .heightIn(max = 580.dp)
+                .heightIn(max = 620.dp)
                 .testTag("quick_theme_popup_dialog"),
         ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -146,75 +167,127 @@ fun QuickThemePopupDialog(
                             onClick = { onSelectMode(mode) },
                             shape = RoundedCornerShape(6.dp),
                             label = { Text(label, maxLines = 1) },
+                            modifier = Modifier.minimumInteractiveComponentSize(),
+                        )
+                    }
+                }
+
+                // Search bar & Light/Dark palette filter
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = {
+                        Text(
+                            pickLang(lang, "ابحث عن مظهر...", "Rechercher un thème...", "Search theme...", "Buscar tema..."),
+                            maxLines = 1,
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Filled.Close, contentDescription = pickLang(lang, "مسح", "Effacer", "Clear", "Limpiar"), modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    } else null,
+                    singleLine = true,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("quick_theme_search_input"),
+                )
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val filters = listOf(
+                        0 to pickLang(lang, "الكل (${convertDigits(ThemePalette.entries.size.toString(), settings.useArabicIndicNumerals)})", "Tous (${ThemePalette.entries.size})", "All (${ThemePalette.entries.size})", "Todos (${ThemePalette.entries.size})"),
+                        1 to pickLang(lang, "فاتحة", "Clairs", "Light", "Claros"),
+                        2 to pickLang(lang, "داكنة", "Sombres", "Dark", "Oscuros"),
+                    )
+                    items(filters, key = { it.first }) { (key, label) ->
+                        FilterChip(
+                            selected = toneFilter == key,
+                            onClick = { toneFilter = key },
+                            shape = RoundedCornerShape(6.dp),
+                            label = { Text(label, maxLines = 1) },
+                            modifier = Modifier.minimumInteractiveComponentSize().testTag("quick_theme_filter_$key"),
                         )
                     }
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f, fill = false),
-                ) {
-                    items(ThemePalette.entries, key = { it.key }) { palette ->
-                        val isSelected = settings.themePalette == palette
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                            else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(
-                                width = if (isSelected) 1.4.dp else 0.7.dp,
-                                color = if (isSelected) goldAccent else MaterialTheme.colorScheme.outlineVariant,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelectPalette(palette) }
-                                .testTag("quick_theme_item_${palette.key}"),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                if (filteredPalettes.isEmpty()) {
+                    Text(
+                        text = pickLang(lang, "لا توجد نتائج مطابقة.", "Aucun thème trouvé.", "No matching theme.", "No se encontraron temas."),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                    )
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f, fill = false),
+                    ) {
+                        items(filteredPalettes, key = { it.key }) { palette ->
+                            val isSelected = settings.themePalette == palette
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    width = if (isSelected) 1.4.dp else 0.7.dp,
+                                    color = if (isSelected) goldAccent else MaterialTheme.colorScheme.outlineVariant,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clickable { onSelectPalette(palette) }
+                                    .testTag("quick_theme_item_${palette.key}"),
                             ) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(22.dp)
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(Color(palette.swatchHex))
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .size(22.dp)
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(Color(palette.accentHex))
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .size(22.dp)
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(Color(palette.paperHex))
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = palette.label(lang.code),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = palette.description(lang.code),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                if (isSelected) {
-                                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = goldAccent, modifier = Modifier.size(20.dp))
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(Color(palette.swatchHex))
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(Color(palette.accentHex))
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(Color(palette.paperHex))
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = palette.label(lang.code),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = palette.description(lang.code),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (isSelected) {
+                                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = goldAccent, modifier = Modifier.size(20.dp))
+                                    }
                                 }
                             }
                         }

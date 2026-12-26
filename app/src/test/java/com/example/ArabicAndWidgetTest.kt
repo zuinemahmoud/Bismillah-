@@ -364,11 +364,13 @@ class ArabicAndWidgetTest {
     @Test
     fun expandedThemePalettesAndSubtleCornersAreValid() {
         val palettes = com.example.ui.theme.ThemePalette.entries
-        assertEquals(30, palettes.size)
+        assertEquals(36, palettes.size)
         assertEquals("Theme palette keys must be unique", palettes.size, palettes.map { it.key }.toSet().size)
         palettes.forEach { p ->
             assertFalse("Theme '${p.key}' AR label leaked Latin: ${p.labelAr}", latinRegex.containsMatchIn(p.labelAr))
             assertFalse("Theme '${p.key}' AR description leaked Latin: ${p.descriptionAr}", latinRegex.containsMatchIn(p.descriptionAr))
+            assertTrue("Theme '${p.key}' ES label blank", p.label("es").isNotBlank())
+            assertTrue("Theme '${p.key}' ES description blank", p.description("es").isNotBlank())
         }
         val shapes = com.example.ui.theme.RafiqShapes
         assertNotNull(shapes.small)

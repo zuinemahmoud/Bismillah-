@@ -24,21 +24,27 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,8 +70,8 @@ private fun sTr(lang: AppLanguage, ar: String, fr: String, en: String, es: Strin
     pickLang(lang, ar, fr, en, es)
 
 /**
- * Modular rich Theme Gallery (14 curated themes + revert previous) and Authentic Arabic Font Studio
- * (10 local bundled TTF fonts including Amiri Quran & Maghrebi-inspired scripts with live preview).
+ * Modular rich Theme Gallery (dynamic curated themes + revert previous + tone filter + search)
+ * and Authentic Arabic Font Studio (10 local bundled TTF fonts including Amiri Quran & Maghrebi-inspired scripts).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -81,14 +87,34 @@ fun ThemeAndFontGalleryCard(
     val prevPalette = remember(settings.previousThemePaletteKey) {
         ThemePalette.fromKey(settings.previousThemePaletteKey)
     }
+    var toneFilter by remember { mutableIntStateOf(0) } // 0=All, 1=Light, 2=Dark
+    var searchQuery by remember { mutableStateOf("") }
+    val paletteCount = ThemePalette.entries.size
+    val filteredPalettes = remember(toneFilter, searchQuery, lang) {
+        val q = searchQuery.trim().lowercase()
+        ThemePalette.entries.filter { p ->
+            val isDark = p.suggestedMode == com.example.ui.theme.ThemeMode.DARK ||
+                p.suggestedMode == com.example.ui.theme.ThemeMode.OLED
+            val toneMatch = when (toneFilter) {
+                1 -> !isDark
+                2 -> isDark
+                else -> true
+            }
+            val queryMatch = q.isEmpty() ||
+                p.label(lang.code).lowercase().contains(q) ||
+                p.description(lang.code).lowercase().contains(q) ||
+                p.labelAr.contains(q)
+            toneMatch && queryMatch
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // 14-Theme Gallery
+        // Dynamic Curated Theme Gallery
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -98,7 +124,13 @@ fun ThemeAndFontGalleryCard(
                 ) {
                     Text(
                         text = formatLocalizedDigits(
-                            sTr(lang, "معرض المظاهر (14 مظهرًا)", "Galerie de thèmes (14 palettes)", "Theme Gallery (14 palettes)", "Galería de temas (14 paletas)"),
+                            sTr(
+                                lang,
+                                "معرض المظاهر ($paletteCount مظهرًا)",
+                                "Galerie de thèmes ($paletteCount palettes)",
+                                "Theme Gallery ($paletteCount palettes)",
+                                "Galería de temas ($paletteCount paletas)"
+                            ),
                             arabicDigits
                         ),
                         style = MaterialTheme.typography.titleSmall,
@@ -106,53 +138,107 @@ fun ThemeAndFontGalleryCard(
                         color = MaterialTheme.colorScheme.primary
                     )
                     if (prevPalette != settings.themePalette) {
-                        OutlinedButton(onClick = { onSelectPalette(prevPalette) }) {
+                        OutlinedButton(
+                            onClick = { onSelectPalette(prevPalette) },
+                            shape = RoundedCornerShape(6.dp),
+                        ) {
                             Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(sTr(lang, "تراجع", "Précédent", "Revert", "Anterior"), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ThemePalette.entries.forEach { p ->
-                        val selected = settings.themePalette == p
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(
-                                if (selected) 1.5.dp else 0.7.dp,
-                                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                            ),
-                            modifier = Modifier
-                                .clickable { onSelectPalette(p) }
-                                .testTag("theme_gallery_${p.key}")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = {
+                        Text(
+                            sTr(lang, "ابحث عن مظهر...", "Rechercher un thème...", "Search theme...", "Buscar tema..."),
+                            maxLines = 1,
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Filled.Close, contentDescription = sTr(lang, "مسح", "Effacer", "Clear", "Limpiar"), modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    } else null,
+                    singleLine = true,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("settings_theme_search_input"),
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(
+                        0 to formatLocalizedDigits(sTr(lang, "الكل ($paletteCount)", "Tous ($paletteCount)", "All ($paletteCount)", "Todos ($paletteCount)"), arabicDigits),
+                        1 to sTr(lang, "فاتحة", "Clairs", "Light", "Claros"),
+                        2 to sTr(lang, "داكنة", "Sombres", "Dark", "Oscuros"),
+                    ).forEach { (key, label) ->
+                        FilterChip(
+                            selected = toneFilter == key,
+                            onClick = { toneFilter = key },
+                            shape = RoundedCornerShape(6.dp),
+                            label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                            modifier = Modifier.minimumInteractiveComponentSize().testTag("settings_theme_filter_$key"),
+                        )
+                    }
+                }
+                if (filteredPalettes.isEmpty()) {
+                    Text(
+                        text = sTr(lang, "لا توجد نتائج مطابقة.", "Aucun thème trouvé.", "No matching theme.", "No se encontraron temas."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        filteredPalettes.forEach { p ->
+                            val selected = settings.themePalette == p
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    if (selected) 1.5.dp else 0.8.dp,
+                                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clickable { onSelectPalette(p) }
+                                    .testTag("theme_gallery_${p.key}")
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(p.swatchHex)),
-                                    contentAlignment = Alignment.Center
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    if (selected) {
-                                        Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(p.swatchHex)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (selected) {
+                                            Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+                                        }
                                     }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(p.accentHex))
+                                    )
+                                    Text(
+                                        p.label(lang.code),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                    )
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(p.accentHex))
-                                )
-                                Text(p.label(lang.code), style = MaterialTheme.typography.labelSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
                             }
                         }
                     }
@@ -163,9 +249,9 @@ fun ThemeAndFontGalleryCard(
         // Authentic Arabic & Moroccan/Quranic Font Studio (10 bundled TTF scripts)
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
@@ -179,7 +265,7 @@ fun ThemeAndFontGalleryCard(
                 )
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
                 ) {
@@ -259,9 +345,9 @@ fun QuietModeAndAutomationsCard(
         // Prayer Quiet Mode
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
@@ -282,7 +368,7 @@ fun QuietModeAndAutomationsCard(
                         onCheckedChange = { want ->
                             hasDndAccess = PrayerQuietModeManager.hasPolicyAccess(context)
                             if (want && !hasDndAccess) {
-                                context.startActivity(PrayerQuietModeManager.openPolicyAccessSettings(context))
+                                runCatching { context.startActivity(PrayerQuietModeManager.openPolicyAccessSettings(context)) }
                             } else {
                                 onUpdateQuietMode(want, null, null)
                             }
@@ -303,8 +389,8 @@ fun QuietModeAndAutomationsCard(
                 )
                 if (!hasDndAccess) {
                     OutlinedButton(onClick = {
-                        context.startActivity(PrayerQuietModeManager.openPolicyAccessSettings(context))
-                    }) {
+                        runCatching { context.startActivity(PrayerQuietModeManager.openPolicyAccessSettings(context)) }
+                    }, shape = RoundedCornerShape(6.dp)) {
                         Text(sTr(lang, "منح إذن عدم الإزعاج من النظام", "Autoriser l'accès Ne pas déranger", "Grant DND Access in Settings", "Conceder permiso No Molestar"))
                     }
                 }
@@ -332,9 +418,9 @@ fun QuietModeAndAutomationsCard(
         // Daily Spiritual Automations
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
