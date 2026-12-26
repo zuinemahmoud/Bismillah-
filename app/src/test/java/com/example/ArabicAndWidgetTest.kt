@@ -360,4 +360,51 @@ class ArabicAndWidgetTest {
         assertFalse("Arabic compat badge leaked Latin: $arBadge", latinRegex.containsMatchIn(arBadge))
         assertEquals(8, com.example.ui.screens.ONBOARDING_TOTAL_STEPS)
     }
+
+    @Test
+    fun expandedThemePalettesAndSubtleCornersAreValid() {
+        val palettes = com.example.ui.theme.ThemePalette.entries
+        assertEquals(22, palettes.size)
+        assertEquals("Theme palette keys must be unique", palettes.size, palettes.map { it.key }.toSet().size)
+        palettes.forEach { p ->
+            assertFalse("Theme '${p.key}' AR label leaked Latin: ${p.labelAr}", latinRegex.containsMatchIn(p.labelAr))
+            assertFalse("Theme '${p.key}' AR description leaked Latin: ${p.descriptionAr}", latinRegex.containsMatchIn(p.descriptionAr))
+        }
+        val shapes = com.example.ui.theme.RafiqShapes
+        assertNotNull(shapes.small)
+        assertNotNull(shapes.medium)
+        assertNotNull(shapes.large)
+        assertNotNull(shapes.extraLarge)
+    }
+
+    @Test
+    fun islamicRadioCatalogExpandedWithValidHttpsStreams() {
+        val stations = com.example.data.catalog.IslamicRadioCatalog.bundledStations
+        assertTrue("Expected at least 50 bundled HTTPS radio stations, got ${stations.size}", stations.size >= 50)
+        assertEquals("Radio station IDs must be unique", stations.size, stations.map { it.id }.toSet().size)
+        stations.forEach { st ->
+            assertTrue(
+                "Invalid HTTPS URL for station '${st.id}': ${st.streamUrl}",
+                com.example.data.catalog.IslamicRadioCatalog.isValidHttpsStreamUrl(st.streamUrl)
+            )
+            assertFalse("Station '${st.id}' AR name leaked Latin: ${st.nameAr}", latinRegex.containsMatchIn(st.nameAr))
+        }
+    }
+
+    @Test
+    fun regionalMushafEditionsAndNewQuickMenuRoutesAreConfigured() {
+        val editions = com.example.ui.screens.RegionalMushafEditions
+        assertTrue("Expected at least 8 regional Mushaf editions, got ${editions.size}", editions.size >= 8)
+        assertEquals("Mushaf edition IDs must be unique", editions.size, editions.map { it.id }.toSet().size)
+        editions.forEach { ed ->
+            assertFalse("Edition '${ed.id}' AR title leaked Latin: ${ed.titleAr}", latinRegex.containsMatchIn(ed.titleAr))
+            assertFalse("Edition '${ed.id}' AR subtitle leaked Latin: ${ed.subtitleAr}", latinRegex.containsMatchIn(ed.subtitleAr))
+        }
+
+        val quickKeys = com.example.ui.components.AllQuickMenuItems.map { it.key }.toSet()
+        assertTrue("hadith" in quickKeys)
+        assertTrue("radio_popup" in quickKeys)
+        assertTrue("quran_scripts" in quickKeys)
+        assertTrue("library" in quickKeys)
+    }
 }

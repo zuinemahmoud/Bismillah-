@@ -94,7 +94,7 @@ import com.example.ui.theme.ReadingVisuals
 private sealed class ActiveScreen {
     data object Home : ActiveScreen()
     data object QuranHub : ActiveScreen()
-    data object Library : ActiveScreen()
+    data class Library(val initialTab: Int = 0) : ActiveScreen()
     data object Companion : ActiveScreen()
     data object Assistant : ActiveScreen()
     data class QuranReader(val surah: Int, val ayah: Int) : ActiveScreen()
@@ -163,6 +163,7 @@ fun RafiqAppRoot(
     val libraryBytesUsed by viewModel.libraryBytesUsed.collectAsStateWithLifecycle()
     val reports by viewModel.reports.collectAsStateWithLifecycle()
     val audioState by viewModel.audioState.collectAsStateWithLifecycle()
+    val worldRadios by viewModel.worldRadios.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
     val chatMessages by viewModel.chatMessages.collectAsStateWithLifecycle()
     val aiState by viewModel.aiState.collectAsStateWithLifecycle()
@@ -213,6 +214,8 @@ fun RafiqAppRoot(
     var activeScreen by remember { mutableStateOf<ActiveScreen>(ActiveScreen.Home) }
     var isReaderFullscreen by remember { mutableStateOf(false) }
     var hasAutoNavigatedOnboarding by remember { mutableStateOf(false) }
+    var audioPopupMode by remember { mutableStateOf(com.example.ui.components.AudioPopupMode.HIDDEN) }
+    var showQuranScriptsSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(settingsLoaded, settings.onboardingCompleted) {
         if (settingsLoaded && !hasAutoNavigatedOnboarding) {
@@ -223,12 +226,12 @@ fun RafiqAppRoot(
         }
     }
 
-    fun navigateToRootTab(tabIdx: Int) {
+    fun navigateToRootTab(tabIdx: Int, libraryInitialTab: Int = 0) {
         activeTab = tabIdx
         activeScreen = when (tabIdx) {
             0 -> ActiveScreen.Home
             1 -> ActiveScreen.QuranHub
-            2 -> ActiveScreen.Library
+            2 -> ActiveScreen.Library(initialTab = libraryInitialTab)
             3 -> ActiveScreen.Companion
             else -> ActiveScreen.Assistant
         }
@@ -244,8 +247,11 @@ fun RafiqAppRoot(
             "qibla" -> activeScreen = ActiveScreen.Prayer(startOnQibla = true)
             "prayer" -> activeScreen = ActiveScreen.Prayer(startOnQibla = false)
             "downloads" -> activeScreen = ActiveScreen.Downloads
-            "library" -> navigateToRootTab(2)
-            "tafsir" -> navigateToRootTab(2)
+            "library" -> navigateToRootTab(2, libraryInitialTab = 0)
+            "hadith" -> navigateToRootTab(2, libraryInitialTab = 3)
+            "tafsir" -> navigateToRootTab(2, libraryInitialTab = 5)
+            "quran_scripts" -> showQuranScriptsSheet = true
+            "radio_popup" -> audioPopupMode = com.example.ui.components.AudioPopupMode.EXPANDED
             "tajwid" -> activeScreen = ActiveScreen.Tajwid
             "memorization" -> activeScreen = ActiveScreen.Memorization
             "audio_hub" -> activeScreen = ActiveScreen.AudioHub(initialTab = 0)
@@ -559,7 +565,8 @@ fun RafiqAppRoot(
                                     )
                                 )
                             },
-                            onResetKhatma = { viewModel.resetKhatmaWirds() }
+                            onResetKhatma = { viewModel.resetKhatmaWirds() },
+                            onOpenQuranScripts = { showQuranScriptsSheet = true },
                         )
 
                         is ActiveScreen.QuranReader -> QuranReaderScreen(
@@ -633,10 +640,13 @@ fun RafiqAppRoot(
                             settings = settings,
                             books = libraryBooks,
                             libraryBytesUsed = libraryBytesUsed,
+                            initialTab = screen.initialTab,
                             onOpenBook = { id -> activeScreen = ActiveScreen.BookReader(id) },
                             onToggleBookFavorite = { id, fav -> viewModel.toggleLibraryFavorite(id, fav) },
                             onImportLocalBook = { uri -> viewModel.importLocalBook(uri) },
                             onOpenDownloads = { activeScreen = ActiveScreen.Downloads },
+                            onOpenPodcasts = { activeScreen = ActiveScreen.AudioHub(initialTab = 2) },
+                            onOpenAudioHub = { activeScreen = ActiveScreen.AudioHub(initialTab = 0) },
                             onExplainHadithWithAi = { l, ex, q ->
                                 viewModel.askContextualAi(l, ex, q)
                                 navigateToRootTab(4)
@@ -859,6 +869,75 @@ fun RafiqAppRoot(
                             modifier = Modifier
                                 .align(androidx.compose.ui.Alignment.BottomEnd)
                                 .padding(horizontal = 14.dp, vertical = if (activeScreen is ActiveScreen.QuranReader) 58.dp else 14.dp)
+                        )
+                    }
+
+                    // Floating Pop-up Radio / Podcasts / Quran Audio Player
+                    if (audioPopupMode != com.example.ui.components.AudioPopupMode.HIDDEN &&
+                        !suppressChrome &&
+                        activeScreen !is ActiveScreen.Onboarding
+                    ) {
+                        com.example.ui.components.FloatingAudioPopup(
+                            mode = audioPopupMode,
+                            audioState = audioState,
+                            stations = worldRadios,
+                            lang = settings.language,
+                            useArabicIndic = settings.useArabicIndicNumerals,
+                            onTogglePlay = { viewModel.audio.togglePlayPause() },
+                            onPrev = { viewModel.audio.skipPrevious() },
+                            onNext = { viewModel.audio.skipNext() },
+                            onPlayStation = { st -> viewModel.playWorldRadio(st) },
+                            onOpenFullAudio = { tabIdx ->
+                                audioPopupMode = com.example.ui.components.AudioPopupMode.MINIMIZED
+                                activeScreen = ActiveScreen.AudioHub(initialTab = tabIdx)
+                            },
+                            onSetMode = { nextMode -> audioPopupMode = nextMode },
+                            onStopAndClose = {
+                                viewModel.audio.stopAndClear()
+                                audioPopupMode = com.example.ui.components.AudioPopupMode.HIDDEN
+                            },
+                            modifier = Modifier
+                                .align(androidx.compose.ui.Alignment.BottomCenter)
+                                .padding(
+                                    start = 12.dp,
+                                    end = 12.dp,
+                                    bottom = if (activeScreen is ActiveScreen.QuranReader) 64.dp else 78.dp
+                                ),
+                        )
+                    }
+
+                    // Regional Quran Scripts & Editions Modal Sheet
+                    if (showQuranScriptsSheet) {
+                        com.example.ui.screens.QuranScriptsSheet(
+                            settings = settings,
+                            onApplyEdition = { edition ->
+                                viewModel.setActiveRiwaya(edition.riwayaId)
+                                viewModel.setArabicFont(edition.fontChoice)
+                                viewModel.setMushafDarkInkStyle(edition.darkInk)
+                                viewModel.showMessage(
+                                    com.example.i18n.pickLang(
+                                        settings.language,
+                                        "تم تفعيل: ${edition.titleAr}",
+                                        "Activé : ${edition.titleFr}",
+                                        "Applied: ${edition.titleEn}",
+                                        "Aplicado: ${edition.titleEs}"
+                                    )
+                                )
+                                showQuranScriptsSheet = false
+                            },
+                            onDownloadRiwaya = { riwayaId ->
+                                viewModel.enqueueRiwayaDownload(riwayaId)
+                                viewModel.showMessage(
+                                    com.example.i18n.pickLang(
+                                        settings.language,
+                                        "بدأ تحميل الرواية للاستعمال دون إنترنت.",
+                                        "Téléchargement de la riwaya lancé hors ligne.",
+                                        "Riwaya download queued for offline reading.",
+                                        "Descarga de riwaya iniciada sin conexión."
+                                    )
+                                )
+                            },
+                            onDismiss = { showQuranScriptsSheet = false },
                         )
                     }
 

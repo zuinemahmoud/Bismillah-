@@ -99,6 +99,7 @@ fun QuranHubScreen(
     onUpdateKhatmaConfig: (wirdPages: Int?, remHour: Int?, remMin: Int?) -> Unit = { _, _, _ -> },
     onCompleteWird: () -> Unit = {},
     onResetKhatma: () -> Unit = {},
+    onOpenQuranScripts: () -> Unit = {},
 ) {
     val s = LocalStrings.current
     var query by remember { mutableStateOf("") }
@@ -148,11 +149,29 @@ fun QuranHubScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(
-                text = s.quranTitle,
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground
-            )
+            androidx.compose.foundation.layout.Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = s.quranTitle,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.weight(1f),
+                )
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onOpenQuranScripts,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.testTag("quran_hub_scripts_btn"),
+                ) {
+                    Text(
+                        text = com.example.i18n.pickLang(settings.language, "المصاحف", "Éditions", "Editions", "Ediciones"),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             Spacer(Modifier.height(10.dp))
             OutlinedTextField(
                 value = query,

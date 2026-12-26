@@ -617,7 +617,152 @@ object IslamicRadioCatalog {
             streamUrl = "https://backup.qurango.net/radio/khalid_aljileel",
             category = RadioCategory.RECITERS,
             isLiveProbed = true
-        )
+        ),
+        // Additional Maghrebi Warsh, Knowledge & Classic Reciters
+        WorldRadioStation(
+            id = "mp3q_omar_qazabri_warsh",
+            nameAr = "عمر القزابري — ورش عن نافع (المغرب)",
+            nameFr = "Omar Al-Qazabri — Warsh (Maroc)",
+            nameEn = "Omar Al-Qazabri — Warsh (Morocco)",
+            descAr = "تلاوة مغربية متواصلة برواية ورش عن نافع",
+            descFr = "Récitation marocaine continue — Warsh 'an Nafi'",
+            descEn = "Moroccan continuous recitation — Warsh 'an Nafi'",
+            streamUrl = "https://backup.qurango.net/radio/omar_alqazabri",
+            category = RadioCategory.RECITERS,
+            isLiveProbed = false
+        ),
+        WorldRadioStation(
+            id = "mp3q_laayoun_kouchi_warsh",
+            nameAr = "العيون الكوشي — ورش عن نافع (المغرب)",
+            nameFr = "Laayoun El-Kouchi — Warsh (Maroc)",
+            nameEn = "Laayoun El-Kouchi — Warsh (Morocco)",
+            descAr = "تلاوة مغربية خاشعة برواية ورش",
+            descFr = "Récitation marocaine — Warsh",
+            descEn = "Moroccan heartfelt recitation — Warsh",
+            streamUrl = "https://backup.qurango.net/radio/aloyoon_alkoshi",
+            category = RadioCategory.RECITERS,
+            isLiveProbed = false
+        ),
+        WorldRadioStation(
+            id = "mp3q_yassin_jazaery_warsh",
+            nameAr = "ياسين الجزائري — ورش عن نافع",
+            nameFr = "Yassin Al-Jazaery — Warsh",
+            nameEn = "Yassin Al-Jazaery — Warsh",
+            descAr = "إذاعة القارئ — رواية ورش عن نافع",
+            descFr = "Radio du récitateur — Warsh 'an Nafi'",
+            descEn = "Reciter radio — Warsh 'an Nafi'",
+            streamUrl = "https://backup.qurango.net/radio/alqaria_yassen",
+            category = RadioCategory.RECITERS,
+            isLiveProbed = false
+        ),
+        WorldRadioStation(
+            id = "mp3q_saad_ghamdi",
+            nameAr = "سعد الغامدي",
+            nameFr = "Saad Al-Ghamdi",
+            nameEn = "Saad Al-Ghamdi",
+            descAr = "تلاوة متواصلة برواية حفص",
+            descFr = "Récitation continue — Hafs",
+            descEn = "Continuous recitation — Hafs",
+            streamUrl = "https://backup.qurango.net/radio/saad_alghamdi",
+            category = RadioCategory.RECITERS,
+            isLiveProbed = false
+        ),
+        WorldRadioStation(
+            id = "mp3q_ali_jaber",
+            nameAr = "علي جابر — الحرم المكي",
+            nameFr = "Ali Jaber — La Mecque",
+            nameEn = "Ali Jaber — Makkah",
+            descAr = "تلاوات الحرم المكي الشريف",
+            descFr = "Récitations historiques de La Mecque",
+            descEn = "Classic Makkah recitations",
+            streamUrl = "https://backup.qurango.net/radio/ali_jaber",
+            category = RadioCategory.RECITERS,
+            isLiveProbed = false
+        ),
+        WorldRadioStation(
+            id = "mp3q_muhammad_ayyub",
+            nameAr = "محمد أيوب — المسجد النبوي",
+            nameFr = "Muhammad Ayyub — Médine",
+            nameEn = "Muhammad Ayyub — Madinah",
+            descAr = "تلاوات المسجد النبوي الشريف",
+            descFr = "Récitations de la Mosquée du Prophète",
+            descEn = "Prophet's Mosque recitations",
+            streamUrl = "https://backup.qurango.net/radio/mohammed_ayyub",
+            category = RadioCategory.RECITERS,
+            isLiveProbed = false
+        ),
+        WorldRadioStation(
+            id = "mp3q_idris_abkar",
+            nameAr = "إدريس أبكر",
+            nameFr = "Idris Abkar",
+            nameEn = "Idris Abkar",
+            descAr = "تلاوة متواصلة برواية حفص",
+            descFr = "Récitation continue — Hafs",
+            descEn = "Continuous recitation — Hafs",
+            streamUrl = "https://backup.qurango.net/radio/idrees_abkr",
+            category = RadioCategory.RECITERS,
+            isLiveProbed = false
+        ),
+        WorldRadioStation(
+            id = "mp3q_islam_sobhi",
+            nameAr = "إسلام صبحي",
+            nameFr = "Islam Sobhi",
+            nameEn = "Islam Sobhi",
+            descAr = "تلاوات خاشعة معاصرة",
+            descFr = "Récitations contemporaines apaisantes",
+            descEn = "Soothing modern recitations",
+            streamUrl = "https://backup.qurango.net/radio/islam_sobhi",
+            category = RadioCategory.RECITERS,
+            isLiveProbed = false
+        ),
+        WorldRadioStation(
+            id = "mp3q_fares_abbad",
+            nameAr = "فارس عباد",
+            nameFr = "Fares Abbad",
+            nameEn = "Fares Abbad",
+            descAr = "تلاوة متواصلة برواية حفص",
+            descFr = "Récitation continue — Hafs",
+            descEn = "Continuous recitation — Hafs",
+            streamUrl = "https://backup.qurango.net/radio/fares_abbad",
+            category = RadioCategory.RECITERS,
+            isLiveProbed = false
+        ),
+        WorldRadioStation(
+            id = "mp3q_adhkar_morning",
+            nameAr = "أذكار الصباح",
+            nameFr = "Adhkar du matin",
+            nameEn = "Morning Adhkar",
+            descAr = "بث متواصل لأذكار الصباح الصحيحة",
+            descFr = "Invocations authentiques du matin",
+            descEn = "Continuous authentic morning adhkar",
+            streamUrl = "https://backup.qurango.net/radio/athkar_sabah",
+            category = RadioCategory.KNOWLEDGE,
+            isLiveProbed = false
+        ),
+        WorldRadioStation(
+            id = "mp3q_adhkar_evening",
+            nameAr = "أذكار المساء",
+            nameFr = "Adhkar du soir",
+            nameEn = "Evening Adhkar",
+            descAr = "بث متواصل لأذكار المساء الصحيحة",
+            descFr = "Invocations authentiques du soir",
+            descEn = "Continuous authentic evening adhkar",
+            streamUrl = "https://backup.qurango.net/radio/athkar_masa",
+            category = RadioCategory.KNOWLEDGE,
+            isLiveProbed = false
+        ),
+        WorldRadioStation(
+            id = "mp3q_tafsir_saadi",
+            nameAr = "تفسير السعدي",
+            nameFr = "Tafsir As-Sa'di",
+            nameEn = "Tafsir As-Sa'di",
+            descAr = "تيسير الكريم الرحمن في تفسير كلام المنان",
+            descFr = "Exégèse accessible de l'imam As-Sa'di",
+            descEn = "Clear Quran exegesis by Imam As-Sa'di",
+            streamUrl = "https://backup.qurango.net/radio/tafseer_saadi",
+            category = RadioCategory.KNOWLEDGE,
+            isLiveProbed = false
+        ),
     )
 
     private fun readCappedUtf8(stream: InputStream, maxBytes: Int = MAX_CATALOG_BYTES): String {

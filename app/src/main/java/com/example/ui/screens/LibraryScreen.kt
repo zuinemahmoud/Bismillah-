@@ -74,17 +74,20 @@ fun LibraryScreen(
     settings: UserSettings,
     books: List<LibraryBookEntity> = emptyList(),
     libraryBytesUsed: Long = 0L,
+    initialTab: Int = 0,
     onOpenBook: (String) -> Unit = {},
     onToggleBookFavorite: (String, Boolean) -> Unit = { _, _ -> },
     onImportLocalBook: (Uri) -> Unit = {},
     onOpenDownloads: () -> Unit = {},
+    onOpenPodcasts: () -> Unit = {},
+    onOpenAudioHub: () -> Unit = {},
     onExplainHadithWithAi: (label: String, excerpt: String, question: String) -> Unit = { _, _, _ -> },
 ) {
     val s = LocalStrings.current
     val lang = settings.language
     val arabicDigits = settings.useArabicIndicNumerals
     val context = LocalContext.current
-    var tabIndex by remember { mutableIntStateOf(0) }
+    var tabIndex by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 7)) }
     var search by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("all") }
     var selectedSource by remember { mutableStateOf("all") }
@@ -149,7 +152,7 @@ fun LibraryScreen(
                             )
                         )
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.testTag("import_book_btn")
                 ) {
                     Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -166,7 +169,7 @@ fun LibraryScreen(
                     placeholder = { Text(s.searchHint) },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(8.dp)
                 )
             }
         }
@@ -201,21 +204,67 @@ fun LibraryScreen(
                     // ===== TAB 0: Local & Offline Islamic Library Books =====
                     0 -> {
                         item {
+                            val offlineBooksCount = books.count { it.isDownloaded || it.sourceId == "local" || it.sourceId == "rafiq_core" }
+                            val offlineCountStr = formatLocalizedDigits(offlineBooksCount.toString(), arabicDigits)
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                             ) {
-                                Text(
-                                    text = pickLang(
-                                        lang,
-                                        "مكتبتك الشاملة للقراءة دون إنترنت. يمكنك استيراد الكتب من جهازك أو البحث والتحميل المباشر من تبويب «بحث وتحميل» أو «المكتبة الشاملة».",
-                                        "Votre bibliothèque hors ligne. Importez vos fichiers (TXT, EPUB, PDF, HTML, JSON, XML) ou téléchargez des ouvrages via « Rechercher & Télécharger » et « Al-Shamela ».",
-                                        "Your offline Islamic library. Import local files (TXT, EPUB, PDF, HTML, JSON, XML) or download books from 'Search & Download' and 'Al-Shamela'.",
-                                        "Tu biblioteca islámica sin conexión. Importa archivos locales (TXT, EPUB, PDF, HTML, JSON, XML) o descarga libros desde «Buscar y descargar» y «Al-Shamela»."
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(12.dp)
-                                )
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = pickLang(
+                                            lang,
+                                            "مكتبتك الشاملة دون إنترنت ($offlineCountStr كتاب متاح)",
+                                            "Bibliothèque hors ligne unifiée ($offlineCountStr ouvrages)",
+                                            "Unified Offline Library ($offlineCountStr books ready)",
+                                            "Biblioteca sin conexión unificada ($offlineCountStr libros)"
+                                        ),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = pickLang(
+                                            lang,
+                                            "تجمع كل الكتب والبودكاست والتلاوات المحمّلة للاستماع والقراءة في أي وقت.",
+                                            "Regroupe tous vos livres, podcasts et audios téléchargés au même endroit.",
+                                            "Groups all your downloaded books, podcasts, and audio recitations in one place.",
+                                            "Reúne todos tus libros, pódcasts y audios descargados en un solo lugar."
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = onOpenDownloads,
+                                            shape = RoundedCornerShape(6.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(pickLang(lang, "التنزيلات", "Téléchargés", "Downloads", "Descargas"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        OutlinedButton(
+                                            onClick = onOpenPodcasts,
+                                            shape = RoundedCornerShape(6.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(pickLang(lang, "البودكاست", "Podcasts", "Podcasts", "Pódcasts"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        OutlinedButton(
+                                            onClick = onOpenAudioHub,
+                                            shape = RoundedCornerShape(6.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(pickLang(lang, "الصوتيات", "Audio", "Audio", "Audio"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
                             }
                         }
                         item {
@@ -623,9 +672,9 @@ private fun LibraryBookCard(
             .fillMaxWidth()
             .clickable { onOpen() }
             .testTag("library_book_${book.id}"),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
@@ -684,7 +733,7 @@ private fun LibraryBookCard(
                 color = MaterialTheme.colorScheme.secondary
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onOpen, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+                Button(onClick = onOpen, shape = RoundedCornerShape(6.dp), modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (offlineReady) {
                             pickLang(language, "قراءة دون إنترنت", "Lire hors ligne", "Read offline", "Leer sin conexión")

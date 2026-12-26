@@ -111,11 +111,14 @@ data class QuickMenuItem(
 val AllQuickMenuItems: List<QuickMenuItem> = listOf(
     QuickMenuItem("home", "الرئيسية", "Accueil", "Home", Icons.Outlined.Home, "Inicio", "core"),
     QuickMenuItem("quran", "القرآن", "Coran", "Quran", Icons.AutoMirrored.Filled.MenuBook, "Corán", "core"),
+    QuickMenuItem("hadith", "الحديث", "Hadith", "Hadith", Icons.Outlined.AutoAwesome, "Hadiz", "core"),
     QuickMenuItem("resume_quran", "متابعة الورد", "Reprendre", "Resume", Icons.Outlined.BookmarkBorder, "Continuar", "core"),
+    QuickMenuItem("quran_scripts", "المصاحف", "Éditions Coran", "Mushaf Scripts", Icons.Outlined.Palette, "Ediciones", "core"),
+    QuickMenuItem("library", "المكتبة", "Bibliothèque", "Library", Icons.Outlined.LocalLibrary, "Biblioteca", "knowledge"),
+    QuickMenuItem("radio_popup", "راديو عائم", "Pop-up Radio", "Radio Pop-up", Icons.Outlined.Radio, "Radio flotante", "media"),
     QuickMenuItem("audio_hub", "الصوتيات", "Audio", "Audio", Icons.Outlined.Headphones, "Audio", "media"),
-    QuickMenuItem("radio", "الإذاعة", "Radio", "Radio", Icons.Outlined.Radio, "Radio", "media"),
+    QuickMenuItem("radio", "الإذاعة", "Radios", "Radios", Icons.Outlined.Radio, "Radios", "media"),
     QuickMenuItem("podcasts", "البودكاست", "Podcasts", "Podcasts", Icons.Outlined.Podcasts, "Pódcasts", "media"),
-    QuickMenuItem("library", "المكتبة", "Livres", "Library", Icons.Outlined.LocalLibrary, "Libros", "knowledge"),
     QuickMenuItem("downloads", "التنزيلات", "Hors ligne", "Downloads", Icons.Outlined.CloudDownload, "Descargas", "media"),
     QuickMenuItem("faqih", "الفقيه", "Al-Faqih", "Al-Faqih", Icons.Outlined.AutoAwesome, "Al-Faqih", "core"),
     QuickMenuItem("prayers", "الصلاة", "Prières", "Prayers", Icons.Outlined.AccessTime, "Oraciones", "worship"),
@@ -400,9 +403,9 @@ fun FloatingQuickMenu(
                     ) {
                         smartItems.forEach { item ->
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = goldAccent.copy(alpha = 0.14f),
-                                border = BorderStroke(0.8.dp, goldAccent.copy(alpha = 0.45f)),
+                                shape = RoundedCornerShape(6.dp),
+                                color = goldAccent.copy(alpha = 0.16f),
+                                border = BorderStroke(0.9.dp, goldAccent.copy(alpha = 0.65f)),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .clickable {
@@ -506,11 +509,11 @@ fun FloatingQuickMenu(
                                 rowItems.forEach { item ->
                                     val isCurrent = item.key == menuContext.currentRoute
                                     Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = if (isCurrent) goldAccent.copy(alpha = 0.22f)
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = if (isCurrent) goldAccent.copy(alpha = 0.24f)
                                         else MaterialTheme.colorScheme.surfaceContainerLow,
                                         border = BorderStroke(
-                                            if (isCurrent) 1.dp else 0.5.dp,
+                                            if (isCurrent) 1.2.dp else 0.7.dp,
                                             if (isCurrent) goldAccent else MaterialTheme.colorScheme.outlineVariant
                                         ),
                                         modifier = Modifier

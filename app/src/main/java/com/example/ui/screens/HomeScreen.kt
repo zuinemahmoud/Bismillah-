@@ -193,7 +193,8 @@ fun HomeScreen(
     val activeRiwaya = remember(settings.activeRiwayaId) { RiwayaCatalog.byId(settings.activeRiwayaId) }
 
     var expandAllModules by remember { mutableStateOf(false) }
-    val goldAccent = Color(0xFFC9A23F)
+    var showHadithSheet by remember { mutableStateOf(false) }
+    val goldAccent = Color(0xFFD4AF37)
 
     val quickTools = remember(lang, s) {
         listOf(
@@ -306,16 +307,16 @@ fun HomeScreen(
             }
         }
 
-        // Universal Search trigger pill
+        // Universal Search trigger bar (crisp classy corners)
         item {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { showSearchSheet = true }
                     .testTag("home_universal_search_bar"),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(8.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+                border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -326,10 +327,10 @@ fun HomeScreen(
                     Text(
                         text = pickLang(
                             lang,
-                            "ابحث في القرآن، الأنبياء، الصحابة، الكتب، الإذاعات…",
-                            "Rechercher : Coran, prophètes, livres, radios…",
-                            "Search: Quran, prophets, books, radios…",
-                            "Buscar: Corán, profetas, libros, radios…"
+                            "ابحث في القرآن، الحديث، الكتب، الإذاعات…",
+                            "Rechercher : Coran, Hadith, livres, radios…",
+                            "Search: Quran, Hadith, books, radios…",
+                            "Buscar: Corán, Hadiz, libros, radios…"
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -340,39 +341,219 @@ fun HomeScreen(
             }
         }
 
-        // 4 Primary Separated Modules Strip: Reading, Audio & Radio, Written Library, Downloads
-        item(key = "home_main_modules") {
+        // Hero Banner: Next Prayer & Hijri Date — High-Contrast Photo Scrim + LARGE Readable Digits
+        item {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onNavigateRoute("prayer") }
+                    .testTag("home_prayer_hero"),
+                shape = RoundedCornerShape(10.dp),
+                color = Color(0xFF0A0F0D),
+                border = BorderStroke(1.2.dp, goldAccent.copy(alpha = 0.65f)),
+                shadowElevation = 6.dp
+            ) {
+                Box(modifier = Modifier.fillMaxWidth().height(214.dp)) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_hero_mosque_dawn),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                        alpha = 0.72f
+                    )
+                    // Strong multi-stop dark scrim for crisp, professional legibility on any theme
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color(0xD9070B09),
+                                        Color(0xB309110E),
+                                        Color(0xEC060A08),
+                                    )
+                                )
+                            )
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 18.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = hijri.format(settings.language.code, arabicDigits),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFF3CF6B)
+                                )
+                                Text(
+                                    text = "${city.name(settings.language)} · ${method.label(settings.language.code)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.White.copy(alpha = 0.94f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color.Black.copy(alpha = 0.48f),
+                                border = BorderStroke(0.9.dp, goldAccent.copy(alpha = 0.75f))
+                            ) {
+                                Text(
+                                    text = activeRiwaya.name(lang),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFF3CF6B),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Bottom
+                            ) {
+                                Column {
+                                    Text(
+                                        text = s.nextPrayer,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White.copy(alpha = 0.90f)
+                                    )
+                                    Text(
+                                        text = prayerDisplayName(nextPrayerName, s),
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFFF3CF6B)
+                                    )
+                                }
+                                Text(
+                                    text = fmt(prayerTimes.formatTime(nextPrayerMs)),
+                                    fontSize = 38.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White,
+                                    letterSpacing = 0.5.sp
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color.Black.copy(alpha = 0.55f),
+                                border = BorderStroke(1.dp, goldAccent.copy(alpha = 0.85f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = s.remaining,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White.copy(alpha = 0.92f)
+                                    )
+                                    Text(
+                                        text = countdownText,
+                                        fontSize = 22.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(0xFFF6D77B)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Front & Center Dual Priority Access: QURAN & HADITH (Bukhari, Muslim, Muwatta, Nawawi...)
+        item(key = "home_quran_hadith_front") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                val mainModules = listOf(
-                    Triple("quran", pickLang(lang, "القراءة", "Lecture", "Reading", "Lectura"), Icons.AutoMirrored.Filled.MenuBook),
-                    Triple("audio_hub", pickLang(lang, "الصوتيات", "Audio & Radio", "Audio & Radio", "Audio y Radio"), Icons.Filled.GraphicEq),
-                    Triple("library", pickLang(lang, "الكتب", "Livres", "Books", "Libros"), Icons.Filled.Bookmark),
-                    Triple("downloads", pickLang(lang, "التنزيلات", "Hors ligne", "Offline", "Descargas"), Icons.Filled.CloudDownload),
-                )
-                mainModules.forEach { (route, label, icon) ->
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { onNavigateRoute(route) }
-                            .testTag("home_module_$route"),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onNavigateRoute("quran") }
+                        .testTag("home_primary_quran_btn"),
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    border = BorderStroke(1.dp, goldAccent.copy(alpha = 0.55f)),
+                    shadowElevation = 2.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                        Icon(
+                            Icons.AutoMirrored.Filled.MenuBook,
+                            contentDescription = null,
+                            tint = Color(0xFFF6D77B),
+                            modifier = Modifier.size(26.dp)
+                        )
+                        Column {
                             Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
+                                text = pickLang(lang, "القرآن الكريم", "Coran", "Quran", "Corán"),
+                                style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = pickLang(lang, "قراءة وورش وحفص", "Lire · Editions", "Read · Scripts", "Leer · Ediciones"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.90f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { showHadithSheet = true }
+                        .testTag("home_primary_hadith_btn"),
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.2.dp, goldAccent.copy(alpha = 0.72f)),
+                    shadowElevation = 2.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            Icons.Outlined.AutoAwesome,
+                            contentDescription = null,
+                            tint = goldAccent,
+                            modifier = Modifier.size(26.dp)
+                        )
+                        Column {
+                            Text(
+                                text = pickLang(lang, "الحديث النبوي", "Hadith", "Hadith", "Hadiz"),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = pickLang(lang, "البخاري · مسلم · موطأ", "Bukhari · Muslim…", "Bukhari · Muslim…", "Bujari · Muslim…"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -382,97 +563,42 @@ fun HomeScreen(
             }
         }
 
-        // Hero Banner: Next Prayer & Hijri Date
-        item {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onNavigateRoute("prayer") }
-                    .testTag("home_prayer_hero"),
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.primary,
-                shadowElevation = 4.dp
+        // 4 Primary Separated Modules Strip: Library (Offline Hub), Audio Pop-up, Mushaf Scripts, Downloads
+        item(key = "home_main_modules") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(modifier = Modifier.fillMaxWidth().height(178.dp)) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_hero_mosque_dawn),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                        alpha = 0.85f
-                    )
-                    val visuals = LocalReadingVisuals.current
-                    Box(
+                val mainModules = listOf(
+                    Triple("library", pickLang(lang, "المكتبة", "Bibliothèque", "Library", "Biblioteca"), Icons.Outlined.LocalLibrary),
+                    Triple("radio_popup", pickLang(lang, "راديو عائم", "Radio Pop-up", "Radio Pop-up", "Radio flot."), Icons.Outlined.Radio),
+                    Triple("quran_scripts", pickLang(lang, "المصاحف", "Éditions", "Scripts", "Ediciones"), Icons.Outlined.Palette),
+                    Triple("downloads", pickLang(lang, "التنزيلات", "Hors ligne", "Offline", "Descargas"), Icons.Outlined.CloudDownload),
+                )
+                mainModules.forEach { (route, label, icon) ->
+                    Surface(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(
-                                        visuals.heroScrimStart,
-                                        visuals.heroScrimMid,
-                                        visuals.heroScrimEnd,
-                                    )
-                                )
-                            )
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
+                            .weight(1f)
+                            .clickable { onNavigateRoute(route) }
+                            .testTag("home_module_$route"),
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Top
+                        Column(
+                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Column {
-                                Text(
-                                    text = hijri.format(settings.language.code, arabicDigits),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = LocalReadingVisuals.current.mushafBorder
-                                )
-                                Text(
-                                    text = "${city.name(settings.language)} · ${method.label(settings.language.code)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.86f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Bottom
-                        ) {
-                            Column {
-                                Text(
-                                    text = s.nextPrayer,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Color.White.copy(alpha = 0.82f)
-                                )
-                                Text(
-                                    text = "${prayerDisplayName(nextPrayerName, s)} · ${fmt(prayerTimes.formatTime(nextPrayerMs))}",
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color.Black.copy(alpha = 0.28f),
-                                border = BorderStroke(1.dp, LocalReadingVisuals.current.mushafBorder.copy(alpha = 0.75f))
-                            ) {
-                                Text(
-                                    text = "${s.remaining}: $countdownText",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
-                            }
+                            Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -1298,6 +1424,18 @@ fun HomeScreen(
             onToggleCard = onToggleHomeCard,
             onResetDefaults = onResetHomeLayout,
             onDismiss = { showCustomizeSheet = false }
+        )
+    }
+
+    if (showHadithSheet) {
+        HadithCollectionsSheet(
+            lang = lang,
+            useArabicIndic = arabicDigits,
+            onSelectCollection = { _ ->
+                showHadithSheet = false
+                onNavigateRoute("hadith")
+            },
+            onDismiss = { showHadithSheet = false }
         )
     }
 }

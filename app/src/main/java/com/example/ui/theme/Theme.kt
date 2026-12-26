@@ -114,6 +114,54 @@ enum class ThemePalette(
         "Anthracite reposant & sauge lumineuse", "Restful charcoal & bright sage", "فحمي مريح ومريمية مشرقة",
         0xFF263238, 0xFF80CBC4, 0xFF161D20,
         suggestedMode = ThemeMode.DARK
+    ),
+    ROYAL_EMERALD(
+        "royal_emerald", "Émeraude Royal", "Royal Emerald", "زمردي ملكي",
+        "Vert profond à fort contraste & or vif", "Deep high-contrast emerald & bright gold", "أخضر عميق واضح التباين وذهب مشرق",
+        0xFF0E4D3B, 0xFFD4AF37, 0xFF0B1C16,
+        suggestedMode = ThemeMode.DARK
+    ),
+    CORDOBA_GOLD(
+        "cordoba_gold", "Or de Cordoue", "Cordoba Gold", "ذهب قرطبة",
+        "Obsidienne chaude & dorure lumineuse", "Warm obsidian & luminous antique gold", "أسود دافئ وتذهيب واضح ومشرق",
+        0xFF1E1B16, 0xFFE2B84A, 0xFF110F0B,
+        suggestedMode = ThemeMode.DARK
+    ),
+    AL_AQSA_STONE(
+        "al_aqsa_stone", "Pierre d'Al-Aqsa", "Al-Aqsa Stone", "حجر الأقصى",
+        "Calcaire clair & encre charcoal très lisible", "Crisp Jerusalem stone & bold charcoal ink", "حجر فاتح وخط داكن شديد الوضوح",
+        0xFF5A4E3C, 0xFFB8923E, 0xFFFAF7F0,
+        suggestedMode = ThemeMode.LIGHT
+    ),
+    FEZ_INDIGO(
+        "fez_indigo", "Indigo de Fès", "Fez Indigo", "نيلي فاسي",
+        "Bleu zellige intense & perle brillante", "Rich zellige indigo & bright pearl ink", "أزرق زليج عميق وحبر لؤلؤي واضح",
+        0xFF1A325C, 0xFF6BB7F0, 0xFF0C1628,
+        suggestedMode = ThemeMode.DARK
+    ),
+    DAMASCUS_ROSE(
+        "damascus_rose", "Rose de Damas", "Damascus Rose", "ورد دمشقي",
+        "Bordeaux doux & ivoire haute lisibilité", "Muted rosewood & crisp ivory contrast", "عنابي هادئ وتباين عاجي واضح",
+        0xFF6E2E42, 0xFFC78697, 0xFFFBF5F7,
+        suggestedMode = ThemeMode.LIGHT
+    ),
+    MECCA_MARBLE(
+        "mecca_marble", "Marbre de La Mecque", "Makkah Marble", "رخام الحرم",
+        "Blanc pur, noir d'encre & or discret", "Pure white marble, deep ink & subtle gold", "رخام أبيض نقي وخط أسود واضح",
+        0xFF1A1A1A, 0xFFC59B27, 0xFFFFFFFF,
+        suggestedMode = ThemeMode.LIGHT
+    ),
+    OBSIDIAN_TEAL(
+        "obsidian_teal", "Obsidienne Sarcelle", "Obsidian Teal", "داكن فيروزي",
+        "Noir d'encre El-Mohafez & turquoise apaisant", "El-Mohafez obsidian & calm teal accents", "حبر داكن ولمسات فيروزية هادئة",
+        0xFF0E1113, 0xFF43C6B9, 0xFF0D0E10,
+        suggestedMode = ThemeMode.DARK
+    ),
+    QAYRAWAN_AMBER(
+        "qayrawan_amber", "Ambre de Kairouan", "Kairouan Amber", "عنبر القيروان",
+        "Ambre cuivré & contraste nocturne élevé", "Warm amber brass & crisp night contrast", "نحاسي دافئ وتباين ليلي قوي",
+        0xFF4A2E14, 0xFFE3A857, 0xFF18110A,
+        suggestedMode = ThemeMode.DARK
     );
 
     fun label(lang: String): String = when (lang) {
@@ -134,6 +182,14 @@ enum class ThemePalette(
             PURE_OLED -> "Negro Puro"
             LIGHT_CLASSIC -> "Claro Clásico"
             DARK_CLASSIC -> "Oscuro Clásico"
+            ROYAL_EMERALD -> "Esmeralda Real"
+            CORDOBA_GOLD -> "Oro de Córdoba"
+            AL_AQSA_STONE -> "Piedra de Al-Aqsa"
+            FEZ_INDIGO -> "Índigo de Fez"
+            DAMASCUS_ROSE -> "Rosa de Damasco"
+            MECCA_MARBLE -> "Mármol de La Meca"
+            OBSIDIAN_TEAL -> "Obsidiana Turquesa"
+            QAYRAWAN_AMBER -> "Ámbar de Kairuán"
         }
         else -> labelFr
     }
@@ -156,6 +212,14 @@ enum class ThemePalette(
             PURE_OLED -> "Negro puro para ahorrar batería"
             LIGHT_CLASSIC -> "Blanco nítido y esmeralda sutil"
             DARK_CLASSIC -> "Carbón sereno y salvia luminosa"
+            ROYAL_EMERALD -> "Esmeralda profundo y oro brillante"
+            CORDOBA_GOLD -> "Obsidiana cálida y oro luminoso"
+            AL_AQSA_STONE -> "Piedra clara y tinta oscura nítida"
+            FEZ_INDIGO -> "Índigo intenso y contraste perlado"
+            DAMASCUS_ROSE -> "Burdeos suave y contraste marfil"
+            MECCA_MARBLE -> "Blanco puro, tinta negra y oro sutil"
+            OBSIDIAN_TEAL -> "Obsidiana El-Mohafez y turquesa sereno"
+            QAYRAWAN_AMBER -> "Ámbar cálido y lectura nocturna nítida"
         }
         else -> descriptionFr
     }
@@ -205,14 +269,14 @@ private fun buildLight(t: PaletteTokens): ColorScheme = lightColorScheme(
     surface = t.bgLight,
     onSurface = t.onSurfaceLight,
     surfaceVariant = t.surfaceVarLight,
-    onSurfaceVariant = t.onSurfaceLight.copy(alpha = 0.78f),
+    onSurfaceVariant = t.onSurfaceLight.copy(alpha = 0.89f),
     surfaceContainerLowest = Color.White,
     surfaceContainerLow = lerpColor(t.bgLight, t.surfaceVarLight, 0.35f),
     surfaceContainer = lerpColor(t.bgLight, t.surfaceVarLight, 0.65f),
     surfaceContainerHigh = t.surfaceVarLight,
-    surfaceContainerHighest = lerpColor(t.surfaceVarLight, t.primaryLight, 0.08f),
-    outline = t.onSurfaceLight.copy(alpha = 0.45f),
-    outlineVariant = t.onSurfaceLight.copy(alpha = 0.16f),
+    surfaceContainerHighest = lerpColor(t.surfaceVarLight, t.primaryLight, 0.10f),
+    outline = t.onSurfaceLight.copy(alpha = 0.62f),
+    outlineVariant = t.onSurfaceLight.copy(alpha = 0.28f),
     error = ErrorRed,
 )
 
@@ -234,14 +298,14 @@ private fun buildDark(t: PaletteTokens): ColorScheme = darkColorScheme(
     surface = t.bgDark,
     onSurface = t.onSurfaceDark,
     surfaceVariant = t.surfaceVarDark,
-    onSurfaceVariant = t.onSurfaceDark.copy(alpha = 0.78f),
+    onSurfaceVariant = t.onSurfaceDark.copy(alpha = 0.90f),
     surfaceContainerLowest = lerpColor(Color.Black, t.bgDark, 0.6f),
-    surfaceContainerLow = lerpColor(t.bgDark, t.surfaceVarDark, 0.4f),
-    surfaceContainer = lerpColor(t.bgDark, t.surfaceVarDark, 0.7f),
+    surfaceContainerLow = lerpColor(t.bgDark, t.surfaceVarDark, 0.45f),
+    surfaceContainer = lerpColor(t.bgDark, t.surfaceVarDark, 0.72f),
     surfaceContainerHigh = t.surfaceVarDark,
-    surfaceContainerHighest = lerpColor(t.surfaceVarDark, Color.White, 0.08f),
-    outline = t.onSurfaceDark.copy(alpha = 0.42f),
-    outlineVariant = t.onSurfaceDark.copy(alpha = 0.16f),
+    surfaceContainerHighest = lerpColor(t.surfaceVarDark, Color.White, 0.12f),
+    outline = t.onSurfaceDark.copy(alpha = 0.60f),
+    outlineVariant = t.onSurfaceDark.copy(alpha = 0.26f),
     error = ErrorRedDark,
 )
 
@@ -337,13 +401,61 @@ private val PaletteTokenMap: Map<ThemePalette, PaletteTokens> = mapOf(
         Color(0xFF80CBC4), Color(0xFF093430), Color(0xFF194B47), Color(0xFFCDEEEB), Color(0xFFB0BEC5),
         Color(0xFF12181B), Color(0xFF222B30), Color(0xFFE5ECEF), Color(0xFF161D20), Color(0xFF6FA8A2),
     ),
+    ThemePalette.ROYAL_EMERALD to PaletteTokens(
+        Color(0xFF0E5A44), Color(0xFFCDEEE1), Color(0xFF062C21), Color(0xFF9F7A1F),
+        Color(0xFFF4F8F6), Color(0xFFE0ECE7), Color(0xFF10201B), Color(0xFFF7FBF9), Color(0xFF1F7A5E),
+        Color(0xFF5FD4AB), Color(0xFF04261B), Color(0xFF133E30), Color(0xFFDDF9EE), Color(0xFFE3BE54),
+        Color(0xFF091410), Color(0xFF142720), Color(0xFFF2F7F4), Color(0xFF0B1C16), Color(0xFFD4AF37),
+    ),
+    ThemePalette.CORDOBA_GOLD to PaletteTokens(
+        Color(0xFF6E4E12), Color(0xFFF5E6C4), Color(0xFF2E1F04), Color(0xFF8B691E),
+        Color(0xFFFAF6EE), Color(0xFFEDE4D2), Color(0xFF1F1910), Color(0xFFFBF8F1), Color(0xFFA88332),
+        Color(0xFFE8C15A), Color(0xFF241A04), Color(0xFF3A2E14), Color(0xFFFAEEC8), Color(0xFFD9AE3F),
+        Color(0xFF0D0B08), Color(0xFF1E1A12), Color(0xFFF6F1E6), Color(0xFF110F0B), Color(0xFFE2B84A),
+    ),
+    ThemePalette.AL_AQSA_STONE to PaletteTokens(
+        Color(0xFF4A3F2E), Color(0xFFECE5D8), Color(0xFF1E1912), Color(0xFF8A6922),
+        Color(0xFFFAF7F0), Color(0xFFECE6D9), Color(0xFF19150E), Color(0xFFFCF9F3), Color(0xFF8A7B64),
+        Color(0xFFDCC38E), Color(0xFF261D0D), Color(0xFF3D3426), Color(0xFFF4ECDA), Color(0xFFD4AF37),
+        Color(0xFF14120E), Color(0xFF24201A), Color(0xFFF4F0E8), Color(0xFF181510), Color(0xFFC5A355),
+    ),
+    ThemePalette.FEZ_INDIGO to PaletteTokens(
+        Color(0xFF1A3C6E), Color(0xFFD4E4FA), Color(0xFF091B36), Color(0xFF2B6F9C),
+        Color(0xFFF3F6FB), Color(0xFFE0E8F3), Color(0xFF101B2B), Color(0xFFF8FAFE), Color(0xFF4E78AD),
+        Color(0xFF7EC2F5), Color(0xFF07213B), Color(0xFF18365C), Color(0xFFDCEEFF), Color(0xFFE0BA58),
+        Color(0xFF09101D), Color(0xFF152238), Color(0xFFF0F5FC), Color(0xFF0C1628), Color(0xFF6BB7F0),
+    ),
+    ThemePalette.DAMASCUS_ROSE to PaletteTokens(
+        Color(0xFF732B42), Color(0xFFF5DADF), Color(0xFF330C18), Color(0xFF8F5464),
+        Color(0xFFFBF5F7), Color(0xFFEEE1E5), Color(0xFF221217), Color(0xFFFDF9FA), Color(0xFFA66677),
+        Color(0xFFEAA6B8), Color(0xFF380D1B), Color(0xFF4F2130), Color(0xFFFCE4EA), Color(0xFFD8B06A),
+        Color(0xFF160E11), Color(0xFF26181D), Color(0xFFF6EDF0), Color(0xFF1B1115), Color(0xFFC78697),
+    ),
+    ThemePalette.MECCA_MARBLE to PaletteTokens(
+        Color(0xFF1A1A1A), Color(0xFFECECEC), Color(0xFF0A0A0A), Color(0xFF8F6C14),
+        Color(0xFFFFFFFF), Color(0xFFF1F1EF), Color(0xFF111111), Color(0xFFFFFFFF), Color(0xFF757575),
+        Color(0xFFE6C25A), Color(0xFF1C1400), Color(0xFF2E2A1E), Color(0xFFFAF1D2), Color(0xFFD4AF37),
+        Color(0xFF0F0F0F), Color(0xFF1F1F1F), Color(0xFFF5F5F5), Color(0xFF121212), Color(0xFFC59B27),
+    ),
+    ThemePalette.OBSIDIAN_TEAL to PaletteTokens(
+        Color(0xFF126B63), Color(0xFFCCEBE8), Color(0xFF042D29), Color(0xFF8C6E26),
+        Color(0xFFF3F8F8), Color(0xFFE0ECEB), Color(0xFF0E1B1A), Color(0xFFF7FBFB), Color(0xFF3D8F87),
+        Color(0xFF4FD6C9), Color(0xFF022623), Color(0xFF113834), Color(0xFFD2FAF6), Color(0xFFE0B454),
+        Color(0xFF0A0C0E), Color(0xFF171C20), Color(0xFFF3EFE4), Color(0xFF0D0E10), Color(0xFF43C6B9),
+    ),
+    ThemePalette.QAYRAWAN_AMBER to PaletteTokens(
+        Color(0xFF7A4512), Color(0xFFF6DFC2), Color(0xFF331B04), Color(0xFF9C6423),
+        Color(0xFFFBF6EE), Color(0xFFEDE1D0), Color(0xFF24170B), Color(0xFFFDF9F3), Color(0xFFB37939),
+        Color(0xFFF0B762), Color(0xFF2B1702), Color(0xFF452C12), Color(0xFFFCE8C9), Color(0xFFE3A857),
+        Color(0xFF120C07), Color(0xFF23180E), Color(0xFFF6EDE2), Color(0xFF18110A), Color(0xFFE3A857),
+    ),
 )
 
 val RafiqShapes = Shapes(
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(30.dp),
+    small = RoundedCornerShape(6.dp),
+    medium = RoundedCornerShape(8.dp),
+    large = RoundedCornerShape(10.dp),
+    extraLarge = RoundedCornerShape(12.dp),
 )
 
 data class ReadingVisuals(
