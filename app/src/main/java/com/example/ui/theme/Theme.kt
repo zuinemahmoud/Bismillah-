@@ -25,7 +25,7 @@ enum class ThemeMode(val key: String) {
 }
 
 /**
- * Rich collection of 14 curated themes (preserving the 4 original keys for full backward compatibility).
+ * Rich collection of 30 curated high-contrast themes (preserving all original keys for full backward compatibility).
  * Each palette defines harmonious light, dark, and Mushaf reading paper tones.
  */
 enum class ThemePalette(
@@ -162,6 +162,54 @@ enum class ThemePalette(
         "Ambre cuivré & contraste nocturne élevé", "Warm amber brass & crisp night contrast", "نحاسي دافئ وتباين ليلي قوي",
         0xFF4A2E14, 0xFFE3A857, 0xFF18110A,
         suggestedMode = ThemeMode.DARK
+    ),
+    GRANADA_NIGHT(
+        "granada_night", "Nuit de Grenade", "Granada Night", "ليل غرناطة",
+        "Grenat profond, nuit d'Alhambra & or clair", "Deep Alhambra garnet & bright gilt", "عقيقي داكن وتذهيب مشرق",
+        0xFF3E1823, 0xFFE6BE68, 0xFF170D11,
+        suggestedMode = ThemeMode.DARK
+    ),
+    BAGHDAD_INK(
+        "baghdad_ink", "Encre de Bagdad", "Baghdad Ink", "حبر بغداد",
+        "Papier bibliothèque & encre caligraphique noire", "House of Wisdom paper & rich calligraphic ink", "ورق تراثي وحبر خط عربي واضح",
+        0xFF2B241E, 0xFFA67C3D, 0xFFF7F2E8,
+        suggestedMode = ThemeMode.LIGHT
+    ),
+    MADINAH_WHITE(
+        "madinah_white", "Lumière de Médine", "Madinah Light", "نور المدينة",
+        "Marbre nacré lumineux & vert émeraude net", "Luminous pearl marble & crisp emerald", "رخام لؤلؤي مشرق وأخضر ناصع",
+        0xFF0E6B4F, 0xFF2D9B78, 0xFFFFFFFF,
+        suggestedMode = ThemeMode.LIGHT
+    ),
+    ZANZIBAR_SPICE(
+        "zanzibar_spice", "Épice de Zanzibar", "Zanzibar Spice", "قرنفل زنجبار",
+        "Cannelle profonde, acajou & crème chaude", "Deep clove, mahogany & warm cream", "قرنفل دافئ وتباين كريمي واضح",
+        0xFF5D2A1E, 0xFFD99559, 0xFFFAF3EC,
+        suggestedMode = ThemeMode.LIGHT
+    ),
+    ISTANBUL_BOSPHORUS(
+        "istanbul_bosphorus", "Bleu Bosphore", "Bosphorus Blue", "أزرق البوسفور",
+        "Bleu turquoise Iznik & contraste limpide", "Iznik turquoise blue & crisp contrast", "فيروزي إزنيق وتباين صافٍ",
+        0xFF0E4B63, 0xFF5BC3E0, 0xFF0B1C24,
+        suggestedMode = ThemeMode.DARK
+    ),
+    SHIRAZ_GARDEN(
+        "shiraz_garden", "Jardin de Chiraz", "Shiraz Garden", "بستان شيراز",
+        "Vert cyprès reposant & fleurs de jasmin", "Restful cypress green & jasmine ivory", "أخضر سروي مريح وعاجي مشرق",
+        0xFF25563E, 0xFF8CC4A1, 0xFFF4F9F5,
+        suggestedMode = ThemeMode.LIGHT
+    ),
+    ATLAS_SLATE(
+        "atlas_slate", "Ardoise de l'Atlas", "Atlas Slate", "أردواز الأطلس",
+        "Gris minéral sobre & argent très lisible", "Sober mineral slate & crisp silver ink", "رمادي صخري رصين وحبر فضي واضح",
+        0xFF2F3A44, 0xFF9EB4C7, 0xFF14191E,
+        suggestedMode = ThemeMode.DARK
+    ),
+    YEMEN_COFFEE(
+        "yemen_coffee", "Moka du Yémen", "Yemen Mocha", "قهوة اليمن",
+        "Brun torréfié profond & parchemin doré", "Deep roasted mocha & golden parchment", "بني داكن وورق ذهبي دافئ",
+        0xFF3E2618, 0xFFD7A56B, 0xFF18110C,
+        suggestedMode = ThemeMode.DARK
     );
 
     fun label(lang: String): String = when (lang) {
@@ -190,6 +238,14 @@ enum class ThemePalette(
             MECCA_MARBLE -> "Mármol de La Meca"
             OBSIDIAN_TEAL -> "Obsidiana Turquesa"
             QAYRAWAN_AMBER -> "Ámbar de Kairuán"
+            GRANADA_NIGHT -> "Noche de Granada"
+            BAGHDAD_INK -> "Tinta de Bagdad"
+            MADINAH_WHITE -> "Luz de Medina"
+            ZANZIBAR_SPICE -> "Especia de Zanzíbar"
+            ISTANBUL_BOSPHORUS -> "Azul del Bósforo"
+            SHIRAZ_GARDEN -> "Jardín de Shiraz"
+            ATLAS_SLATE -> "Pizarra del Atlas"
+            YEMEN_COFFEE -> "Moka de Yemen"
         }
         else -> labelFr
     }
@@ -220,6 +276,14 @@ enum class ThemePalette(
             MECCA_MARBLE -> "Blanco puro, tinta negra y oro sutil"
             OBSIDIAN_TEAL -> "Obsidiana El-Mohafez y turquesa sereno"
             QAYRAWAN_AMBER -> "Ámbar cálido y lectura nocturna nítida"
+            GRANADA_NIGHT -> "Granate profundo y dorado brillante"
+            BAGHDAD_INK -> "Papel clásico y tinta caligráfica"
+            MADINAH_WHITE -> "Mármol luminoso y verde esmeralda"
+            ZANZIBAR_SPICE -> "Clavo cálido y contraste crema"
+            ISTANBUL_BOSPHORUS -> "Turquesa Iznik y contraste nítido"
+            SHIRAZ_GARDEN -> "Verde ciprés sereno y jazmín"
+            ATLAS_SLATE -> "Pizarra mineral y plata legible"
+            YEMEN_COFFEE -> "Moka profundo y pergamino dorado"
         }
         else -> descriptionFr
     }
@@ -448,6 +512,54 @@ private val PaletteTokenMap: Map<ThemePalette, PaletteTokens> = mapOf(
         Color(0xFFFBF6EE), Color(0xFFEDE1D0), Color(0xFF24170B), Color(0xFFFDF9F3), Color(0xFFB37939),
         Color(0xFFF0B762), Color(0xFF2B1702), Color(0xFF452C12), Color(0xFFFCE8C9), Color(0xFFE3A857),
         Color(0xFF120C07), Color(0xFF23180E), Color(0xFFF6EDE2), Color(0xFF18110A), Color(0xFFE3A857),
+    ),
+    ThemePalette.GRANADA_NIGHT to PaletteTokens(
+        Color(0xFF6B2237), Color(0xFFF5D8E0), Color(0xFF2E0814), Color(0xFF9E7423),
+        Color(0xFFFBF5F6), Color(0xFFEDE0E4), Color(0xFF211116), Color(0xFFFDF9FA), Color(0xFFA05B6F),
+        Color(0xFFF0A8BC), Color(0xFF380918), Color(0xFF4D1E2E), Color(0xFFFCE4EB), Color(0xFFE6BE68),
+        Color(0xFF120A0D), Color(0xFF24151B), Color(0xFFF6ECEF), Color(0xFF170D11), Color(0xFFE6BE68),
+    ),
+    ThemePalette.BAGHDAD_INK to PaletteTokens(
+        Color(0xFF2B241E), Color(0xFFEBE2D3), Color(0xFF14100C), Color(0xFF8C632B),
+        Color(0xFFF7F2E8), Color(0xFFEAE1D1), Color(0xFF1A140F), Color(0xFFFAF5EA), Color(0xFF8E7A60),
+        Color(0xFFDEC18A), Color(0xFF261C0A), Color(0xFF3B3022), Color(0xFFF7ECD6), Color(0xFFCFA764),
+        Color(0xFF120F0B), Color(0xFF221C16), Color(0xFFF2ECE2), Color(0xFF17130E), Color(0xFFCFA764),
+    ),
+    ThemePalette.MADINAH_WHITE to PaletteTokens(
+        Color(0xFF0E6B4F), Color(0xFFCAEEE1), Color(0xFF032D20), Color(0xFF2D9B78),
+        Color(0xFFFFFFFF), Color(0xFFEFF5F2), Color(0xFF101916), Color(0xFFFFFFFF), Color(0xFF4D947E),
+        Color(0xFF6FE0B8), Color(0xFF032C1F), Color(0xFF104031), Color(0xFFD5FAEC), Color(0xFFD7B65D),
+        Color(0xFF0B1210), Color(0xFF16221E), Color(0xFFF0F6F3), Color(0xFF0E1714), Color(0xFF6FE0B8),
+    ),
+    ThemePalette.ZANZIBAR_SPICE to PaletteTokens(
+        Color(0xFF6E3122), Color(0xFFF6DFD5), Color(0xFF331108), Color(0xFFA0642A),
+        Color(0xFFFAF3EC), Color(0xFFEEE0D3), Color(0xFF241510), Color(0xFFFDF8F2), Color(0xFFB37256),
+        Color(0xFFEBAA85), Color(0xFF381408), Color(0xFF4E261A), Color(0xFFFBE6DA), Color(0xFFE0AA6B),
+        Color(0xFF140C09), Color(0xFF261813), Color(0xFFF5ECE6), Color(0xFF1A100C), Color(0xFFD99559),
+    ),
+    ThemePalette.ISTANBUL_BOSPHORUS to PaletteTokens(
+        Color(0xFF0E536E), Color(0xFFCCEBF7), Color(0xFF042636), Color(0xFF2585A6),
+        Color(0xFFF3F9FC), Color(0xFFDFECF2), Color(0xFF0E1D24), Color(0xFFF8FCFE), Color(0xFF3D89A8),
+        Color(0xFF6FD0F0), Color(0xFF042A3A), Color(0xFF113E52), Color(0xFFD8F3FD), Color(0xFFE4BC5C),
+        Color(0xFF081217), Color(0xFF13242E), Color(0xFFEFF7FA), Color(0xFF0B1C24), Color(0xFF5BC3E0),
+    ),
+    ThemePalette.SHIRAZ_GARDEN to PaletteTokens(
+        Color(0xFF25563E), Color(0xFFD2EBD9), Color(0xFF0C2B1B), Color(0xFF588A6B),
+        Color(0xFFF4F9F5), Color(0xFFE2ECE4), Color(0xFF132018), Color(0xFFF9FCF9), Color(0xFF6B9C7C),
+        Color(0xFF8BD4A6), Color(0xFF0A2E1A), Color(0xFF1B402A), Color(0xFFD9F6E3), Color(0xFFD7BC71),
+        Color(0xFF0D1410), Color(0xFF1A261E), Color(0xFFEDF5EF), Color(0xFF111A14), Color(0xFF8CC4A1),
+    ),
+    ThemePalette.ATLAS_SLATE to PaletteTokens(
+        Color(0xFF2F404F), Color(0xFFD8E1E8), Color(0xFF111B24), Color(0xFF5A7185),
+        Color(0xFFF4F6F8), Color(0xFFE3E8EC), Color(0xFF151C22), Color(0xFFFAFBFD), Color(0xFF6D8294),
+        Color(0xFFA9C3DA), Color(0xFF12212E), Color(0xFF263440), Color(0xFFE2EDF7), Color(0xFFC6D6E3),
+        Color(0xFF0F1317), Color(0xFF1D242B), Color(0xFFECEFF2), Color(0xFF14191E), Color(0xFF9EB4C7),
+    ),
+    ThemePalette.YEMEN_COFFEE to PaletteTokens(
+        Color(0xFF4D2E1D), Color(0xFFF0DFD1), Color(0xFF241309), Color(0xFF8A5D36),
+        Color(0xFFFAF5EF), Color(0xFFECE2D6), Color(0xFF22160F), Color(0xFFFDF9F4), Color(0xFF9B704F),
+        Color(0xFFE5BA85), Color(0xFF331B07), Color(0xFF4A311E), Color(0xFFFAE9D2), Color(0xFFD7A56B),
+        Color(0xFF120D09), Color(0xFF241A13), Color(0xFFF4EDE6), Color(0xFF18110C), Color(0xFFD7A56B),
     ),
 )
 

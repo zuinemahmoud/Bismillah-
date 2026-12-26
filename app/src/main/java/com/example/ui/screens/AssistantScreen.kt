@@ -25,11 +25,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
@@ -128,27 +135,74 @@ fun AssistantScreen(
         }
     }
 
-    val starterPrompts = when (settings.language) {
-        AppLanguage.AR -> listOf(
-            "قارن بين تفسير ابن كثير والسعدي لسورة العصر",
-            "ما هي أركان الصلاة في المذهب المالكي؟",
-            "اذكر أحاديث صحيحة في فضل قراءة القرآن",
-        )
-        AppLanguage.EN -> listOf(
-            "Compare Ibn Kathir and As-Sa'di on Surah Al-Asr",
-            "Summarize Maliki vs Shafi'i views on Basmala in prayer",
-            "Authentic hadiths about the merit of learning the Quran",
-        )
-        AppLanguage.ES -> listOf(
-            "Compara a Ibn Kathir y As-Sa'di sobre la Sura Al-Asr",
-            "Resume las posturas malikí y shafi'í sobre la Basmala en la oración",
-            "Hadices auténticos sobre el mérito de aprender el Corán",
-        )
-        AppLanguage.FR -> listOf(
-            "Comparez Ibn Kathir et As-Sa'di sur Sourate Al-Asr",
-            "Quels sont les avis des écoles sur la Basmala en prière ?",
-            "Hadiths authentiques sur le mérite de l'apprentissage du Coran",
-        )
+    val starterPrompts = remember(settings.language) {
+        when (settings.language) {
+            AppLanguage.AR -> listOf(
+                "قارن بين تفسير ابن كثير والسعدي لسورة العصر",
+                "ما هي أركان الصلاة في المذهب المالكي؟",
+                "اذكر أحاديث صحيحة في فضل قراءة القرآن",
+                "ضع لي خطة ميسّرة لحفظ جزء عمّ في شهر",
+                "أدعية مأثورة عند الكرب والهم",
+                "كيف أزيد الخشوع والطمأنينة في الصلاة؟",
+            )
+            AppLanguage.EN -> listOf(
+                "Compare Ibn Kathir and As-Sa'di on Surah Al-Asr",
+                "Summarize Maliki vs Shafi'i views on Basmala in prayer",
+                "Authentic hadiths about the merit of learning the Quran",
+                "Create a gentle 30-day plan to memorize Juz Amma",
+                "Authentic prophetic duas during distress",
+                "How to improve focus (Khushu') in daily prayer?",
+            )
+            AppLanguage.ES -> listOf(
+                "Compara a Ibn Kathir y As-Sa'di sobre la Sura Al-Asr",
+                "Resume las posturas malikí y shafi'í sobre la Basmala en la oración",
+                "Hadices auténticos sobre el mérito de aprender el Corán",
+                "Plan de 30 días para memorizar Yuz Amma",
+                "Súplicas proféticas auténticas en momentos difíciles",
+                "¿Cómo mejorar la concentración en la oración?",
+            )
+            AppLanguage.FR -> listOf(
+                "Comparez Ibn Kathir et As-Sa'di sur Sourate Al-Asr",
+                "Quels sont les avis des écoles sur la Basmala en prière ?",
+                "Hadiths authentiques sur le mérite de l'apprentissage du Coran",
+                "Programme simple sur 30 jours pour mémoriser Juz Amma",
+                "Invocations authentiques en cas d'épreuve",
+                "Comment développer le Khushu' dans la prière ?",
+            )
+        }
+    }
+
+    val quickModes = remember(settings.language) {
+        when (settings.language) {
+            AppLanguage.AR -> listOf(
+                "تفسير مبسط" to "فسّر لي بإيجاز ووضوح مع ذكر المصدر: ",
+                "مقارنة المذاهب" to "قارن بين آراء العلماء والمذاهب بإيجاز: ",
+                "تخريج حديث" to "ما درجة صحة هذا الحديث ومصدره؟ ",
+                "تدبر عملي" to "أعطني فوائد عملية للتدبر في: ",
+                "خطة حفظ" to "اقترح خطة يومية ميسرة لحفظ: ",
+            )
+            AppLanguage.FR -> listOf(
+                "Tafsir simple" to "Explique simplement avec les sources : ",
+                "Avis des écoles" to "Compare les avis des écoles avec nuance : ",
+                "Source Hadith" to "Quelle est l'authenticité et la source de : ",
+                "Tadabbur" to "Quelles leçons pratiques tirer de : ",
+                "Plan Hifz" to "Propose un plan quotidien simple pour mémoriser : ",
+            )
+            AppLanguage.ES -> listOf(
+                "Tafsir simple" to "Explica con sencillez y fuentes: ",
+                "Comparativa" to "Compara las posturas de las escuelas sobre: ",
+                "Fuente Hadiz" to "¿Cuál es la autenticidad y fuente de: ",
+                "Reflexión" to "¿Qué lecciones prácticas podemos extraer de: ",
+                "Plan Hifz" to "Sugiere un plan diario para memorizar: ",
+            )
+            AppLanguage.EN -> listOf(
+                "Simple Tafsir" to "Explain simply with verified sources: ",
+                "Compare Views" to "Compare scholarly views neutrally on: ",
+                "Hadith Source" to "What is the grading and source of: ",
+                "Reflection" to "Practical reflections and lessons from: ",
+                "Hifz Plan" to "Suggest a gentle daily plan to memorize: ",
+            )
+        }
     }
 
     LaunchedEffect(messages.size, aiState) {
@@ -266,7 +320,7 @@ fun AssistantScreen(
                     )
                     OutlinedButton(
                         onClick = onOpenAiSettings,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.testTag("assistant_open_ai_settings_btn")
                     ) {
                         Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -274,22 +328,43 @@ fun AssistantScreen(
                         Text(pickLang(settings.language, "إعدادات المساعد", "Configurer l'IA", "AI Settings", "Ajustes de IA"), maxLines = 1)
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FilterChip(
-                        selected = settings.aiSourceQuran,
-                        onClick = { viewModel.setAiSourceFilters(!settings.aiSourceQuran, settings.aiSourceHadith, settings.aiSourceLibrary) },
-                        label = { Text(pickLang(settings.language, "القرآن", "Coran", "Quran", "Corán")) }
-                    )
-                    FilterChip(
-                        selected = settings.aiSourceHadith,
-                        onClick = { viewModel.setAiSourceFilters(settings.aiSourceQuran, !settings.aiSourceHadith, settings.aiSourceLibrary) },
-                        label = { Text(pickLang(settings.language, "الحديث", "Hadiths", "Hadith", "Hadices")) }
-                    )
-                    FilterChip(
-                        selected = settings.aiSourceLibrary,
-                        onClick = { viewModel.setAiSourceFilters(settings.aiSourceQuran, settings.aiSourceHadith, !settings.aiSourceLibrary) },
-                        label = { Text(pickLang(settings.language, "المكتبة", "Livres", "Books", "Libros")) }
-                    )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    item {
+                        FilterChip(
+                            selected = settings.aiSourceQuran,
+                            onClick = { viewModel.setAiSourceFilters(!settings.aiSourceQuran, settings.aiSourceHadith, settings.aiSourceLibrary) },
+                            shape = RoundedCornerShape(6.dp),
+                            label = { Text(pickLang(settings.language, "القرآن", "Coran", "Quran", "Corán")) }
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = settings.aiSourceHadith,
+                            onClick = { viewModel.setAiSourceFilters(settings.aiSourceQuran, !settings.aiSourceHadith, settings.aiSourceLibrary) },
+                            shape = RoundedCornerShape(6.dp),
+                            label = { Text(pickLang(settings.language, "الحديث", "Hadiths", "Hadith", "Hadices")) }
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = settings.aiSourceLibrary,
+                            onClick = { viewModel.setAiSourceFilters(settings.aiSourceQuran, settings.aiSourceHadith, !settings.aiSourceLibrary) },
+                            shape = RoundedCornerShape(6.dp),
+                            label = { Text(pickLang(settings.language, "المكتبة", "Livres", "Books", "Libros")) }
+                        )
+                    }
+                }
+                // Quick AI mode templates row (prefills prompt for faster questions)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(quickModes, key = { it.first }) { (label, prefix) ->
+                        OutlinedButton(
+                            onClick = { input = prefix },
+                            shape = RoundedCornerShape(6.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
                 }
             }
         }
@@ -342,10 +417,10 @@ fun AssistantScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = if (msg.isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = if (msg.isUser) null else BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth(0.90f)
+                            border = if (msg.isUser) null else BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth(0.92f)
                         ) {
                             Text(
                                 text = formatLocalizedDigits(msg.text, settings.useArabicIndicNumerals),
@@ -357,7 +432,7 @@ fun AssistantScreen(
                         if (!msg.isUser) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 IconButton(
                                     onClick = {
@@ -373,13 +448,58 @@ fun AssistantScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
+                                IconButton(
+                                    onClick = {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        cm?.setPrimaryClip(ClipData.newPlainText("Al-Faqih", msg.text))
+                                        viewModel.showMessage(pickLang(settings.language, "تم نسخ الرد.", "Réponse copiée.", "Reply copied.", "Respuesta copiada."))
+                                    },
+                                    modifier = Modifier.testTag("faqih_copy_btn_${msg.id}")
+                                ) {
+                                    Icon(
+                                        Icons.Filled.ContentCopy,
+                                        contentDescription = pickLang(settings.language, "نسخ", "Copier", "Copy", "Copiar"),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        val intent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, msg.text)
+                                        }
+                                        runCatching {
+                                            context.startActivity(Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("faqih_share_btn_${msg.id}")
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Share,
+                                        contentDescription = pickLang(settings.language, "مشاركة", "Partager", "Share", "Compartir"),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { viewModel.deleteAiMessage(msg.id) },
+                                    modifier = Modifier.testTag("faqih_del_btn_${msg.id}")
+                                ) {
+                                    Icon(
+                                        Icons.Filled.DeleteOutline,
+                                        contentDescription = s.delete,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
                                 if (!msg.providerUsed.isNullOrBlank()) {
                                     val providerBadge = if (settings.language == AppLanguage.AR) {
                                         pickLang(settings.language, "مصدر موثق", msg.providerUsed, msg.providerUsed, msg.providerUsed)
                                     } else msg.providerUsed
                                     Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
                                     ) {
                                         Text(
                                             text = providerBadge,
@@ -438,17 +558,42 @@ fun AssistantScreen(
                     }
                     is AiUiState.Streaming -> item {
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                            border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
                             modifier = Modifier.fillMaxWidth(0.92f)
                         ) {
                             Text(text = formatLocalizedDigits(aiState.text, settings.useArabicIndicNumerals), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(14.dp))
                         }
                     }
                     is AiUiState.Error -> item {
-                        Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.errorContainer) {
-                            Text(aiState.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(12.dp))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(aiState.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { viewModel.retryLastAi() },
+                                        shape = RoundedCornerShape(6.dp),
+                                        modifier = Modifier.testTag("ai_retry_btn"),
+                                    ) {
+                                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(pickLang(settings.language, "إعادة المحاولة", "Réessayer", "Retry", "Reintentar"))
+                                    }
+                                    OutlinedButton(
+                                        onClick = onOpenAiSettings,
+                                        shape = RoundedCornerShape(6.dp),
+                                    ) {
+                                        Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(pickLang(settings.language, "الإعدادات", "Configurer", "Settings", "Ajustes"))
+                                    }
+                                }
+                            }
                         }
                     }
                     AiUiState.Idle -> Unit
@@ -512,25 +657,31 @@ fun AssistantScreen(
                     modifier = Modifier.weight(1f).testTag("ai_prompt_input"),
                     placeholder = { Text(s.assistantPlaceholder) },
                     maxLines = 3,
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(8.dp)
                 )
                 Spacer(Modifier.width(8.dp))
+                val isBusy = aiState is AiUiState.Loading || aiState is AiUiState.Streaming
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.primary,
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (isBusy) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(48.dp)
                 ) {
                     IconButton(
                         onClick = {
-                            if (input.isNotBlank()) {
+                            if (isBusy) {
+                                viewModel.stopAiGeneration()
+                            } else if (input.isNotBlank()) {
                                 viewModel.askAi(input)
                                 input = ""
                             }
                         },
-                        enabled = aiState !is AiUiState.Loading && aiState !is AiUiState.Streaming,
-                        modifier = Modifier.testTag("ai_send_btn")
+                        modifier = Modifier.testTag(if (isBusy) "ai_stop_btn" else "ai_send_btn")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = s.send, tint = MaterialTheme.colorScheme.onPrimary)
+                        Icon(
+                            imageVector = if (isBusy) Icons.Filled.Stop else Icons.AutoMirrored.Filled.Send,
+                            contentDescription = if (isBusy) pickLang(settings.language, "إيقاف", "Arrêter", "Stop", "Detener") else s.send,
+                            tint = if (isBusy) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary
+                        )
                     }
                 }
             }

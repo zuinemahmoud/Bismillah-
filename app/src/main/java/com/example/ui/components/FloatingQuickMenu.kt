@@ -134,6 +134,10 @@ val AllQuickMenuItems: List<QuickMenuItem> = listOf(
     QuickMenuItem("learning", "التعلّم", "Apprendre", "Learning", Icons.Outlined.School, "Aprender", "knowledge"),
     QuickMenuItem("search", "بحث", "Recherche", "Search", Icons.Outlined.Search, "Buscar", "core"),
     QuickMenuItem("widgets", "الودجات", "Widgets", "Widgets", Icons.Outlined.Widgets, "Widgets", "system"),
+    QuickMenuItem("quick_themes", "ثيم سريع", "Thèmes", "Themes", Icons.Outlined.Palette, "Temas", "popup"),
+    QuickMenuItem("quick_prayers", "أوقات اليوم", "Horaires", "Times", Icons.Outlined.AccessTime, "Horarios", "popup"),
+    QuickMenuItem("quick_dua", "دعاء سريع", "Invocation", "Quick Dua", Icons.Outlined.VolunteerActivism, "Súplica", "popup"),
+    QuickMenuItem("quick_ai", "سؤال سريع", "Question IA", "Quick AI", Icons.Outlined.AutoAwesome, "Pregunta IA", "popup"),
     QuickMenuItem("settings", "الإعدادات", "Réglages", "Settings", Icons.Outlined.Settings, "Ajustes", "system"),
 )
 
@@ -275,14 +279,14 @@ fun FloatingQuickMenu(
             exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
         ) {
             Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.97f),
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.99f),
                 shadowElevation = 12.dp,
                 tonalElevation = 6.dp,
-                border = BorderStroke(1.dp, goldAccent.copy(alpha = 0.42f)),
+                border = BorderStroke(1.2.dp, goldAccent.copy(alpha = 0.62f)),
                 modifier = Modifier
-                    .widthIn(min = 276.dp, max = 336.dp)
-                    .heightIn(max = 470.dp)
+                    .widthIn(min = 280.dp, max = 342.dp)
+                    .heightIn(max = 500.dp)
                     .testTag("floating_quick_menu_panel")
             ) {
                 Column(
@@ -300,7 +304,7 @@ fun FloatingQuickMenu(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(6.dp))
                                 .clickable {
                                     expanded = false
                                     onSelect("prayers")
@@ -339,12 +343,57 @@ fun FloatingQuickMenu(
                         }
                     }
 
+                    // Instant Pop-up Quick Actions strip (1-tap without leaving current screen)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        val popups = listOf(
+                            Triple("quick_themes", Icons.Outlined.Palette, pickLang(lang, "ثيم", "Thème", "Theme", "Tema")),
+                            Triple("quick_prayers", Icons.Outlined.AccessTime, pickLang(lang, "صلاة", "Prières", "Times", "Horas")),
+                            Triple("quick_dua", Icons.Outlined.VolunteerActivism, pickLang(lang, "دعاء", "Dua", "Dua", "Dua")),
+                            Triple("quick_ai", Icons.Outlined.AutoAwesome, pickLang(lang, "الفقيه", "IA", "AI", "IA")),
+                            Triple("radio_popup", Icons.Outlined.Radio, pickLang(lang, "راديو", "Radio", "Radio", "Radio")),
+                        )
+                        popups.forEach { (key, icon, shortLabel) ->
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(0.8.dp, goldAccent.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .clickable {
+                                        expanded = false
+                                        onSelect(key)
+                                    }
+                                    .testTag("quick_menu_popup_$key"),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    Icon(icon, contentDescription = shortLabel, tint = goldAccent, modifier = Modifier.size(16.dp))
+                                    Text(
+                                        text = shortLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     // Active audio mini-controls (only when audio track active)
                     if (audioState.hasActiveTrack) {
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -437,8 +486,9 @@ fun FloatingQuickMenu(
                         }
                         // Instant Tasbih +1 without leaving current screen
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f),
+                            border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .clickable { onQuickTasbihPlusOne() }
@@ -478,8 +528,9 @@ fun FloatingQuickMenu(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(6.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            border = BorderStroke(0.7.dp, goldAccent.copy(alpha = 0.55f)),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .clickable { showAllModules = !showAllModules }

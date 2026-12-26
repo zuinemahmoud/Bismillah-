@@ -1052,40 +1052,58 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- Documentary AI Assistant ----
 
-    fun askAi(question: String) {
+    private var activeAiJob: kotlinx.coroutines.Job? = null
+    private var lastAiQuestion: String? = null
+
+    fun askAi(question: String, appendUserMessage: Boolean = true) {
         val trimmed = question.trim()
         if (trimmed.isBlank() || !settings.value.aiEnabled) return
 
-        val userMsg = AiChatMessage(id = UUID.randomUUID().toString(), isUser = true, text = trimmed)
+        // Cancel any previous in-flight generation to prevent overlapping stream corruption
+        activeAiJob?.cancel()
+        lastAiQuestion = trimmed
+
         val priorHistory = _chatMessages.value
-        _chatMessages.update { it + userMsg }
+        if (appendUserMessage) {
+            val userMsg = AiChatMessage(id = UUID.randomUUID().toString(), isUser = true, text = trimmed)
+            _chatMessages.update { it + userMsg }
+        }
         _aiState.value = AiUiState.Loading
 
-        viewModelScope.launch {
+        activeAiJob = viewModelScope.launch {
             try {
                 // Multi-source documentary retrieval BEFORE AI generation
                 val citations = mutableListOf<AiSourceCitation>()
                 val excerptLines = mutableListOf<String>()
 
                 val sNow = settings.value
+                val lNow = sNow.language
                 if (sNow.aiSourceQuran) {
                     val matchingAyahs = repo.searchAyahs(trimmed).take(3)
                     matchingAyahs.forEach { a ->
-                        val sName = QuranCatalog.surahByNumber(a.surahNumber)?.nameLatin ?: "Surah ${a.surahNumber}"
-                        citations += AiSourceCitation("QURAN", "Coran $sName ${a.surahNumber}:${a.ayahNumber}", a.source)
-                        excerptLines += "Surah $sName (${a.surahNumber}:${a.ayahNumber}) — ${a.textUthmani} | FR: ${a.translationFr} | Al-Muyassar: ${a.tafsirMuyassar} | Ibn Kathir: ${a.tafsirIbnKathir} | As-Sa'di: ${a.tafsirSadi}"
+                        val surahObj = QuranCatalog.surahByNumber(a.surahNumber)
+                        val label = if (lNow == AppLanguage.AR) {
+                            "سورة ${surahObj?.nameArabic ?: a.surahNumber} ${a.surahNumber}:${a.ayahNumber}"
+                        } else {
+                            "${surahObj?.nameLatin ?: "Surah ${a.surahNumber}"} ${a.surahNumber}:${a.ayahNumber}"
+                        }
+                        citations += AiSourceCitation("QURAN", label, a.source)
+                        excerptLines += "Surah ${surahObj?.nameLatin ?: a.surahNumber} (${a.surahNumber}:${a.ayahNumber}) — ${a.textUthmani} | FR: ${a.translationFr} | Al-Muyassar: ${a.tafsirMuyassar} | Ibn Kathir: ${a.tafsirIbnKathir} | As-Sa'di: ${a.tafsirSadi}"
                     }
                 }
 
                 val qLower = trimmed.lowercase()
-                val keywords = qLower.split(Regex("[\\s,.;:?!'\"()]+")).filter { it.length >= 4 }.take(6)
+                val minLen = if (trimmed.any { it in '\u0600'..'\u06FF' }) 2 else 4
+                val keywords = qLower.split(Regex("[\\s,.;:?!'\"()]+")).filter { it.length >= minLen }.take(6)
                 if (sNow.aiSourceHadith) {
                     val matchingHadiths = IslamicCatalog.hadiths.filter { h ->
                         val hay = "${h.arabic} ${h.fr} ${h.en} ${h.topic} ${h.collection}".lowercase()
                         keywords.any { it in hay }
                     }.take(2)
                     matchingHadiths.forEach { h ->
-                        citations += AiSourceCitation("HADITH", "${h.collection} (${h.reference})", h.grading)
+                        val colLabel = if (lNow == AppLanguage.AR) h.collectionLabel(lNow) else h.collection
+                        val refLabel = if (lNow == AppLanguage.AR) h.referenceLabel(lNow, sNow.useArabicIndicNumerals) else h.reference
+                        citations += AiSourceCitation("HADITH", "$colLabel ($refLabel)", h.gradingLabel(lNow))
                         excerptLines += "Hadith [${h.collection} - ${h.reference} - ${h.grading}]: ${h.arabic} | FR: ${h.fr}"
                     }
                 }
@@ -1096,16 +1114,17 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                         keywords.any { it in hay }
                     }.take(2)
                     matchingArticles.forEach { art ->
-                        citations += AiSourceCitation("ARTICLE", art.titleFr, "${art.author} · ${art.reference}")
+                        val artTitle = if (lNow == AppLanguage.AR) art.titleAr else art.titleFr
+                        citations += AiSourceCitation("ARTICLE", artTitle, "${art.author} · ${art.reference}")
                         excerptLines += "Article [${art.titleFr} - ${art.author} - ${art.reference}]: ${art.bodyFr}"
                     }
 
                     val matchingChapters = libraryRepo.searchAllChapters(trimmed).take(2)
                     matchingChapters.forEach { ch ->
                         val bookMeta = libraryRepo.getBook(ch.bookId)
-                        val bookLabel = bookMeta?.titleLatin ?: ch.bookId
-                        citations += AiSourceCitation("BOOK", "$bookLabel (${ch.pageLabel.ifBlank { ch.title }})", bookMeta?.authorLatin ?: "Bibliothèque locale")
-                        excerptLines += "Book [$bookLabel - ${bookMeta?.authorLatin ?: ""} - ${ch.title}]: ${ch.content.take(500)}"
+                        val bookLabel = if (lNow == AppLanguage.AR) (bookMeta?.titleAr ?: ch.bookId) else (bookMeta?.titleLatin ?: ch.bookId)
+                        citations += AiSourceCitation("BOOK", "$bookLabel (${ch.pageLabel.ifBlank { ch.title }})", bookMeta?.authorLatin ?: "")
+                        excerptLines += "Book [${bookMeta?.titleLatin ?: ch.bookId} - ${bookMeta?.authorLatin ?: ""} - ${ch.title}]: ${ch.content.take(500)}"
                     }
                 }
 
@@ -1113,9 +1132,10 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                 if (sNow.aiSourceHadith) {
                     val dbHadiths = hadithDao.searchAcrossAll(trimmed).take(2)
                     dbHadiths.forEach { h ->
-                        val col = HadithCatalog.byId(h.collectionId)?.titleLatin ?: h.collectionId
+                        val colObj = HadithCatalog.byId(h.collectionId)
+                        val col = if (lNow == AppLanguage.AR) (colObj?.titleAr ?: h.collectionId) else (colObj?.titleLatin ?: h.collectionId)
                         citations += AiSourceCitation("HADITH", "$col #${h.hadithNumber}", h.grading.ifBlank { h.source })
-                        excerptLines += "Hadith [$col #${h.hadithNumber} - ${h.bookName}]: ${h.text.take(450)}"
+                        excerptLines += "Hadith [${colObj?.titleLatin ?: h.collectionId} #${h.hadithNumber} - ${h.bookName}]: ${h.text.take(450)}"
                     }
                 }
 
@@ -1205,6 +1225,21 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         }
+    }
+
+    fun retryLastAi() {
+        val last = lastAiQuestion ?: _chatMessages.value.lastOrNull { it.isUser }?.text ?: return
+        askAi(last, appendUserMessage = false)
+    }
+
+    fun stopAiGeneration() {
+        activeAiJob?.cancel()
+        activeAiJob = null
+        _aiState.value = AiUiState.Idle
+    }
+
+    fun deleteAiMessage(id: String) {
+        _chatMessages.update { list -> list.filterNot { it.id == id } }
     }
 
     fun askContextualAi(contextLabel: String, contextExcerpt: String, question: String) {

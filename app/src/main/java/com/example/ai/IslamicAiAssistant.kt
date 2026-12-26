@@ -21,7 +21,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 
 private const val TAG = "IslamicAiAssistant"
-private const val FIREBASE_TIMEOUT_MS = 30_000L
+private const val PRIMARY_TIMEOUT_MS = 25_000L
+private const val FALLBACK_TIMEOUT_MS = 35_000L
 
 data class AiSourceCitation(
     val type: String, // "QURAN", "HADITH", "BOOK", "ARTICLE", "SHAMELA"
@@ -60,7 +61,7 @@ class IslamicAiAssistant(
         You are the documentary research assistant of Bismillah (بسم الله).
         Your role is strictly documentary and educational—NEVER act as a mufti or replace qualified scholars (ulama).
         ABSOLUTE RULES:
-        1. Answer in the user's language (Arabic, French, or English), preserving original Arabic Quranic/Hadith quotations verbatim.
+        1. Answer in the user's language (Arabic, French, English, or Spanish), preserving original Arabic Quranic/Hadith quotations verbatim.
         2. Distinguish clearly between: (a) verbatim quotations, (b) summaries, (c) interpretations, and (d) legal opinions.
         3. Cite ONLY verifiable sources present in the local excerpts or standard canonical references you are certain of. NEVER invent a Hadith, verse, page number, or fatwa.
         4. When scholars differ, present each view separately and neutrally.
@@ -189,6 +190,7 @@ class IslamicAiAssistant(
             AiProviderType.FIREBASE_GEMINI -> askFirebaseStream(
                 history = history,
                 userPrompt = userPrompt,
+                lang = if (userPrompt.contains("العربية")) AppLanguage.AR else AppLanguage.FR,
                 onChunk = onChunk,
             )
         }
@@ -197,14 +199,21 @@ class IslamicAiAssistant(
     private suspend fun askFirebaseStream(
         history: List<AiChatMessage>,
         userPrompt: String,
+        lang: AppLanguage,
         onChunk: (String) -> Unit,
     ): String {
         try {
             FirebaseApp.getInstance()
         } catch (e: IllegalStateException) {
             throw AiProviderException(
-                "Gemini (Firebase) n'est pas configuré dans cette build sans google-services.json. " +
-                    "L'application fonctionne hors ligne et avec toute API OpenAI-compatible (Paramètres → IA).",
+                com.example.i18n.pickLang(
+                    lang,
+                    "الخدمة السحابية غير مفعّلة في هذه النسخة. يمكنك استخدام التطبيق دون إنترنت أو إضافة مزوّد مخصص من الإعدادات.",
+                    "Gemini (Firebase) n'est pas configuré dans cette build sans google-services.json. " +
+                        "L'application fonctionne hors ligne et avec toute API OpenAI-compatible (Paramètres → IA).",
+                    "Gemini (Firebase) is not configured in this build. The app works offline or with any OpenAI-compatible API (Settings → AI).",
+                    "Gemini (Firebase) no está configurado en esta compilación. La app funciona sin conexión o con una API compatible (Ajustes → IA)."
+                ),
                 isTransient = false,
                 cause = e,
             )
@@ -213,15 +222,17 @@ class IslamicAiAssistant(
             content(if (msg.isUser) "user" else "model") { text(msg.text) }
         }
         return try {
-            withTimeout(FIREBASE_TIMEOUT_MS) { streamWith(firebasePrimary, chatHistory, userPrompt, onChunk) }
+            withTimeout(PRIMARY_TIMEOUT_MS) { streamWith(firebasePrimary, chatHistory, userPrompt, onChunk) }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
-            withTimeout(FIREBASE_TIMEOUT_MS) { streamWith(firebaseFallback, chatHistory, userPrompt, onChunk) }
+            Log.w(TAG, "Primary Firebase AI timed out after ${PRIMARY_TIMEOUT_MS}ms; failing over")
+            withTimeout(FALLBACK_TIMEOUT_MS) { streamWith(firebaseFallback, chatHistory, userPrompt, onChunk) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (!isTransientError(e)) throw e
-            withTimeout(FIREBASE_TIMEOUT_MS) { streamWith(firebaseFallback, chatHistory, userPrompt, onChunk) }
+            Log.w(TAG, "Primary Firebase AI hit transient error; failing over", e)
+            withTimeout(FALLBACK_TIMEOUT_MS) { streamWith(firebaseFallback, chatHistory, userPrompt, onChunk) }
         }
     }
 

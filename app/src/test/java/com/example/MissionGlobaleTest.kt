@@ -29,8 +29,8 @@ class MissionGlobaleTest {
 
     @Test
     fun expandedThemeGalleryHas14UniquePalettesAndPreservesLegacyKeys() {
-        assertEquals(22, ThemePalette.entries.size)
-        assertEquals(22, ThemePalette.entries.map { it.key }.toSet().size)
+        assertEquals(30, ThemePalette.entries.size)
+        assertEquals(30, ThemePalette.entries.map { it.key }.toSet().size)
         assertEquals(ThemePalette.SAGE_GREEN, ThemePalette.fromKey("sage_green"))
         assertEquals(ThemePalette.SOFT_ORANGE, ThemePalette.fromKey("soft_orange"))
         assertEquals(ThemePalette.SOFT_BLUE, ThemePalette.fromKey("soft_blue"))

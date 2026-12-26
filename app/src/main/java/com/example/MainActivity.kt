@@ -216,6 +216,10 @@ fun RafiqAppRoot(
     var hasAutoNavigatedOnboarding by remember { mutableStateOf(false) }
     var audioPopupMode by remember { mutableStateOf(com.example.ui.components.AudioPopupMode.HIDDEN) }
     var showQuranScriptsSheet by remember { mutableStateOf(false) }
+    var showQuickThemePopup by remember { mutableStateOf(false) }
+    var showQuickPrayerPopup by remember { mutableStateOf(false) }
+    var showQuickDuaPopup by remember { mutableStateOf(false) }
+    var showQuickAiPopup by remember { mutableStateOf(false) }
 
     LaunchedEffect(settingsLoaded, settings.onboardingCompleted) {
         if (settingsLoaded && !hasAutoNavigatedOnboarding) {
@@ -252,6 +256,10 @@ fun RafiqAppRoot(
             "tafsir" -> navigateToRootTab(2, libraryInitialTab = 5)
             "quran_scripts" -> showQuranScriptsSheet = true
             "radio_popup" -> audioPopupMode = com.example.ui.components.AudioPopupMode.EXPANDED
+            "quick_themes" -> showQuickThemePopup = true
+            "quick_prayers" -> showQuickPrayerPopup = true
+            "quick_dua" -> showQuickDuaPopup = true
+            "quick_ai" -> showQuickAiPopup = true
             "tajwid" -> activeScreen = ActiveScreen.Tajwid
             "memorization" -> activeScreen = ActiveScreen.Memorization
             "audio_hub" -> activeScreen = ActiveScreen.AudioHub(initialTab = 0)
@@ -938,6 +946,74 @@ fun RafiqAppRoot(
                                 )
                             },
                             onDismiss = { showQuranScriptsSheet = false },
+                        )
+                    }
+
+                    // Quick Action Pop-up Dialogs (accessible from Floating Quick Menu & Home header)
+                    if (showQuickThemePopup) {
+                        com.example.ui.components.QuickThemePopupDialog(
+                            settings = settings,
+                            onSelectPalette = { palette ->
+                                viewModel.setThemePalette(palette)
+                                palette.suggestedMode?.let { viewModel.setThemeMode(it) }
+                            },
+                            onSelectMode = { viewModel.setThemeMode(it) },
+                            onDismiss = { showQuickThemePopup = false },
+                        )
+                    }
+                    if (showQuickPrayerPopup) {
+                        com.example.ui.components.QuickPrayerPopupDialog(
+                            settings = settings,
+                            prayerTimes = prayerTimes,
+                            onTogglePrayerChecked = { key -> viewModel.toggleDailyPrayerChecked(key) },
+                            onOpenQibla = { activeScreen = ActiveScreen.Prayer(startOnQibla = true) },
+                            onOpenFullPrayers = { activeScreen = ActiveScreen.Prayer(startOnQibla = false) },
+                            onDismiss = { showQuickPrayerPopup = false },
+                        )
+                    }
+                    if (showQuickDuaPopup) {
+                        com.example.ui.components.QuickDuaPopupDialog(
+                            settings = settings,
+                            onTasbihPlusOne = {
+                                val nextCount = settings.tasbihCount + 1
+                                viewModel.saveTasbih(nextCount, settings.tasbihTarget, settings.tasbihPhraseIndex)
+                                if (settings.tasbihVibrate) {
+                                    com.example.util.AndroidCompatHelper.triggerSoberHaptic(
+                                        context,
+                                        isStrong = nextCount % settings.tasbihTarget.coerceAtLeast(1) == 0
+                                    )
+                                }
+                                if (settings.floatingNotifSoundEnabled && !settings.muteAllNotifications) {
+                                    com.example.service.SoberSoundNotifier.playBeep(
+                                        context = context,
+                                        kind = com.example.service.SoberBeepKind.SUBTLE_TICK,
+                                        muteAllNotifications = settings.muteAllNotifications,
+                                        floatingNotifSoundEnabled = settings.floatingNotifSoundEnabled,
+                                    )
+                                }
+                                viewModel.showMessage(
+                                    com.example.i18n.pickLang(
+                                        settings.language,
+                                        "تسبيح: $nextCount",
+                                        "Tasbih : $nextCount",
+                                        "Tasbih: $nextCount",
+                                        "Tasbih: $nextCount"
+                                    )
+                                )
+                            },
+                            onCopyMessage = { viewModel.showMessage(it) },
+                            onDismiss = { showQuickDuaPopup = false },
+                        )
+                    }
+                    if (showQuickAiPopup) {
+                        com.example.ui.components.QuickAiPopupDialog(
+                            settings = settings,
+                            onAskAiAndOpen = { q ->
+                                viewModel.askAi(q)
+                                navigateToRootTab(4)
+                            },
+                            onOpenFullAssistant = { navigateToRootTab(4) },
+                            onDismiss = { showQuickAiPopup = false },
                         )
                     }
 

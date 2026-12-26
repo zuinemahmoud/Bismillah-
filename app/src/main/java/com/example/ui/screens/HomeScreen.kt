@@ -275,6 +275,16 @@ fun HomeScreen(
                     )
                 }
                 IconButton(
+                    onClick = { onNavigateRoute("quick_themes") },
+                    modifier = Modifier.testTag("home_quick_theme_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Palette,
+                        contentDescription = pickLang(lang, "تغيير الثيم", "Thèmes", "Themes", "Temas"),
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+                IconButton(
                     onClick = { showCustomizeSheet = true },
                     modifier = Modifier.testTag("home_customize_btn")
                 ) {
@@ -842,9 +852,9 @@ fun HomeScreen(
                     .fillMaxWidth()
                     .clickable { onOpenQuranReader(settings.lastSurah, settings.lastAyah) }
                     .testTag("home_continue_reading_card"),
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant)
+                border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Image(
@@ -853,7 +863,7 @@ fun HomeScreen(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .matchParentSize()
-                            .clip(RoundedCornerShape(22.dp)),
+                            .clip(RoundedCornerShape(10.dp)),
                         alpha = 0.24f
                     )
                     Column(modifier = Modifier.padding(18.dp)) {
@@ -1233,9 +1243,9 @@ fun HomeScreen(
                     .fillMaxWidth()
                     .clickable { onOpenQuranReader(verseOfDay.first, verseOfDay.second) }
                     .testTag("home_verse_of_reflection_card"),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(0.8.dp, goldAccent.copy(alpha = 0.45f))
+                border = BorderStroke(0.9.dp, goldAccent.copy(alpha = 0.52f))
             ) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
@@ -1273,9 +1283,9 @@ fun HomeScreen(
                     .fillMaxWidth()
                     .clickable { onOpenQuranReader(exSurah, exAyah) }
                     .testTag("home_word_of_day_card"),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f),
-                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f))
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1322,9 +1332,9 @@ fun HomeScreen(
                 "hadith" -> if (settings.homeShowHadith) item(key = "card_hadith") {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(0.8.dp, goldAccent.copy(alpha = 0.35f))
+                border = BorderStroke(0.9.dp, goldAccent.copy(alpha = 0.45f))
             ) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -1367,9 +1377,9 @@ fun HomeScreen(
                 "dua" -> if (settings.homeShowDua) item(key = "card_dua") {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f))
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.52f),
+                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.36f))
             ) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
