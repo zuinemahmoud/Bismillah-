@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -317,36 +318,72 @@ fun HomeScreen(
             }
         }
 
-        // Universal Search trigger bar (crisp classy corners)
+        // Universal Search trigger bar + 1-tap Smart Intelligent Pop-up button
         item {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showSearchSheet = true }
-                    .testTag("home_universal_search_bar"),
-                shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clickable { showSearchSheet = true }
+                        .testTag("home_universal_search_bar"),
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
-                    Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text(
-                        text = pickLang(
-                            lang,
-                            "ابحث في القرآن، الحديث، الكتب، الإذاعات…",
-                            "Rechercher : Coran, Hadith, livres, radios…",
-                            "Search: Quran, Hadith, books, radios…",
-                            "Buscar: Corán, Hadiz, libros, radios…"
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(
+                            text = pickLang(
+                                lang,
+                                "ابحث في القرآن، الحديث، الكتب، الإذاعات…",
+                                "Rechercher : Coran, Hadith, livres, radios…",
+                                "Search: Quran, Hadith, books, radios…",
+                                "Buscar: Corán, Hadiz, libros, radios…"
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Surface(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clickable { onNavigateRoute("smart_popup") }
+                        .testTag("home_smart_popup_btn"),
+                    shape = RoundedCornerShape(8.dp),
+                    color = goldAccent.copy(alpha = 0.16f),
+                    border = BorderStroke(1.1.dp, goldAccent.copy(alpha = 0.72f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AutoAwesome,
+                            contentDescription = pickLang(lang, "النافذة الذكية", "Pop-up Intelligent", "Smart Hub", "Ventana Inteligente"),
+                            tint = goldAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = pickLang(lang, "الذكي", "Smart", "Smart", "Smart"),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

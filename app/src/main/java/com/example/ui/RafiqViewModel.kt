@@ -985,6 +985,8 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                     "Book downloaded to your Library: ${item.title}",
                     "Libro descargado en tu biblioteca: ${item.title}"
                 )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _toastMessage.value = pickLang(
                     lang,
@@ -1644,7 +1646,15 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun setActiveRiwaya(riwayaId: String) = viewModelScope.launch {
         prefs.setActiveRiwaya(riwayaId)
-        _toastMessage.value = "Lecture sélectionnée : ${RiwayaCatalog.byId(riwayaId).nameFr}"
+        val lang = settings.value.language
+        val riwaya = RiwayaCatalog.byId(riwayaId)
+        _toastMessage.value = pickLang(
+            lang,
+            "تم اختيار القراءة: ${riwaya.nameAr}",
+            "Lecture sélectionnée : ${riwaya.nameFr}",
+            "Reading selected: ${riwaya.nameFr}",
+            "Lectura seleccionada: ${riwaya.nameFr}"
+        )
     }
     fun setReaderOrientation(mode: String) = viewModelScope.launch { prefs.setReaderOrientation(mode) }
     fun setHadithIncludeTranslations(include: Boolean) = viewModelScope.launch { prefs.setHadithIncludeTranslations(include) }

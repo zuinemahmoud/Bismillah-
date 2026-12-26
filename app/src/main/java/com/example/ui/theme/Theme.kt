@@ -25,7 +25,7 @@ enum class ThemeMode(val key: String) {
 }
 
 /**
- * Rich collection of 36 curated high-contrast themes (preserving all original keys for full backward compatibility).
+ * Rich collection of 42 curated high-contrast themes (preserving all original keys for full backward compatibility).
  * Each palette defines harmonious light, dark, and Mushaf reading paper tones.
  */
 enum class ThemePalette(
@@ -246,6 +246,42 @@ enum class ThemePalette(
         "Sable lumineux, bordures nettes & encre sombre", "Bright dune sand, crisp borders & dark ink", "رملي مشرق وحدود واضحة للقراءة",
         0xFF7D5D33, 0xFFC89B54, 0xFFFCF7EE,
         suggestedMode = ThemeMode.LIGHT
+    ),
+    QUDS_GOLD(
+        "quds_gold", "Or d'Al-Quds", "Al-Quds Gold", "ذهب القدس",
+        "Dôme doré rayonnant & pierre nocturne nette", "Radiant golden dome & crisp night stone", "قبة ذهبية مضيئة وتباين ليلي صافٍ",
+        0xFF5A4315, 0xFFEBC554, 0xFF15120A,
+        suggestedMode = ThemeMode.DARK
+    ),
+    NILE_EMERALD(
+        "nile_emerald", "Émeraude du Nil", "Nile Emerald", "زمرد النيل",
+        "Vert profond du Nil & ivoire très lisible", "Deep Nile emerald & crisp readable ivory", "أخضر نيلي عميق وعاجي واضح",
+        0xFF105B4B, 0xFF3FA88C, 0xFFF3FAF7,
+        suggestedMode = ThemeMode.LIGHT
+    ),
+    ALGIERS_WHITE(
+        "algiers_white", "Blanc d'Alger", "Algiers White", "بياض الجزائر",
+        "Chaux blanche pure & bleu Casbah contrasté", "Pure Casbah white & crisp Mediterranean blue", "أبيض ناصع وأزرق متوسطي متباين",
+        0xFF164D73, 0xFF3A82B5, 0xFFFFFFFF,
+        suggestedMode = ThemeMode.LIGHT
+    ),
+    TUNIS_JASMIN(
+        "tunis_jasmin", "Jasmin de Tunis", "Tunis Jasmine", "ياسمين تونس",
+        "Jasmin nacré & vert médina apaisant", "Pearlescent jasmine & calm medina green", "ياسمين لؤلؤي وأخضر مدينة هادئ",
+        0xFF285F52, 0xFF9C8949, 0xFFFBF9F2,
+        suggestedMode = ThemeMode.LIGHT
+    ),
+    DOHA_PEARL(
+        "doha_pearl", "Nacre de Doha", "Doha Pearl", "دانة الدوحة",
+        "Greige nocturne élégant & perle nacrée", "Refined desert dusk & luminous pearl ink", "ليلي رصين ولؤلؤي مشرق واضح",
+        0xFF3B2433, 0xFFE0B8C9, 0xFF161015,
+        suggestedMode = ThemeMode.DARK
+    ),
+    NOOR_NEBULA(
+        "noor_nebula", "Nébuleuse Noor", "Noor Dusk", "شفق النور",
+        "Bleu nuit velours & lueur stellaire dorée", "Velvet night indigo & golden starlight", "نيلي مخملي وتوهج نجمي ذهبي",
+        0xFF1B2447, 0xFFEAC25A, 0xFF0E1220,
+        suggestedMode = ThemeMode.DARK
     );
 
     fun label(lang: String): String = when (lang) {
@@ -288,6 +324,12 @@ enum class ThemePalette(
             MUSCAT_PEARL -> "Perla de Mascate"
             CAIRO_SUNSET -> "Atardecer de El Cairo"
             RIYADH_SAND -> "Duna de Riad"
+            QUDS_GOLD -> "Oro de Al-Quds"
+            NILE_EMERALD -> "Esmeralda del Nilo"
+            ALGIERS_WHITE -> "Blanco de Argel"
+            TUNIS_JASMIN -> "Jazmín de Túnez"
+            DOHA_PEARL -> "Nácar de Doha"
+            NOOR_NEBULA -> "Crepúsculo Noor"
         }
         else -> labelFr
     }
@@ -332,6 +374,12 @@ enum class ThemePalette(
             MUSCAT_PEARL -> "Perla marina, verde azulado y tinta nítida"
             CAIRO_SUNSET -> "Cobre crepuscular y lectura nocturna clara"
             RIYADH_SAND -> "Arena luminosa y bordes bien definidos"
+            QUDS_GOLD -> "Cúpula dorada y piedra nocturna nítida"
+            NILE_EMERALD -> "Verde del Nilo profundo y marfil legible"
+            ALGIERS_WHITE -> "Blanco puro y azul mediterráneo contrastado"
+            TUNIS_JASMIN -> "Jazmín nacarado y verde medina sereno"
+            DOHA_PEARL -> "Ocaso refinado y contraste perlado"
+            NOOR_NEBULA -> "Índigo aterciopelado y luz dorada"
         }
         else -> descriptionFr
     }
@@ -644,6 +692,42 @@ private val PaletteTokenMap: Map<ThemePalette, PaletteTokens> = mapOf(
         Color(0xFFFCF7EE), Color(0xFFEDE4D2), Color(0xFF221B11), Color(0xFFFDF9F2), Color(0xFF9E8255),
         Color(0xFFE3BE7B), Color(0xFF302006), Color(0xFF4A371A), Color(0xFFFAECCF), Color(0xFFCFA35E),
         Color(0xFF12100B), Color(0xFF262016), Color(0xFFF2ECE1), Color(0xFF1B160F), Color(0xFFC89B54),
+    ),
+    ThemePalette.QUDS_GOLD to PaletteTokens(
+        Color(0xFF6B5016), Color(0xFFF7EAC8), Color(0xFF2C1E04), Color(0xFF9C761E),
+        Color(0xFFFAF6EB), Color(0xFFEDE3CA), Color(0xFF1C170D), Color(0xFFFCF9F0), Color(0xFFAD872F),
+        Color(0xFFEBC554), Color(0xFF261C03), Color(0xFF403110), Color(0xFFFCEFC8), Color(0xFFE0B84B),
+        Color(0xFF110E08), Color(0xFF211B10), Color(0xFFF5EFE0), Color(0xFF16130B), Color(0xFFEBC554),
+    ),
+    ThemePalette.NILE_EMERALD to PaletteTokens(
+        Color(0xFF105B4B), Color(0xFFCCECE3), Color(0xFF042B22), Color(0xFF348470),
+        Color(0xFFF3FAF7), Color(0xFFDFEDE8), Color(0xFF0E1D19), Color(0xFFF7FCFA), Color(0xFF3FA88C),
+        Color(0xFF63D9BA), Color(0xFF03281F), Color(0xFF114034), Color(0xFFD5F9EE), Color(0xFFD5B762),
+        Color(0xFF091310), Color(0xFF152520), Color(0xFFEEF6F3), Color(0xFF0D1915), Color(0xFF63D9BA),
+    ),
+    ThemePalette.ALGIERS_WHITE to PaletteTokens(
+        Color(0xFF164D73), Color(0xFFD3E7F7), Color(0xFF062136), Color(0xFF3574A1),
+        Color(0xFFFFFFFF), Color(0xFFECF2F7), Color(0xFF0F1922), Color(0xFFFFFFFF), Color(0xFF5D8BB0),
+        Color(0xFF7DC0EE), Color(0xFF05243A), Color(0xFF143B59), Color(0xFFD8EEFC), Color(0xFFB5D8F0),
+        Color(0xFF0B1218), Color(0xFF17232E), Color(0xFFEDF3F8), Color(0xFF0F1820), Color(0xFF7DC0EE),
+    ),
+    ThemePalette.TUNIS_JASMIN to PaletteTokens(
+        Color(0xFF285F52), Color(0xFFD5EAE3), Color(0xFF0B2922), Color(0xFF8C793B),
+        Color(0xFFFBF9F2), Color(0xFFECE9DD), Color(0xFF161D19), Color(0xFFFDFCF7), Color(0xFF748D82),
+        Color(0xFF8BD4BE), Color(0xFF092A21), Color(0xFF194237), Color(0xFFD9F5EC), Color(0xFFDFC87D),
+        Color(0xFF0E1412), Color(0xFF1C2622), Color(0xFFF0F3EE), Color(0xFF131B18), Color(0xFF8BD4BE),
+    ),
+    ThemePalette.DOHA_PEARL to PaletteTokens(
+        Color(0xFF5E334D), Color(0xFFF2DCE9), Color(0xFF2B0E20), Color(0xFF8A5976),
+        Color(0xFFFAF5F8), Color(0xFFECE1E8), Color(0xFF20131B), Color(0xFFFCF9FB), Color(0xFF9E6E8B),
+        Color(0xFFE0B8C9), Color(0xFF2E1220), Color(0xFF472538), Color(0xFFFCE6F0), Color(0xFFDCC38E),
+        Color(0xFF120C10), Color(0xFF22171E), Color(0xFFF4ECF1), Color(0xFF181016), Color(0xFFE0B8C9),
+    ),
+    ThemePalette.NOOR_NEBULA to PaletteTokens(
+        Color(0xFF233063), Color(0xFFD7DFF8), Color(0xFF0B1333), Color(0xFF916E22),
+        Color(0xFFF4F6FC), Color(0xFFE2E6F2), Color(0xFF121626), Color(0xFFF8F9FD), Color(0xFF5C6C9E),
+        Color(0xFF97B2F7), Color(0xFF0B173A), Color(0xFF1F2B57), Color(0xFFE0E9FF), Color(0xFFEAC25A),
+        Color(0xFF0B0E1A), Color(0xFF161C30), Color(0xFFEDF0FA), Color(0xFF0E1220), Color(0xFFEAC25A),
     ),
 )
 

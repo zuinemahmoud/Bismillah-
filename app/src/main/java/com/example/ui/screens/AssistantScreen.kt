@@ -30,11 +30,13 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
@@ -53,6 +55,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -69,6 +72,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.ai.AiChatMessage
+import com.example.data.catalog.QuranCatalog
 import com.example.data.preferences.UserPreferencesRepository
 import com.example.data.preferences.UserSettings
 import com.example.i18n.AppLanguage
@@ -91,8 +95,20 @@ fun AssistantScreen(
     val context = LocalContext.current
     var input by remember { mutableStateOf("") }
     var showVoiceDialog by remember { mutableStateOf(false) }
+    var searchOpen by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
     var voiceStatus by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
+    val currentSurah = remember(settings.lastSurah) {
+        QuranCatalog.surahByNumber(settings.lastSurah) ?: QuranCatalog.allSurahs.first()
+    }
+    val filteredMessages = remember(messages, searchQuery) {
+        val q = searchQuery.trim().lowercase()
+        if (q.isEmpty()) messages
+        else messages.filter { m ->
+            m.text.lowercase().contains(q) || m.sources.any { it.label.lowercase().contains(q) }
+        }
+    }
 
     val speech = remember { ArabicSpeechManager(context) }
     val isSpeaking by speech.isSpeaking.collectAsState()
@@ -205,9 +221,12 @@ fun AssistantScreen(
         }
     }
 
-    LaunchedEffect(messages.size, aiState) {
-        if (messages.isNotEmpty() || aiState is AiUiState.Streaming) {
-            listState.animateScrollToItem((messages.size).coerceAtLeast(0))
+    LaunchedEffect(filteredMessages.size, aiState, searchQuery) {
+        if (searchQuery.isBlank() && (filteredMessages.isNotEmpty() || aiState is AiUiState.Streaming || aiState is AiUiState.Loading)) {
+            val starterItem = if (messages.isEmpty() && aiState is AiUiState.Idle) 1 else 0
+            val tailItem = if (aiState !is AiUiState.Idle) 1 else 0
+            val lastIdx = (starterItem + filteredMessages.size + tailItem - 1).coerceAtLeast(0)
+            listState.animateScrollToItem(lastIdx)
         }
     }
 
@@ -245,6 +264,45 @@ fun AssistantScreen(
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
+                    if (messages.isNotEmpty()) {
+                        IconButton(
+                            onClick = {
+                                searchOpen = !searchOpen
+                                if (!searchOpen) searchQuery = ""
+                            },
+                            modifier = Modifier.testTag("faqih_search_btn")
+                        ) {
+                            Icon(
+                                imageVector = if (searchOpen) Icons.Filled.Close else Icons.Filled.Search,
+                                contentDescription = pickLang(settings.language, "بحث في المحادثة", "Rechercher dans le fil", "Search chat", "Buscar en el chat"),
+                                tint = if (searchOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                val transcript = messages.joinToString("\n\n") { msg ->
+                                    val speaker = if (msg.isUser) {
+                                        pickLang(settings.language, "أنت", "Vous", "You", "Tú")
+                                    } else {
+                                        pickLang(settings.language, "الفقيه", "Al-Faqih", "Al-Faqih", "Al-Faqih")
+                                    }
+                                    "$speaker:\n${msg.text}"
+                                }
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(ClipData.newPlainText("Al-Faqih Chat", transcript))
+                                viewModel.showMessage(
+                                    pickLang(settings.language, "تم نسخ المحادثة كاملة.", "Conversation copiée.", "Full chat copied.", "Conversación copiada.")
+                                )
+                            },
+                            modifier = Modifier.testTag("faqih_copy_all_btn")
+                        ) {
+                            Icon(
+                                Icons.Filled.ContentCopy,
+                                contentDescription = pickLang(settings.language, "نسخ المحادثة", "Copier tout le fil", "Copy chat", "Copiar chat"),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     if (isSpeaking) {
                         IconButton(onClick = { speech.stopSpeaking() }) {
                             Icon(Icons.Filled.Stop, contentDescription = s.pause, tint = MaterialTheme.colorScheme.error)
@@ -259,6 +317,30 @@ fun AssistantScreen(
                         checked = settings.aiEnabled,
                         onCheckedChange = { viewModel.setAiEnabled(it) },
                         modifier = Modifier.testTag("ai_enable_switch")
+                    )
+                }
+
+                if (searchOpen) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        singleLine = true,
+                        shape = RoundedCornerShape(8.dp),
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Filled.Close, contentDescription = pickLang(settings.language, "مسح", "Effacer", "Clear", "Limpiar"), modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        },
+                        placeholder = {
+                            Text(
+                                pickLang(settings.language, "ابحث في الردود والمصادر...", "Filtrer les réponses et sources...", "Filter replies & sources...", "Filtrar respuestas y fuentes..."),
+                                maxLines = 1
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("faqih_search_input")
                     )
                 }
 
@@ -354,8 +436,32 @@ fun AssistantScreen(
                         )
                     }
                 }
-                // Quick AI mode templates row (prefills prompt for faster questions)
+                // Quick AI mode templates + contextual Surah action row
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item(key = "ctx_surah") {
+                        val surahTitle = if (settings.language == AppLanguage.AR) currentSurah.nameArabic else currentSurah.nameLatin
+                        val surahPrompt = when (settings.language) {
+                            AppLanguage.AR -> "لخّص مقاصد سورة ${currentSurah.nameArabic} مع فوائد الآية ${settings.lastAyah}"
+                            AppLanguage.FR -> "Résume les thèmes de Sourate ${currentSurah.nameLatin} (verset ${settings.lastAyah})"
+                            AppLanguage.ES -> "Resume los temas de Sura ${currentSurah.nameLatin} (aleyas hasta ${settings.lastAyah})"
+                            AppLanguage.EN -> "Summarize themes of Surah ${currentSurah.nameLatin} around ayah ${settings.lastAyah}"
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.askAi(surahPrompt) },
+                            shape = RoundedCornerShape(6.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.testTag("faqih_ctx_surah_btn"),
+                        ) {
+                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(13.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                pickLang(settings.language, "سورة $surahTitle", "Sourate $surahTitle", "Surah $surahTitle", "Sura $surahTitle"),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
                     items(quickModes, key = { it.first }) { (label, prefix) ->
                         OutlinedButton(
                             onClick = { input = prefix },
@@ -379,7 +485,7 @@ fun AssistantScreen(
                 Spacer(Modifier.height(12.dp))
                 Text(s.assistantDisabledMsg, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = { viewModel.setAiEnabled(true) }, shape = RoundedCornerShape(14.dp)) {
+                Button(onClick = { viewModel.setAiEnabled(true) }, shape = RoundedCornerShape(8.dp)) {
                     Text(s.enableAi)
                 }
             }
@@ -403,6 +509,8 @@ fun AssistantScreen(
                                 FilterChip(
                                     selected = false,
                                     onClick = { viewModel.askAi(prompt) },
+                                    shape = RoundedCornerShape(6.dp),
+                                    modifier = Modifier.minimumInteractiveComponentSize(),
                                     label = { Text(prompt) }
                                 )
                             }
@@ -410,7 +518,7 @@ fun AssistantScreen(
                     }
                 }
 
-                items(messages, key = { it.id }) { msg ->
+                items(filteredMessages, key = { it.id }) { msg ->
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = if (msg.isUser) Alignment.End else Alignment.Start,
@@ -714,6 +822,8 @@ fun AssistantScreen(
                                     speech.selectVoice(v.name)
                                     viewModel.setTtsPreferences(v.name, speechRate)
                                 },
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier.minimumInteractiveComponentSize(),
                                 label = {
                                     Text(
                                         (if (v.likelyMale) "♂ " else "") + v.displayLabel,
@@ -744,9 +854,12 @@ fun AssistantScreen(
                         },
                         valueRange = 0.6f..1.4f
                     )
-                    OutlinedButton(onClick = {
-                        speech.speakArabic("السَّلَامُ عَلَيْكُمْ، أَنَا الفَقِيهُ، مُسَاعِدُكَ التَّوْثِيقِيُّ فِي بِسْمِ اللَّهِ.")
-                    }) {
+                    OutlinedButton(
+                        onClick = {
+                            speech.speakArabic("السَّلَامُ عَلَيْكُمْ، أَنَا الفَقِيهُ، مُسَاعِدُكَ التَّوْثِيقِيُّ فِي بِسْمِ اللَّهِ.")
+                        },
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
                         Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(pickLang(settings.language, "تجربة الصوت", "Tester la voix", "Test voice", "Probar voz"))

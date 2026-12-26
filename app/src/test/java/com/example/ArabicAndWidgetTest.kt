@@ -364,7 +364,7 @@ class ArabicAndWidgetTest {
     @Test
     fun expandedThemePalettesAndSubtleCornersAreValid() {
         val palettes = com.example.ui.theme.ThemePalette.entries
-        assertEquals(36, palettes.size)
+        assertEquals(42, palettes.size)
         assertEquals("Theme palette keys must be unique", palettes.size, palettes.map { it.key }.toSet().size)
         palettes.forEach { p ->
             assertFalse("Theme '${p.key}' AR label leaked Latin: ${p.labelAr}", latinRegex.containsMatchIn(p.labelAr))
@@ -412,5 +412,6 @@ class ArabicAndWidgetTest {
         assertTrue("quick_prayers" in quickKeys)
         assertTrue("quick_dua" in quickKeys)
         assertTrue("quick_ai" in quickKeys)
+        assertTrue("smart_popup" in quickKeys)
     }
 }

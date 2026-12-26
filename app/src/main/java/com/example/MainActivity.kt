@@ -49,9 +49,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -220,6 +222,7 @@ fun RafiqAppRoot(
     var showQuickPrayerPopup by remember { mutableStateOf(false) }
     var showQuickDuaPopup by remember { mutableStateOf(false) }
     var showQuickAiPopup by remember { mutableStateOf(false) }
+    var showSmartPopup by remember { mutableStateOf(false) }
 
     LaunchedEffect(settingsLoaded, settings.onboardingCompleted) {
         if (settingsLoaded && !hasAutoNavigatedOnboarding) {
@@ -260,6 +263,7 @@ fun RafiqAppRoot(
             "quick_prayers" -> showQuickPrayerPopup = true
             "quick_dua" -> showQuickDuaPopup = true
             "quick_ai" -> showQuickAiPopup = true
+            "smart_popup" -> showSmartPopup = true
             "tajwid" -> activeScreen = ActiveScreen.Tajwid
             "memorization" -> activeScreen = ActiveScreen.Memorization
             "audio_hub" -> activeScreen = ActiveScreen.AudioHub(initialTab = 0)
@@ -800,7 +804,13 @@ fun RafiqAppRoot(
                             is ActiveScreen.Settings -> "settings"
                             else -> "home"
                         }
-                        val nowMs = System.currentTimeMillis()
+                        var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+                        LaunchedEffect(Unit) {
+                            while (true) {
+                                delay(30_000L)
+                                nowMs = System.currentTimeMillis()
+                            }
+                        }
                         val (nextPrayerName, nextPrayerMs) = prayerTimes.nextPrayer(nowMs)
                         val minToNext = ((nextPrayerMs - nowMs).coerceAtLeast(0L) / 60_000L)
                         val cdStr = if (settings.language == com.example.i18n.AppLanguage.AR) {
@@ -958,6 +968,9 @@ fun RafiqAppRoot(
                                 palette.suggestedMode?.let { viewModel.setThemeMode(it) }
                             },
                             onSelectMode = { viewModel.setThemeMode(it) },
+                            onToggleHighContrast = { viewModel.setHighContrast(it) },
+                            onToggleNightComfort = { viewModel.setNightComfort(it) },
+                            onResetTheme = { viewModel.resetThemeToSystem() },
                             onDismiss = { showQuickThemePopup = false },
                         )
                     }
@@ -1014,6 +1027,57 @@ fun RafiqAppRoot(
                             },
                             onOpenFullAssistant = { navigateToRootTab(4) },
                             onDismiss = { showQuickAiPopup = false },
+                        )
+                    }
+                    if (showSmartPopup) {
+                        com.example.ui.components.SmartIntelligentPopupDialog(
+                            settings = settings,
+                            prayerTimes = prayerTimes,
+                            audioState = audioState,
+                            aiState = aiState,
+                            latestAiReply = chatMessages.lastOrNull { !it.isUser },
+                            onTogglePrayerChecked = { key -> viewModel.toggleDailyPrayerChecked(key) },
+                            onToggleAudioPlay = { viewModel.audio.togglePlayPause() },
+                            onQuickTasbihPlusOne = {
+                                val nextCount = settings.tasbihCount + 1
+                                viewModel.saveTasbih(nextCount, settings.tasbihTarget, settings.tasbihPhraseIndex)
+                                if (settings.tasbihVibrate) {
+                                    com.example.util.AndroidCompatHelper.triggerSoberHaptic(
+                                        context,
+                                        isStrong = nextCount % settings.tasbihTarget.coerceAtLeast(1) == 0
+                                    )
+                                }
+                                if (settings.floatingNotifSoundEnabled && !settings.muteAllNotifications) {
+                                    com.example.service.SoberSoundNotifier.playBeep(
+                                        context = context,
+                                        kind = if (nextCount % settings.tasbihTarget.coerceAtLeast(1) == 0) {
+                                            com.example.service.SoberBeepKind.SUCCESS
+                                        } else {
+                                            com.example.service.SoberBeepKind.SUBTLE_TICK
+                                        },
+                                        muteAllNotifications = settings.muteAllNotifications,
+                                        floatingNotifSoundEnabled = settings.floatingNotifSoundEnabled,
+                                    )
+                                }
+                            },
+                            onAskAiInline = { q -> viewModel.askAi(q) },
+                            onStopAi = { viewModel.stopAiGeneration() },
+                            onRetryAi = { viewModel.retryLastAi() },
+                            onCycleThemeMode = {
+                                val modes = com.example.ui.theme.ThemeMode.entries
+                                val nextMode = modes[(modes.indexOf(settings.themeMode) + 1) % modes.size]
+                                viewModel.setThemeMode(nextMode)
+                            },
+                            onToggleArabicDigits = { viewModel.setUseArabicIndicNumerals(!settings.useArabicIndicNumerals) },
+                            onToggleSoundBeep = {
+                                val next = !settings.floatingNotifSoundEnabled
+                                viewModel.setFloatingNotifSoundEnabled(next)
+                                if (next) viewModel.previewSoberBeep()
+                            },
+                            onToggleNightComfort = { viewModel.setNightComfort(!settings.nightComfortWarmth) },
+                            onNavigateRoute = ::navigateRoute,
+                            onCopyMessage = { viewModel.showMessage(it) },
+                            onDismiss = { showSmartPopup = false },
                         )
                     }
 

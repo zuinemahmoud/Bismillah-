@@ -138,6 +138,7 @@ val AllQuickMenuItems: List<QuickMenuItem> = listOf(
     QuickMenuItem("quick_prayers", "أوقات اليوم", "Horaires", "Times", Icons.Outlined.AccessTime, "Horarios", "popup"),
     QuickMenuItem("quick_dua", "دعاء سريع", "Invocation", "Quick Dua", Icons.Outlined.VolunteerActivism, "Súplica", "popup"),
     QuickMenuItem("quick_ai", "سؤال سريع", "Question IA", "Quick AI", Icons.Outlined.AutoAwesome, "Pregunta IA", "popup"),
+    QuickMenuItem("smart_popup", "النافذة الذكية", "Pop-up Intelligent", "Smart Hub", Icons.Outlined.AutoAwesome, "Ventana Inteligente", "popup"),
     QuickMenuItem("settings", "الإعدادات", "Réglages", "Settings", Icons.Outlined.Settings, "Ajustes", "system"),
 )
 
@@ -304,6 +305,7 @@ fun FloatingQuickMenu(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
+                                .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(6.dp))
                                 .clickable {
                                     expanded = false
@@ -327,6 +329,32 @@ fun FloatingQuickMenu(
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = goldAccent.copy(alpha = 0.2f),
+                            border = BorderStroke(0.9.dp, goldAccent.copy(alpha = 0.7f)),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable {
+                                    expanded = false
+                                    onSelect("smart_popup")
+                                }
+                                .testTag("quick_menu_smart_popup_btn")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = goldAccent, modifier = Modifier.size(15.dp))
+                                Text(
+                                    text = pickLang(lang, "ذكية", "Smart", "Smart", "Smart"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                         }
@@ -569,6 +597,7 @@ fun FloatingQuickMenu(
                                         ),
                                         modifier = Modifier
                                             .weight(1f)
+                                            .heightIn(min = 48.dp)
                                             .clickable {
                                                 expanded = false
                                                 onSelect(item.key)
