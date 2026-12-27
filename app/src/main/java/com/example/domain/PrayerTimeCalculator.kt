@@ -23,13 +23,25 @@ enum class PrayerMethod(
     val ishaIntervalMin: Int? = null,
     val dhuhrMarginMin: Int = 0,
     val maghribMarginMin: Int = 0,
+    val alAdhanMethodId: Int = 3,
 ) {
-    HABOUS_MOROCCO("HABOUS_MOROCCO", "Maroc (Ministère des Habous)", "Morocco (Habous Ministry)", "المغرب (وزارة الأوقاف)", 19.0, 17.0, null, 5, 5),
-    MWL("MWL", "Ligue Islamique Mondiale", "Muslim World League", "رابطة العالم الإسلامي", 18.0, 17.0),
-    UMM_AL_QURA("UMM_AL_QURA", "Umm al-Qura (La Mecque)", "Umm al-Qura (Makkah)", "أم القرى", 18.5, 0.0, 90),
-    EGYPT("EGYPT", "Égypte (Autorité Générale)", "Egyptian General Authority", "الهيئة المصرية", 19.5, 17.5),
-    ISNA("ISNA", "ISNA (Amérique du Nord)", "ISNA (North America)", "أمريكا الشمالية", 15.0, 15.0),
-    KARACHI("KARACHI", "Karachi (Univ. des Sciences)", "Karachi University", "جامعة كراتشي", 18.0, 18.0);
+    HABOUS_MOROCCO("HABOUS_MOROCCO", "Maroc (Ministère des Habous)", "Morocco (Habous Ministry)", "المغرب (وزارة الأوقاف)", 19.0, 17.0, null, 5, 5, 21),
+    MWL("MWL", "Ligue Islamique Mondiale", "Muslim World League", "رابطة العالم الإسلامي", 18.0, 17.0, null, 0, 0, 3),
+    UMM_AL_QURA("UMM_AL_QURA", "Umm al-Qura (La Mecque)", "Umm al-Qura (Makkah)", "أم القرى (مكة المكرمة)", 18.5, 0.0, 90, 0, 0, 4),
+    EGYPT("EGYPT", "Égypte (Autorité Générale)", "Egyptian General Authority", "الهيئة المصرية العامة", 19.5, 17.5, null, 0, 0, 5),
+    ISNA("ISNA", "ISNA (Amérique du Nord)", "ISNA (North America)", "أمريكا الشمالية", 15.0, 15.0, null, 0, 0, 2),
+    KARACHI("KARACHI", "Karachi (Univ. des Sciences)", "Karachi University", "جامعة العلوم بكراتشي", 18.0, 18.0, null, 0, 0, 1),
+    ALGERIA("ALGERIA", "Algérie (Min. des Affaires religieuses)", "Algeria (Ministry of Religious Affairs)", "الجزائر (وزارة الشؤون الدينية)", 18.0, 17.0, null, 0, 0, 19),
+    TUNISIA("TUNISIA", "Tunisie (Min. des Affaires religieuses)", "Tunisia (Ministry of Religious Affairs)", "تونس (وزارة الشؤون الدينية)", 18.0, 18.0, null, 0, 0, 18),
+    UOIF_FRANCE("UOIF_FRANCE", "France (UOIF · 12°/12°)", "France (UOIF · 12°/12°)", "فرنسا (اتحاد المنظمات)", 12.0, 12.0, null, 0, 0, 12),
+    DIYANET_TURKEY("DIYANET_TURKEY", "Turquie (Diyanet)", "Turkey (Diyanet)", "تركيا (رئاسة الشؤون الدينية)", 18.0, 17.0, null, 0, 0, 13),
+    GULF_UAE("GULF_UAE", "Émirats / Golfe (Dubaï)", "UAE / Gulf (Dubai)", "الإمارات والخليج (دبي)", 18.2, 18.2, null, 0, 0, 16),
+    KUWAIT("KUWAIT", "Koweït (Ministère des Awqaf)", "Kuwait (Awqaf)", "الكويت (وزارة الأوقاف)", 18.0, 17.5, null, 0, 0, 9),
+    QATAR("QATAR", "Qatar (Calendrier officiel)", "Qatar (Official Calendar)", "قطر (التقويم الرسمي)", 18.0, 0.0, 90, 0, 0, 10),
+    JAKIM_MALAYSIA("JAKIM_MALAYSIA", "Malaisie (JAKIM)", "Malaysia (JAKIM)", "ماليزيا (الهيئة الرسمية)", 20.0, 18.0, null, 0, 0, 17),
+    KEMENAG_INDONESIA("KEMENAG_INDONESIA", "Indonésie (KEMENAG)", "Indonesia (KEMENAG)", "إندونيسيا (وزارة الشؤون الدينية)", 20.0, 18.0, null, 0, 0, 20),
+    MUIS_SINGAPORE("MUIS_SINGAPORE", "Singapour (MUIS)", "Singapore (MUIS)", "سنغافورة (المجلس الإسلامي)", 20.0, 18.0, null, 0, 0, 11),
+    TEHRAN("TEHRAN", "Téhéran (Inst. Géophysique)", "Tehran (Inst. of Geophysics)", "طهران (معهد الجيوفيزياء)", 17.7, 14.0, null, 0, 0, 7);
 
     fun label(langCode: String): String = when (langCode) {
         "ar" -> labelAr
@@ -41,12 +53,24 @@ enum class PrayerMethod(
             EGYPT -> "Autoridad General Egipcia"
             ISNA -> "ISNA (Norteamérica)"
             KARACHI -> "Universidad de Karachi"
+            ALGERIA -> "Argelia (Asuntos Religiosos)"
+            TUNISIA -> "Túnez (Asuntos Religiosos)"
+            UOIF_FRANCE -> "Francia (UOIF · 12°/12°)"
+            DIYANET_TURKEY -> "Turquía (Diyanet)"
+            GULF_UAE -> "Emiratos / Golfo (Dubái)"
+            KUWAIT -> "Kuwait (Awqaf)"
+            QATAR -> "Catar (Calendario oficial)"
+            JAKIM_MALAYSIA -> "Malasia (JAKIM)"
+            KEMENAG_INDONESIA -> "Indonesia (KEMENAG)"
+            MUIS_SINGAPORE -> "Singapur (MUIS)"
+            TEHRAN -> "Teherán (Geofísica)"
         }
         else -> labelFr
     }
 
     companion object {
         fun fromId(id: String): PrayerMethod = entries.find { it.id == id } ?: HABOUS_MOROCCO
+        fun fromAlAdhanId(apiId: Int): PrayerMethod = entries.find { it.alAdhanMethodId == apiId } ?: MWL
     }
 }
 
@@ -56,9 +80,10 @@ enum class AsrJuristic(
     val labelEn: String,
     val labelAr: String,
     val shadowFactor: Double,
+    val alAdhanSchoolId: Int = 0,
 ) {
-    STANDARD("STANDARD", "Majorité (Maliki / Chafi'i / Hanbali)", "Standard (Shafi'i / Maliki / Hanbali)", "الجمهور (مالكي / شافعي / حنبلي)", 1.0),
-    HANAFI("HANAFI", "Hanafi (ombre ×2)", "Hanafi (2× shadow)", "الحنفي (ضعف الظل)", 2.0);
+    STANDARD("STANDARD", "Majorité (Maliki / Chafi'i / Hanbali)", "Standard (Shafi'i / Maliki / Hanbali)", "الجمهور (مالكي / شافعي / حنبلي)", 1.0, 0),
+    HANAFI("HANAFI", "Hanafi (ombre ×2)", "Hanafi (2× shadow)", "الحنفي (ضعف الظل)", 2.0, 1);
 
     fun label(langCode: String): String = when (langCode) {
         "ar" -> labelAr
@@ -89,6 +114,7 @@ data class DailyPrayerTimes(
     val timeZoneId: String,
     val method: PrayerMethod,
     val tomorrowFajrMillis: Long = fajrMillis + 86_400_000L,
+    val sourceTag: String = "local",
 ) {
     fun listOfFive(): List<Pair<PrayerName, Long>> = listOf(
         PrayerName.FAJR to fajrMillis,
@@ -107,11 +133,42 @@ data class DailyPrayerTimes(
         return PrayerName.FAJR to tomorrowFajrMillis
     }
 
-    fun formatTime(millis: Long): String {
+    /** Timestamp of the start of the last third of the night (between Maghrib and tomorrow's Fajr). */
+    fun lastThirdOfNightMillis(): Long {
+        val nightDuration = (tomorrowFajrMillis - maghribMillis).coerceAtLeast(3_600_000L)
+        return maghribMillis + (nightDuration * 2L) / 3L
+    }
+
+    fun formatTime(millis: Long): String = formatTime(millis, use24Hour = true)
+
+    fun formatTime(millis: Long, use24Hour: Boolean): String {
         val cal = Calendar.getInstance(TimeZone.getTimeZone(timeZoneId)).apply { timeInMillis = millis }
-        val h = cal.get(Calendar.HOUR_OF_DAY)
+        val h24 = cal.get(Calendar.HOUR_OF_DAY)
         val m = cal.get(Calendar.MINUTE)
-        return "%02d:%02d".format(h, m)
+        return if (use24Hour) {
+            "%02d:%02d".format(h24, m)
+        } else {
+            val h12 = when (val mod = h24 % 12) {
+                0 -> 12
+                else -> mod
+            }
+            val suffix = if (h24 < 12) "AM" else "PM"
+            "%d:%02d %s".format(h12, m, suffix)
+        }
+    }
+
+    fun formatTimeLocalized(millis: Long, use24Hour: Boolean, langCode: String): String {
+        val cal = Calendar.getInstance(TimeZone.getTimeZone(timeZoneId)).apply { timeInMillis = millis }
+        val h24 = cal.get(Calendar.HOUR_OF_DAY)
+        val m = cal.get(Calendar.MINUTE)
+        if (use24Hour) return "%02d:%02d".format(h24, m)
+        val h12 = if (h24 % 12 == 0) 12 else h24 % 12
+        val suffix = if (langCode == "ar") {
+            if (h24 < 12) "ص" else "م"
+        } else {
+            if (h24 < 12) "AM" else "PM"
+        }
+        return "%d:%02d %s".format(h12, m, suffix)
     }
 }
 
@@ -331,6 +388,23 @@ object PrayerTimeCalculator {
         val denominator = cosDeg(lat) * cosDeg(decl)
         val ratio = (numerator / denominator).coerceIn(-1.0, 1.0)
         return Math.toDegrees(acos(ratio))
+    }
+
+    /** Returns true if Daylight Saving Time is active for [timeZoneId] at [atMs]. */
+    fun isDstActive(timeZoneId: String, atMs: Long = System.currentTimeMillis()): Boolean {
+        val tz = TimeZone.getTimeZone(timeZoneId)
+        return tz.inDaylightTime(java.util.Date(atMs))
+    }
+
+    /** Formats UTC offset like "UTC+1" or "UTC-5:30" for [timeZoneId] at [atMs]. */
+    fun timeZoneOffsetLabel(timeZoneId: String, atMs: Long = System.currentTimeMillis()): String {
+        val tz = TimeZone.getTimeZone(timeZoneId)
+        val offsetMin = tz.getOffset(atMs) / 60_000
+        val sign = if (offsetMin >= 0) "+" else "-"
+        val absMin = abs(offsetMin)
+        val h = absMin / 60
+        val m = absMin % 60
+        return if (m == 0) "UTC$sign$h" else "UTC$sign$h:%02d".format(m)
     }
 
     private fun sinDeg(d: Double) = sin(d * PI / 180.0)

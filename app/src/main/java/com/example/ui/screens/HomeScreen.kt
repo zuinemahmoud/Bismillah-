@@ -139,7 +139,19 @@ fun HomeScreen(
     onAskAi: (String) -> Unit = {},
     onToggleFloatingSound: () -> Unit = {},
     onQuickTasbihPlusOne: () -> Unit = {},
+    onSelectHomeMode: (String) -> Unit = {},
 ) {
+    if (settings.homeMode != "student") {
+        NormalHomeView(
+            settings = settings,
+            prayerTimes = prayerTimes,
+            onSelectHomeMode = onSelectHomeMode,
+            onOpenQuranReader = onOpenQuranReader,
+            onNavigateRoute = onNavigateRoute,
+            onQuickIstighfarPlusOne = onQuickTasbihPlusOne,
+        )
+        return
+    }
     val s = LocalStrings.current
     var showSearchSheet by remember { mutableStateOf(false) }
     var showCustomizeSheet by remember { mutableStateOf(false) }
@@ -154,11 +166,25 @@ fun HomeScreen(
     val lang = settings.language
     val arabicDigits = settings.useArabicIndicNumerals
     val fmt: (String) -> String = { raw -> com.example.i18n.convertDigits(raw, arabicDigits) }
-    val city = com.example.data.catalog.IslamicCatalogExtras.allCities.find { it.id == settings.selectedCityId }
-        ?: com.example.data.catalog.IslamicCatalogExtras.allCities.first()
+    val activeLoc = remember(
+        settings.useCustomLocation, settings.selectedCityId,
+        settings.customCountryCode, settings.customCityName, settings.customCityNameAr, settings.customTimeZoneId
+    ) { com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(settings) }
+    val city = remember(activeLoc) {
+        com.example.data.catalog.CityPreset(
+            id = settings.selectedCityId,
+            nameAr = activeLoc.cityNameAr,
+            nameLatin = activeLoc.cityNameLatin,
+            country = activeLoc.countryNameLatin,
+            latitude = activeLoc.latitude,
+            longitude = activeLoc.longitude,
+            timeZoneId = activeLoc.timeZoneId,
+            defaultMethodId = settings.calculationMethodId,
+        )
+    }
     val method = PrayerMethod.fromId(settings.calculationMethodId)
-    val hijri = remember(nowMs, settings.hijriOffsetDays) {
-        val c = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, settings.hijriOffsetDays) }
+    val hijri = remember(nowMs, settings.hijriOffsetDays, activeLoc.timeZoneId) {
+        val c = Calendar.getInstance(java.util.TimeZone.getTimeZone(activeLoc.timeZoneId)).apply { add(Calendar.DAY_OF_MONTH, settings.hijriOffsetDays) }
         PrayerTimeCalculator.gregorianToHijri(c)
     }
     val (nextPrayerName, nextPrayerMs) = prayerTimes.nextPrayer(nowMs)
@@ -316,6 +342,12 @@ fun HomeScreen(
                     )
                 }
             }
+            Spacer(Modifier.height(10.dp))
+            HomeModeSegmentedBar(
+                activeMode = settings.homeMode,
+                lang = lang,
+                onSelectMode = onSelectHomeMode,
+            )
         }
 
         // Universal Search trigger bar + 1-tap Smart Intelligent Pop-up button
@@ -485,7 +517,7 @@ fun HomeScreen(
                                     )
                                 }
                                 Text(
-                                    text = fmt(prayerTimes.formatTime(nextPrayerMs)),
+                                    text = fmt(prayerTimes.formatTimeLocalized(nextPrayerMs, settings.use24HourFormat, lang.code)),
                                     fontSize = 38.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = Color.White,
@@ -732,7 +764,7 @@ fun HomeScreen(
                                         )
                                         Spacer(Modifier.height(4.dp))
                                         Text(
-                                            text = fmt(prayerTimes.formatTime(ms)),
+                                            text = fmt(prayerTimes.formatTimeLocalized(ms, settings.use24HourFormat, lang.code)),
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurface

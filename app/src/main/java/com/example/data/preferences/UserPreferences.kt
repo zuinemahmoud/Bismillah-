@@ -181,6 +181,21 @@ data class UserSettings(
     val mushafDarkInkStyle: Boolean = true,
     val mushafKeepScreenOn: Boolean = true,
     val recentQuickRoutesCsv: String = "",
+    // Phase 1: World regions, custom GPS/Leaflet coordinates, 12h/24h format, optional AlAdhan source
+    val useCustomLocation: Boolean = false,
+    val customCountryCode: String = "MA",
+    val customRegionName: String = "",
+    val customCityName: String = "",
+    val customCityNameAr: String = "",
+    val customLat: Double = 34.0209,
+    val customLng: Double = -6.8416,
+    val customTimeZoneId: String = "Africa/Casablanca",
+    val use24HourFormat: Boolean = true,
+    val prayerSource: String = "local", // "local" (Adhan offline) or "aladhan" (optional HTTPS API)
+    val alAdhanCachedDate: String = "",
+    val alAdhanCachedJson: String = "",
+    // Phase 2: Home mode ("normal" clean default vs "student" full existing interface)
+    val homeMode: String = "normal",
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -339,6 +354,19 @@ class UserPreferencesRepository(private val context: Context) {
         val MUSHAF_DARK_INK_STYLE = booleanPreferencesKey("mushaf_dark_ink_style")
         val MUSHAF_KEEP_SCREEN_ON = booleanPreferencesKey("mushaf_keep_screen_on")
         val RECENT_QUICK_ROUTES_CSV = stringPreferencesKey("recent_quick_routes_csv")
+        val USE_CUSTOM_LOCATION = booleanPreferencesKey("p1_use_custom_location")
+        val CUSTOM_COUNTRY_CODE = stringPreferencesKey("p1_custom_country_code")
+        val CUSTOM_REGION_NAME = stringPreferencesKey("p1_custom_region_name")
+        val CUSTOM_CITY_NAME = stringPreferencesKey("p1_custom_city_name")
+        val CUSTOM_CITY_NAME_AR = stringPreferencesKey("p1_custom_city_name_ar")
+        val CUSTOM_LAT = stringPreferencesKey("p1_custom_lat")
+        val CUSTOM_LNG = stringPreferencesKey("p1_custom_lng")
+        val CUSTOM_TZ_ID = stringPreferencesKey("p1_custom_tz_id")
+        val USE_24H_FORMAT = booleanPreferencesKey("p1_use_24h_format")
+        val PRAYER_SOURCE = stringPreferencesKey("p1_prayer_source")
+        val ALADHAN_CACHED_DATE = stringPreferencesKey("p1_aladhan_cached_date")
+        val ALADHAN_CACHED_JSON = stringPreferencesKey("p1_aladhan_cached_json")
+        val HOME_MODE = stringPreferencesKey("p2_home_mode")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { p ->
@@ -508,6 +536,19 @@ class UserPreferencesRepository(private val context: Context) {
             mushafDarkInkStyle = p[Keys.MUSHAF_DARK_INK_STYLE] ?: true,
             mushafKeepScreenOn = p[Keys.MUSHAF_KEEP_SCREEN_ON] ?: true,
             recentQuickRoutesCsv = p[Keys.RECENT_QUICK_ROUTES_CSV] ?: "",
+            useCustomLocation = p[Keys.USE_CUSTOM_LOCATION] ?: false,
+            customCountryCode = p[Keys.CUSTOM_COUNTRY_CODE] ?: "MA",
+            customRegionName = p[Keys.CUSTOM_REGION_NAME] ?: "",
+            customCityName = p[Keys.CUSTOM_CITY_NAME] ?: "",
+            customCityNameAr = p[Keys.CUSTOM_CITY_NAME_AR] ?: "",
+            customLat = p[Keys.CUSTOM_LAT]?.toDoubleOrNull() ?: 34.0209,
+            customLng = p[Keys.CUSTOM_LNG]?.toDoubleOrNull() ?: -6.8416,
+            customTimeZoneId = p[Keys.CUSTOM_TZ_ID] ?: "Africa/Casablanca",
+            use24HourFormat = p[Keys.USE_24H_FORMAT] ?: true,
+            prayerSource = p[Keys.PRAYER_SOURCE] ?: "local",
+            alAdhanCachedDate = p[Keys.ALADHAN_CACHED_DATE] ?: "",
+            alAdhanCachedJson = p[Keys.ALADHAN_CACHED_JSON] ?: "",
+            homeMode = if (p[Keys.HOME_MODE] == "student") "student" else "normal",
         )
     }
 
@@ -642,7 +683,52 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
     suspend fun setDailyGoal(pages: Int) = context.dataStore.edit { it[Keys.DAILY_GOAL] = pages.coerceIn(1, 50) }
-    suspend fun setCity(cityId: String) = context.dataStore.edit { it[Keys.CITY_ID] = cityId }
+    suspend fun setCity(cityId: String) = context.dataStore.edit {
+        it[Keys.CITY_ID] = cityId
+        it[Keys.USE_CUSTOM_LOCATION] = false
+    }
+    suspend fun setCustomLocation(
+        countryCode: String,
+        regionName: String,
+        cityNameLatin: String,
+        cityNameAr: String,
+        lat: Double,
+        lng: Double,
+        timeZoneId: String,
+        autoApplyConfig: Boolean = true,
+        methodId: String? = null,
+        asrJuristic: String? = null,
+        use24Hour: Boolean? = null,
+    ) = context.dataStore.edit { p ->
+        p[Keys.USE_CUSTOM_LOCATION] = true
+        p[Keys.CUSTOM_COUNTRY_CODE] = countryCode.uppercase(java.util.Locale.ROOT)
+        p[Keys.CUSTOM_REGION_NAME] = regionName
+        p[Keys.CUSTOM_CITY_NAME] = cityNameLatin
+        p[Keys.CUSTOM_CITY_NAME_AR] = cityNameAr
+        p[Keys.CUSTOM_LAT] = lat.toString()
+        p[Keys.CUSTOM_LNG] = lng.toString()
+        p[Keys.CUSTOM_TZ_ID] = timeZoneId
+        if (autoApplyConfig) {
+            methodId?.let { p[Keys.CALC_METHOD] = it }
+            asrJuristic?.let { p[Keys.ASR_JURISTIC] = it }
+            use24Hour?.let { p[Keys.USE_24H_FORMAT] = it }
+        }
+    }
+    suspend fun setUse24HourFormat(use24h: Boolean) = context.dataStore.edit { it[Keys.USE_24H_FORMAT] = use24h }
+    suspend fun setPrayerSource(source: String) = context.dataStore.edit {
+        it[Keys.PRAYER_SOURCE] = if (source == "aladhan") "aladhan" else "local"
+    }
+    suspend fun setHomeMode(mode: String) = context.dataStore.edit {
+        it[Keys.HOME_MODE] = if (mode == "student") "student" else "normal"
+    }
+    suspend fun setAlAdhanCache(isoDate: String, rawJson: String) = context.dataStore.edit {
+        it[Keys.ALADHAN_CACHED_DATE] = isoDate
+        it[Keys.ALADHAN_CACHED_JSON] = rawJson
+    }
+    suspend fun clearAlAdhanCache() = context.dataStore.edit {
+        it[Keys.ALADHAN_CACHED_DATE] = ""
+        it[Keys.ALADHAN_CACHED_JSON] = ""
+    }
     suspend fun setCalculationMethod(methodId: String) = context.dataStore.edit { it[Keys.CALC_METHOD] = methodId }
     suspend fun setAdhanEnabled(enabled: Boolean) = context.dataStore.edit { it[Keys.ADHAN_ENABLED] = enabled }
     suspend fun setPrayerAdhanEnabled(prayer: com.example.domain.PrayerName, enabled: Boolean) = context.dataStore.edit { p ->
@@ -946,6 +1032,9 @@ class UserPreferencesRepository(private val context: Context) {
         if (p.has("floatingNotifSoundStyle")) prefs[Keys.FLOATING_NOTIF_SOUND_STYLE] = p.optString("floatingNotifSoundStyle", "soft_chime")
         if (p.has("mushafDarkInkStyle")) prefs[Keys.MUSHAF_DARK_INK_STYLE] = p.optBoolean("mushafDarkInkStyle", true)
         if (p.has("mushafKeepScreenOn")) prefs[Keys.MUSHAF_KEEP_SCREEN_ON] = p.optBoolean("mushafKeepScreenOn", true)
+        if (p.has("use24HourFormat")) prefs[Keys.USE_24H_FORMAT] = p.optBoolean("use24HourFormat", true)
+        if (p.has("prayerSource")) prefs[Keys.PRAYER_SOURCE] = if (p.optString("prayerSource") == "aladhan") "aladhan" else "local"
+        if (p.has("homeMode")) prefs[Keys.HOME_MODE] = if (p.optString("homeMode") == "student") "student" else "normal"
     }
 
     companion object {

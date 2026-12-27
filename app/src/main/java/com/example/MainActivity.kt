@@ -206,7 +206,8 @@ fun RafiqAppRoot(
     val strings = remember(settings.language) { stringsFor(settings.language) }
     val layoutDir = if (settings.language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     val prayerTimes = remember(
-        settings.selectedCityId, settings.calculationMethodId, settings.asrJuristic,
+        settings.selectedCityId, settings.useCustomLocation, settings.customLat, settings.customLng, settings.customTimeZoneId,
+        settings.calculationMethodId, settings.asrJuristic, settings.prayerSource, settings.alAdhanCachedJson,
         settings.fajrOffsetMin, settings.dhuhrOffsetMin, settings.asrOffsetMin, settings.maghribOffsetMin, settings.ishaOffsetMin
     ) {
         viewModel.computeTodayPrayers(settings)
@@ -535,6 +536,7 @@ fun RafiqAppRoot(
                                         )
                                     }
                                 },
+                                onSelectHomeMode = { viewModel.setHomeMode(it) },
                             )
                         }
 
@@ -723,6 +725,8 @@ fun RafiqAppRoot(
                             onSelectMushafDarkInk = { viewModel.setMushafDarkInkStyle(it) },
                             onSelectCity = { viewModel.setCity(it) },
                             onSelectMethod = { viewModel.setCalculationMethod(it) },
+                            onApplyWorldLocation = { selected, autoApply -> viewModel.setCustomWorldLocation(selected, autoApply) },
+                            onSelectUse24Hour = { viewModel.setUse24HourFormat(it) },
                             onSelectKhatmaWird = { viewModel.setKhatmaConfig(wirdPages = it) },
                             onSelectTasbihTarget = { viewModel.saveTasbih(settings.tasbihCount, it, settings.tasbihPhraseIndex) },
                             onSelectPalette = { viewModel.setThemePalette(it) },

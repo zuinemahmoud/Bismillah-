@@ -216,15 +216,18 @@ fun SettingsScreen(
                     SettingsCategoryHeader(pickLang(lang, "حساب أوقات الصلاة والإشعارات", "Calcul des prières & notifications", "Prayer Calculation & Alerts", "Cálculo de oración y alertas"))
                 }
                 item {
-                    val city = remember(settings.selectedCityId) {
-                        IslamicCatalogExtras.allCities.find { it.id == settings.selectedCityId }
-                            ?: IslamicCatalogExtras.allCities.first()
-                    }
+                    val loc = remember(
+                        settings.useCustomLocation, settings.selectedCityId,
+                        settings.customCountryCode, settings.customCityName, settings.customCityNameAr, settings.customTimeZoneId
+                    ) { com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(settings) }
                     val method = remember(settings.calculationMethodId) { PrayerMethod.fromId(settings.calculationMethodId) }
+                    val srcTag = if (settings.prayerSource == "aladhan") {
+                        pickLang(lang, " · مباشر", " · AlAdhan", " · AlAdhan", " · AlAdhan")
+                    } else ""
                     SettingsHubRow(
                         icon = Icons.Filled.LocationOn,
-                        title = pickLang(lang, "الموقع وطريقة الحساب", "Localisation & Méthode de calcul", "Location & Prayer Method", "Ubicación y método"),
-                        subtitle = "${city.name(lang)} · ${method.label(lang.code)}",
+                        title = pickLang(lang, "الموقع، الخريطة وطريقة الحساب", "Localisation, Carte & Prières", "Location, Map & Prayer Method", "Ubicación, mapa y método"),
+                        subtitle = "${loc.fullLabel(lang)} · ${method.label(lang.code)}$srcTag",
                         testTag = "settings_cat_prayer",
                         onClick = { activeSection = SettingsSection.PRAYER }
                     )
@@ -301,6 +304,15 @@ fun SettingsScreen(
                         subtitle = pickLang(lang, "فحص التنبيهات، القرآن دون اتصال، عدم الإزعاج والودجات", "Vérifier permissions, corpus & widgets", "Inspect permissions, corpus, DND & widgets", "Revisar permisos, corpus y widgets"),
                         testTag = "settings_cat_diagnostics",
                         onClick = { activeSection = SettingsSection.DIAGNOSTICS }
+                    )
+                }
+                item {
+                    SettingsHubRow(
+                        icon = Icons.Filled.Refresh,
+                        title = pickLang(lang, "إعادة دليل البداية", "Revoir l'introduction interactive", "Replay First-Launch Setup", "Repetir configuración inicial"),
+                        subtitle = pickLang(lang, "اختيار الدولة والخريطة واللغة والمظهر من جديد", "Reconfigurer pays, carte, langue et thème", "Reconfigure country, map, language & theme", "Reconfigurar país, mapa, idioma y tema"),
+                        testTag = "settings_replay_onboarding",
+                        onClick = onReplayOnboarding
                     )
                 }
             }
@@ -466,6 +478,25 @@ fun SettingsScreen(
                         }
                     }
                 }
+                // Time Format (24h vs 12h)
+                item {
+                    SettingsCard(title = pickLang(lang, "صيغة الساعة", "Format de l'heure", "Clock Format", "Formato horario")) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = settings.use24HourFormat,
+                                onClick = { viewModel.setUse24HourFormat(true) },
+                                label = { Text(pickLang(lang, "٢٤ ساعة", "24h (18:30)", "24-hour (18:30)", "24h (18:30)")) },
+                                modifier = Modifier.testTag("settings_time_24h")
+                            )
+                            FilterChip(
+                                selected = !settings.use24HourFormat,
+                                onClick = { viewModel.setUse24HourFormat(false) },
+                                label = { Text(pickLang(lang, "١٢ ساعة", "12h (6:30 PM)", "12-hour (6:30 PM)", "12h (6:30 PM)")) },
+                                modifier = Modifier.testTag("settings_time_12h")
+                            )
+                        }
+                    }
+                }
             }
 
             SettingsSection.QUIET_AUTOMATIONS -> {
@@ -483,25 +514,55 @@ fun SettingsScreen(
 
             SettingsSection.PRAYER -> {
                 item {
-                    val activeCity = remember(settings.selectedCityId) {
-                        IslamicCatalogExtras.allCities.find { it.id == settings.selectedCityId }
-                            ?: IslamicCatalogExtras.allCities.first()
-                    }
-                    SettingsCard(title = pickLang(lang, "المدينة المختارة", "Ville sélectionnée", "Selected City", "Ciudad seleccionada")) {
-                        Text(
-                            text = "${activeCity.name(lang)} (${activeCity.countryLabel(lang)})",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                    SettingsCard(title = pickLang(lang, "البلد، المنطقة، الخريطة والموقع", "Pays, Région, Carte & GPS", "Country, Region, Map & GPS", "País, región, mapa y GPS")) {
+                        com.example.ui.components.LeafletMapLocationPicker(
+                            settings = settings,
+                            lang = lang,
+                            onApplyLocation = { selected, autoApply ->
+                                viewModel.setCustomWorldLocation(selected, autoApply)
+                            },
+                            compactMode = false,
                         )
-                        Spacer(Modifier.height(4.dp))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            IslamicCatalogExtras.allCities.take(8).forEach { c ->
-                                FilterChip(
-                                    selected = settings.selectedCityId == c.id,
-                                    onClick = { viewModel.setCity(c.id) },
-                                    label = { Text(c.name(lang)) }
-                                )
+                    }
+                }
+                item {
+                    SettingsCard(title = pickLang(lang, "مصدر حساب المواقيت", "Moteur de calcul des horaires", "Prayer Times Engine", "Motor de cálculo")) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = settings.prayerSource != "aladhan",
+                                onClick = { viewModel.setPrayerSource("local") },
+                                label = { Text(pickLang(lang, "فلكي محلي (دون إنترنت)", "Adhan local (hors ligne)", "Local offline engine", "Local sin conexión")) },
+                                modifier = Modifier.testTag("settings_prayer_src_local")
+                            )
+                            FilterChip(
+                                selected = settings.prayerSource == "aladhan",
+                                onClick = { viewModel.setPrayerSource("aladhan") },
+                                label = { Text(pickLang(lang, "مباشر اختياري", "AlAdhan (en ligne)", "AlAdhan (online)", "AlAdhan (en línea)")) },
+                                modifier = Modifier.testTag("settings_prayer_src_aladhan")
+                            )
+                        }
+                        if (settings.prayerSource == "aladhan") {
+                            Spacer(Modifier.height(6.dp))
+                            OutlinedButton(
+                                onClick = { viewModel.refreshAlAdhanTimes(silent = false) },
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.testTag("settings_sync_aladhan_btn"),
+                            ) {
+                                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(pickLang(lang, "تحديث المواقيت الآن", "Synchroniser maintenant", "Sync now", "Sincronizar ahora"))
                             }
+                            Text(
+                                text = pickLang(
+                                    lang,
+                                    "في حال انقطاع الاتصال يتم الاعتماد تلقائيًا على الحساب الفلكي المحلي.",
+                                    "En cas d'absence de réseau, le moteur astronomique local prend automatiquement le relais.",
+                                    "If offline, the local astronomical engine automatically takes over.",
+                                    "Si no hay red, el motor local se usa automáticamente."
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }

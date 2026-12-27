@@ -307,12 +307,11 @@ class PrayerCompactWidgetProvider : AppWidgetProvider() {
                 runCatching {
                     val s = runBlocking { UserPreferencesRepository(appCtx).settingsFlow.first() }
                     val lang = s.language
-                    val city = IslamicCatalogExtras.allCities.find { it.id == s.selectedCityId }
-                        ?: IslamicCatalogExtras.allCities.first()
+                    val loc = com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(s)
                     val times = com.example.domain.PrayerTimeCalculator.calculate(
-                        latitude = city.latitude,
-                        longitude = city.longitude,
-                        timeZoneId = city.timeZoneId,
+                        latitude = loc.latitude,
+                        longitude = loc.longitude,
+                        timeZoneId = loc.timeZoneId,
                         method = com.example.domain.PrayerMethod.fromId(s.calculationMethodId),
                         fajrOffsetMin = s.fajrOffsetMin,
                         dhuhrOffsetMin = s.dhuhrOffsetMin,
@@ -326,7 +325,7 @@ class PrayerCompactWidgetProvider : AppWidgetProvider() {
                     val remainingMs = (nextMs - now).coerceAtLeast(0L)
                     val diffMin = remainingMs / 60_000L
                     val staticCountdown = if (lang == AppLanguage.AR) "${diffMin / 60}س ${diffMin % 60}د" else "${diffMin / 60}h ${diffMin % 60}m"
-                    val cal = Calendar.getInstance(java.util.TimeZone.getTimeZone(city.timeZoneId))
+                    val cal = Calendar.getInstance(java.util.TimeZone.getTimeZone(loc.timeZoneId))
                         .apply { add(Calendar.DAY_OF_MONTH, s.hijriOffsetDays) }
                     val hijri = com.example.domain.PrayerTimeCalculator.gregorianToHijri(cal)
                     val nextLbl = when (nextName) {
@@ -341,12 +340,12 @@ class PrayerCompactWidgetProvider : AppWidgetProvider() {
                     val chronoBase = android.os.SystemClock.elapsedRealtime() + remainingMs
                     val openPi = WidgetStyleHelper.openRouteIntent(appCtx, 8501, "prayer")
                     val fmt = { raw: String -> formatLocalizedDigits(raw, s.useArabicIndicNumerals) }
-                    val cityLbl = city.name(lang)
+                    val cityLbl = loc.cityLabel(lang)
 
                     appWidgetIds.forEach { id ->
                         val views = RemoteViews(appCtx.packageName, R.layout.widget_prayer_compact).apply {
                             val palette = WidgetStyleHelper.applyGlassBackground(this, s)
-                            setTextViewText(R.id.widget_compact_next_prayer, fmt("$nextLbl · ${times.formatTime(nextMs)}"))
+                            setTextViewText(R.id.widget_compact_next_prayer, fmt("$nextLbl · ${times.formatTimeLocalized(nextMs, s.use24HourFormat, lang.code)}"))
                             setTextColor(R.id.widget_compact_next_prayer, palette.primaryTextColor)
                             setProgressBar(R.id.widget_compact_progress, 100, progressPct, false)
                             setTextViewText(R.id.widget_compact_city, cityLbl)
@@ -392,12 +391,11 @@ class PrayerCircleWidgetProvider : AppWidgetProvider() {
                 runCatching {
                     val s = runBlocking { UserPreferencesRepository(appCtx).settingsFlow.first() }
                     val lang = s.language
-                    val city = IslamicCatalogExtras.allCities.find { it.id == s.selectedCityId }
-                        ?: IslamicCatalogExtras.allCities.first()
+                    val loc = com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(s)
                     val times = com.example.domain.PrayerTimeCalculator.calculate(
-                        latitude = city.latitude,
-                        longitude = city.longitude,
-                        timeZoneId = city.timeZoneId,
+                        latitude = loc.latitude,
+                        longitude = loc.longitude,
+                        timeZoneId = loc.timeZoneId,
                         method = com.example.domain.PrayerMethod.fromId(s.calculationMethodId),
                         fajrOffsetMin = s.fajrOffsetMin,
                         dhuhrOffsetMin = s.dhuhrOffsetMin,
@@ -411,7 +409,7 @@ class PrayerCircleWidgetProvider : AppWidgetProvider() {
                     val remainingMs = (nextMs - now).coerceAtLeast(0L)
                     val diffMin = remainingMs / 60_000L
                     val staticCountdown = if (lang == AppLanguage.AR) "${diffMin / 60}س ${diffMin % 60}د" else "${diffMin / 60}h ${diffMin % 60}m"
-                    val cal = Calendar.getInstance(java.util.TimeZone.getTimeZone(city.timeZoneId))
+                    val cal = Calendar.getInstance(java.util.TimeZone.getTimeZone(loc.timeZoneId))
                         .apply { add(Calendar.DAY_OF_MONTH, s.hijriOffsetDays) }
                     val hijri = com.example.domain.PrayerTimeCalculator.gregorianToHijri(cal).format(lang.code, s.useArabicIndicNumerals)
                     val nextLbl = when (nextName) {
@@ -443,7 +441,7 @@ class PrayerCircleWidgetProvider : AppWidgetProvider() {
                             setProgressBar(R.id.widget_circle_progress, 100, progressPct, false)
                             setTextViewText(R.id.widget_circle_hijri, fmt(hijri))
                             setTextColor(R.id.widget_circle_hijri, palette.accentTextColor)
-                            setTextViewText(R.id.widget_circle_next_prayer, fmt("$nextLbl · ${times.formatTime(nextMs)}"))
+                            setTextViewText(R.id.widget_circle_next_prayer, fmt("$nextLbl · ${times.formatTimeLocalized(nextMs, s.use24HourFormat, lang.code)}"))
                             setTextColor(R.id.widget_circle_next_prayer, palette.accentTextColor)
                             setTextColor(R.id.widget_circle_clock, palette.primaryTextColor)
 

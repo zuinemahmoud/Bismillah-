@@ -1011,14 +1011,35 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
         s: UserSettings = settings.value,
         dateCal: java.util.Calendar?,
     ): DailyPrayerTimes {
-        val city = com.example.data.catalog.IslamicCatalogExtras.allCities.find { it.id == s.selectedCityId }
-            ?: com.example.data.catalog.IslamicCatalogExtras.allCities.first()
+        val loc = com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(s)
         val method = PrayerMethod.fromId(s.calculationMethodId)
-        val effectiveCal = dateCal ?: java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone(city.timeZoneId))
+        val juristic = AsrJuristic.fromId(s.asrJuristic)
+        val effectiveCal = dateCal ?: java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone(loc.timeZoneId))
+        if (s.prayerSource == "aladhan" && dateCal == null && s.alAdhanCachedJson.isNotBlank()) {
+            val todayIso = com.example.data.remote.AlAdhanClient.currentIsoDate(loc.timeZoneId)
+            val cached = com.example.data.remote.AlAdhanClient.decodeCachedJson(s.alAdhanCachedJson)
+            if (cached != null &&
+                cached.isoDate == todayIso &&
+                cached.methodId == method.id &&
+                cached.asrJuristicId.equals(juristic.id, ignoreCase = true) &&
+                kotlin.math.abs(cached.lat - loc.latitude) < 0.05 &&
+                kotlin.math.abs(cached.lng - loc.longitude) < 0.05
+            ) {
+                return com.example.data.remote.AlAdhanClient.toDailyPrayerTimes(
+                    cached = cached,
+                    fajrOffsetMin = s.fajrOffsetMin,
+                    dhuhrOffsetMin = s.dhuhrOffsetMin,
+                    asrOffsetMin = s.asrOffsetMin,
+                    maghribOffsetMin = s.maghribOffsetMin,
+                    ishaOffsetMin = s.ishaOffsetMin,
+                    dateCalendar = effectiveCal,
+                )
+            }
+        }
         return PrayerTimeCalculator.calculate(
-            latitude = city.latitude,
-            longitude = city.longitude,
-            timeZoneId = city.timeZoneId,
+            latitude = loc.latitude,
+            longitude = loc.longitude,
+            timeZoneId = loc.timeZoneId,
             method = method,
             fajrOffsetMin = s.fajrOffsetMin,
             dhuhrOffsetMin = s.dhuhrOffsetMin,
@@ -1027,7 +1048,7 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
             ishaOffsetMin = s.ishaOffsetMin,
             dateCalendar = effectiveCal,
             computeTomorrow = dateCal == null,
-            asrJuristic = AsrJuristic.fromId(s.asrJuristic),
+            asrJuristic = juristic,
         )
     }
 
@@ -1602,12 +1623,94 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     fun setDailyGoal(pages: Int) = viewModelScope.launch { prefs.setDailyGoal(pages) }
     fun setCity(cityId: String) = viewModelScope.launch {
         prefs.setCity(cityId)
+        prefs.clearAlAdhanCache()
         com.example.data.catalog.IslamicCatalogExtras.allCities.find { it.id == cityId }?.let { prefs.setCalculationMethod(it.defaultMethodId) }
         scheduleAdhanNotifications()
         com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
     }
+    fun setCustomWorldLocation(
+        selected: com.example.ui.components.SelectedWorldLocation,
+        autoApplyConfig: Boolean,
+    ) = viewModelScope.launch {
+        prefs.setCustomLocation(
+            countryCode = selected.countryCode,
+            regionName = selected.regionName,
+            cityNameLatin = selected.cityNameLatin,
+            cityNameAr = selected.cityNameAr,
+            lat = selected.latitude,
+            lng = selected.longitude,
+            timeZoneId = selected.timeZoneId,
+            autoApplyConfig = autoApplyConfig,
+            methodId = selected.suggestedMethodId,
+            asrJuristic = selected.suggestedAsrJuristic,
+            use24Hour = selected.suggestedUse24Hour,
+        )
+        prefs.clearAlAdhanCache()
+        if (settings.value.prayerSource == "aladhan") {
+            refreshAlAdhanTimes(silent = true)
+        }
+        scheduleAdhanNotifications()
+        com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
+    }
+    fun setUse24HourFormat(use24h: Boolean) = viewModelScope.launch {
+        prefs.setUse24HourFormat(use24h)
+        com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
+    }
+    fun setPrayerSource(source: String) = viewModelScope.launch {
+        prefs.setPrayerSource(source)
+        if (source == "aladhan") {
+            refreshAlAdhanTimes(silent = false)
+        }
+        scheduleAdhanNotifications()
+        com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
+    }
+    fun setHomeMode(mode: String) = viewModelScope.launch {
+        prefs.setHomeMode(mode)
+    }
+    fun refreshAlAdhanTimes(silent: Boolean = false) = viewModelScope.launch {
+        val s = settings.value
+        val loc = com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(s)
+        val method = PrayerMethod.fromId(s.calculationMethodId)
+        val juristic = AsrJuristic.fromId(s.asrJuristic)
+        val lang = s.language
+        val result = com.example.data.remote.AlAdhanClient.fetchTodayTimings(
+            latitude = loc.latitude,
+            longitude = loc.longitude,
+            timeZoneId = loc.timeZoneId,
+            method = method,
+            asrJuristic = juristic,
+        )
+        result.onSuccess { payload ->
+            prefs.setAlAdhanCache(payload.isoDate, payload.rawJson)
+            scheduleAdhanNotifications()
+            com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
+            if (!silent) {
+                _toastMessage.value = pickLang(
+                    lang,
+                    "تم تحديث المواقيت من المصدر المباشر.",
+                    "Horaires synchronisés via AlAdhan.",
+                    "Prayer times synced via AlAdhan.",
+                    "Horarios sincronizados con AlAdhan."
+                )
+            }
+        }.onFailure {
+            if (!silent) {
+                _toastMessage.value = pickLang(
+                    lang,
+                    "تعذر الاتصال — يتم استخدام الحساب الفلكي المحلي.",
+                    "Hors ligne — calcul astronomique local utilisé.",
+                    "Offline — using local astronomical calculation.",
+                    "Sin conexión — usando cálculo local."
+                )
+            }
+        }
+    }
     fun setCalculationMethod(id: String) = viewModelScope.launch {
         prefs.setCalculationMethod(id)
+        prefs.clearAlAdhanCache()
+        if (settings.value.prayerSource == "aladhan") {
+            refreshAlAdhanTimes(silent = true)
+        }
         scheduleAdhanNotifications()
         com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
     }

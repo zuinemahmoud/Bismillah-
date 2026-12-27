@@ -146,8 +146,22 @@ fun PrayerAndQiblaScreen(
     val s = LocalStrings.current
     val context = LocalContext.current
     var tabIndex by remember { mutableIntStateOf(if (startOnQibla) 2 else 0) }
-    val city = com.example.data.catalog.IslamicCatalogExtras.allCities.find { it.id == settings.selectedCityId }
-        ?: com.example.data.catalog.IslamicCatalogExtras.allCities.first()
+    val activeLoc = remember(
+        settings.useCustomLocation, settings.selectedCityId,
+        settings.customCountryCode, settings.customCityName, settings.customCityNameAr, settings.customTimeZoneId
+    ) { com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(settings) }
+    val city = remember(activeLoc) {
+        com.example.data.catalog.CityPreset(
+            id = settings.selectedCityId,
+            nameAr = activeLoc.cityNameAr,
+            nameLatin = activeLoc.cityNameLatin,
+            country = activeLoc.countryNameLatin,
+            latitude = activeLoc.latitude,
+            longitude = activeLoc.longitude,
+            timeZoneId = activeLoc.timeZoneId,
+            defaultMethodId = settings.calculationMethodId,
+        )
+    }
     val useArabicDigits = settings.useArabicIndicNumerals
 
     val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -380,7 +394,7 @@ private fun DailyPrayerScheduleTab(
                                 }
                             }
                             Text(
-                                text = "${s.imsak} ${formatLocalizedDigits(todayPrayerTimes.formatTime(todayPrayerTimes.imsakMillis), useArabicDigits)}",
+                                text = "${s.imsak} ${formatLocalizedDigits(todayPrayerTimes.formatTimeLocalized(todayPrayerTimes.imsakMillis, settings.use24HourFormat, settings.language.code), useArabicDigits)}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = SalaatGoldBright.copy(alpha = 0.9f)
                             )
@@ -391,7 +405,7 @@ private fun DailyPrayerScheduleTab(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "${prayerDisplayName(nextPair.first, s)} · ${formatLocalizedDigits(todayPrayerTimes.formatTime(nextPair.second), useArabicDigits)}",
+                                text = "${prayerDisplayName(nextPair.first, s)} · ${formatLocalizedDigits(todayPrayerTimes.formatTimeLocalized(nextPair.second, settings.use24HourFormat, settings.language.code), useArabicDigits)}",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = SalaatGoldBright
@@ -589,7 +603,7 @@ private fun DailyPrayerScheduleTab(
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = formatLocalizedDigits(displayedPrayers.formatTime(ms), useArabicDigits),
+                            text = formatLocalizedDigits(displayedPrayers.formatTimeLocalized(ms, settings.use24HourFormat, settings.language.code), useArabicDigits),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = if (isNext) SalaatGold else MaterialTheme.colorScheme.onSurface
@@ -1578,7 +1592,7 @@ private fun MonthlyPrayerCalendarTab(
                                     )
                                     Spacer(Modifier.height(3.dp))
                                     Text(
-                                        text = formatLocalizedDigits(selectedPrayers.formatTime(ms), useArabicDigits),
+                                        text = formatLocalizedDigits(selectedPrayers.formatTimeLocalized(ms, settings.use24HourFormat, settings.language.code), useArabicDigits),
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = Color.White

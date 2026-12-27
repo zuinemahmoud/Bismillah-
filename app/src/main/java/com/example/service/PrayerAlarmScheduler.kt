@@ -226,14 +226,13 @@ object PrayerAlarmScheduler {
 
         if (settings.silentMode || settings.muteAllNotifications) return
 
-        val city = com.example.data.catalog.IslamicCatalogExtras.allCities.find { it.id == settings.selectedCityId }
-            ?: com.example.data.catalog.IslamicCatalogExtras.allCities.first()
+        val loc = com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(settings)
         val method = PrayerMethod.fromId(settings.calculationMethodId)
         val juristic = AsrJuristic.fromId(settings.asrJuristic)
         val times = PrayerTimeCalculator.calculate(
-            latitude = city.latitude,
-            longitude = city.longitude,
-            timeZoneId = city.timeZoneId,
+            latitude = loc.latitude,
+            longitude = loc.longitude,
+            timeZoneId = loc.timeZoneId,
             method = method,
             fajrOffsetMin = settings.fajrOffsetMin,
             dhuhrOffsetMin = settings.dhuhrOffsetMin,
@@ -242,13 +241,13 @@ object PrayerAlarmScheduler {
             ishaOffsetMin = settings.ishaOffsetMin,
             asrJuristic = juristic,
         )
-        val tomorrowCal = Calendar.getInstance(java.util.TimeZone.getTimeZone(city.timeZoneId)).apply {
+        val tomorrowCal = Calendar.getInstance(java.util.TimeZone.getTimeZone(loc.timeZoneId)).apply {
             add(Calendar.DAY_OF_MONTH, 1)
         }
         val tomorrowTimes = PrayerTimeCalculator.calculate(
-            latitude = city.latitude,
-            longitude = city.longitude,
-            timeZoneId = city.timeZoneId,
+            latitude = loc.latitude,
+            longitude = loc.longitude,
+            timeZoneId = loc.timeZoneId,
             method = method,
             fajrOffsetMin = settings.fajrOffsetMin,
             dhuhrOffsetMin = settings.dhuhrOffsetMin,
@@ -299,7 +298,7 @@ object PrayerAlarmScheduler {
         }
 
         // Optional Suhur & Iftar reminders during Ramadan
-        val cityTz = java.util.TimeZone.getTimeZone(city.timeZoneId)
+        val cityTz = java.util.TimeZone.getTimeZone(loc.timeZoneId)
         val todayAdj = Calendar.getInstance(cityTz).apply { add(Calendar.DAY_OF_MONTH, settings.hijriOffsetDays) }
         val hijriToday = PrayerTimeCalculator.gregorianToHijri(todayAdj)
         if (settings.eventRemindSuhurIftar && hijriToday.month == 9) {
@@ -324,7 +323,7 @@ object PrayerAlarmScheduler {
         }
 
         // Islamic calendar & recommended fasting reminders
-        computeEventReminders(settings, now, city.timeZoneId).take(8).forEachIndexed { i, ev ->
+        computeEventReminders(settings, now, loc.timeZoneId).take(8).forEachIndexed { i, ev ->
             scheduleEventAlarm(
                 context, am, 3000 + i, ev.triggerAtMs,
                 ev.title, ev.body, settings.prayerSoundMode, settings.prayerVibrate

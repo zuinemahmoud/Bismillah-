@@ -225,14 +225,13 @@ class PrayerWidgetProvider : AppWidgetProvider() {
     private fun renderWidgets(appCtx: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         val settings = runBlocking { UserPreferencesRepository(appCtx).settingsFlow.first() }
         val lang = settings.language
-        val allCities = IslamicCatalogExtras.allCities
-        val city = allCities.find { it.id == settings.selectedCityId } ?: allCities.first()
+        val loc = com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(settings)
         val method = PrayerMethod.fromId(settings.calculationMethodId)
         val juristic = AsrJuristic.fromId(settings.asrJuristic)
         val times = PrayerTimeCalculator.calculate(
-            latitude = city.latitude,
-            longitude = city.longitude,
-            timeZoneId = city.timeZoneId,
+            latitude = loc.latitude,
+            longitude = loc.longitude,
+            timeZoneId = loc.timeZoneId,
             method = method,
             fajrOffsetMin = settings.fajrOffsetMin,
             dhuhrOffsetMin = settings.dhuhrOffsetMin,
@@ -255,7 +254,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             }
         )
 
-        val cal = Calendar.getInstance(TimeZone.getTimeZone(city.timeZoneId))
+        val cal = Calendar.getInstance(TimeZone.getTimeZone(loc.timeZoneId))
             .apply { add(Calendar.DAY_OF_MONTH, settings.hijriOffsetDays) }
         val hijri = PrayerTimeCalculator.gregorianToHijri(cal).format(lang.code, useArDigits)
 
@@ -268,7 +267,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             PrayerName.ISHA -> pickLang(lang, "العشاء", "Isha", "Isha", "Isha")
         }
 
-        val cityLabel = city.name(lang)
+        val cityLabel = loc.cityLabel(lang)
         val brandLabel = pickLang(lang, "بِسْمِ اللَّهِ", "BISMILLAH", "BISMILLAH", "BISMILLAH")
         val remainingLabel = pickLang(lang, "المتبقي", "Reste", "Left", "Restante")
         val quranLabel = pickLang(lang, "القرآن", "Coran", "Quran", "Corán")
@@ -282,7 +281,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             PrayerName.ASR to times.asrMillis,
             PrayerName.MAGHRIB to times.maghribMillis,
             PrayerName.ISHA to times.ishaMillis,
-        ).joinToString(" · ") { (p, ms) -> "${prayerLabel(p)} ${times.formatTime(ms)}" }
+        ).joinToString(" · ") { (p, ms) -> "${prayerLabel(p)} ${times.formatTimeLocalized(ms, settings.use24HourFormat, lang.code)}" }
 
         val refreshPi = PendingIntent.getBroadcast(
             appCtx, 8001,
@@ -316,7 +315,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                 setTextViewText(R.id.widget_hijri, fmtDigits(hijri))
                 setTextColor(R.id.widget_hijri, palette.secondaryTextColor)
 
-                setTextViewText(R.id.widget_next_prayer, fmtDigits("${prayerLabel(nextName)} · ${times.formatTime(nextMs)}"))
+                setTextViewText(R.id.widget_next_prayer, fmtDigits("${prayerLabel(nextName)} · ${times.formatTimeLocalized(nextMs, settings.use24HourFormat, lang.code)}"))
                 setTextColor(R.id.widget_next_prayer, palette.primaryTextColor)
 
                 setTextViewText(R.id.widget_remaining_label, remainingLabel)

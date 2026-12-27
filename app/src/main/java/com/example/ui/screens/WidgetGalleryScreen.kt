@@ -206,9 +206,21 @@ fun WidgetGalleryScreen(
     val fgAccent = if (settings.widgetThemeKey == WidgetStyleHelper.THEME_PEARL) Color(0xFF8C6214) else Color(0xFFDFB753)
 
     val arabicDigits = settings.useArabicIndicNumerals
-    val activeCity = remember(settings.selectedCityId) {
-        IslamicCatalogExtras.allCities.find { it.id == settings.selectedCityId }
-            ?: IslamicCatalogExtras.allCities.first()
+    val activeLoc = remember(
+        settings.useCustomLocation, settings.selectedCityId,
+        settings.customCountryCode, settings.customCityName, settings.customCityNameAr, settings.customTimeZoneId
+    ) { com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(settings) }
+    val activeCity = remember(activeLoc) {
+        com.example.data.catalog.CityPreset(
+            id = settings.selectedCityId,
+            nameAr = activeLoc.cityNameAr,
+            nameLatin = activeLoc.cityNameLatin,
+            country = activeLoc.countryNameLatin,
+            latitude = activeLoc.latitude,
+            longitude = activeLoc.longitude,
+            timeZoneId = activeLoc.timeZoneId,
+            defaultMethodId = settings.calculationMethodId,
+        )
     }
     val nextPair = prayerTimes?.nextPrayer(nowMs)
     val remSec = if (nextPair != null) ((nextPair.second - nowMs).coerceAtLeast(0L) / 1000L) else 4952L
@@ -227,7 +239,7 @@ fun WidgetGalleryScreen(
         else -> pickLang(lang, "الظهر", "Dhuhr", "Dhuhr", "Dhuhr")
     }
     val nextTimeText = formatLocalizedDigits(
-        if (nextPair != null) prayerTimes.formatTime(nextPair.second) else "12:30",
+        if (nextPair != null) prayerTimes.formatTimeLocalized(nextPair.second, settings.use24HourFormat, lang.code) else "12:30",
         arabicDigits
     )
 

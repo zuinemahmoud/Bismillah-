@@ -118,6 +118,8 @@ fun OnboardingScreen(
     onSelectMushafDarkInk: (Boolean) -> Unit = {},
     onSelectCity: (String) -> Unit,
     onSelectMethod: (String) -> Unit = {},
+    onApplyWorldLocation: (com.example.ui.components.SelectedWorldLocation, Boolean) -> Unit = { _, _ -> },
+    onSelectUse24Hour: (Boolean) -> Unit = {},
     onSelectKhatmaWird: (Int) -> Unit = {},
     onSelectTasbihTarget: (Int) -> Unit = {},
     onSelectPalette: (ThemePalette) -> Unit,
@@ -284,8 +286,9 @@ fun OnboardingScreen(
                         2 -> OnboardingStepCity(
                             settings = settings,
                             lang = lang,
-                            onSelectCity = onSelectCity,
                             onSelectMethod = onSelectMethod,
+                            onApplyWorldLocation = onApplyWorldLocation,
+                            onSelectUse24Hour = onSelectUse24Hour,
                         )
                         3 -> OnboardingStepGoals(
                             settings = settings,
@@ -589,11 +592,12 @@ private fun OnboardingStepMushaf(
 private fun OnboardingStepCity(
     settings: UserSettings,
     lang: AppLanguage,
-    onSelectCity: (String) -> Unit,
     onSelectMethod: (String) -> Unit,
+    onApplyWorldLocation: (com.example.ui.components.SelectedWorldLocation, Boolean) -> Unit,
+    onSelectUse24Hour: (Boolean) -> Unit,
 ) {
     Text(
-        oText(lang, "المدينة وطريقة الحساب", "Ville & Méthode de calcul", "City & Calculation Method", "Ciudad y método de cálculo"),
+        oText(lang, "البلد، المنطقة والمدينة", "Pays, Région & Ville", "Country, Region & City", "País, región y ciudad"),
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold,
         textAlign = TextAlign.Center,
@@ -601,24 +605,40 @@ private fun OnboardingStepCity(
     Text(
         oText(
             lang,
-            "يتم حساب المواقيت محليًا بالكامل حسب مدينتك ومنطقتك الزمنية. الموقع الجغرافي ووضع الهدوء اختياريان تمامًا.",
-            "Les horaires sont calculés localement selon votre ville et votre fuseau horaire. Le GPS et le mode silencieux restent optionnels.",
-            "Prayer times are computed fully offline from your city and timezone. GPS and Quiet Mode remain completely optional.",
-            "Los horarios se calculan sin conexión según tu ciudad y zona horaria. El GPS y el modo silencio son opcionales."
+            "اختر موقعك من القائمة الكاملة لجميع دول العالم أو عبر الخريطة التفاعلية والموقع الجغرافي.",
+            "Choisissez votre lieu via la liste mondiale hors ligne, la carte interactive ou le GPS.",
+            "Pick your location via the full offline world list, interactive map, or GPS.",
+            "Elige tu ubicación mediante la lista mundial, el mapa interactivo o el GPS."
         ),
         style = MaterialTheme.typography.bodySmall,
         textAlign = TextAlign.Center,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        IslamicCatalogExtras.allCities.take(12).forEach { c ->
-            FilterChip(
-                selected = settings.selectedCityId == c.id,
-                onClick = { onSelectCity(c.id) },
-                label = { Text(if (lang == AppLanguage.AR) c.nameAr else c.nameLatin) },
-                modifier = Modifier.heightIn(min = 48.dp),
-            )
-        }
+    com.example.ui.components.LeafletMapLocationPicker(
+        settings = settings,
+        lang = lang,
+        onApplyLocation = onApplyWorldLocation,
+        compactMode = true,
+    )
+    Text(
+        oText(lang, "صيغة الوقت", "Format de l'heure", "Time Format", "Formato horario"),
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+            selected = settings.use24HourFormat,
+            onClick = { onSelectUse24Hour(true) },
+            label = { Text(oText(lang, "٢٤ ساعة", "24h", "24-hour", "24h")) },
+            modifier = Modifier.heightIn(min = 48.dp).testTag("onboard_time_24h"),
+        )
+        FilterChip(
+            selected = !settings.use24HourFormat,
+            onClick = { onSelectUse24Hour(false) },
+            label = { Text(oText(lang, "١٢ ساعة", "12h", "12-hour", "12h")) },
+            modifier = Modifier.heightIn(min = 48.dp).testTag("onboard_time_12h"),
+        )
     }
     Text(
         oText(lang, "طريقة الحساب", "Méthode de calcul", "Calculation Method", "Método de cálculo"),
@@ -626,8 +646,8 @@ private fun OnboardingStepCity(
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.primary,
     )
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        PrayerMethod.entries.take(5).forEach { m ->
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        PrayerMethod.entries.take(8).forEach { m ->
             FilterChip(
                 selected = settings.calculationMethodId == m.id,
                 onClick = { onSelectMethod(m.id) },
