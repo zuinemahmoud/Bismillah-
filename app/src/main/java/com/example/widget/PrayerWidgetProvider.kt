@@ -148,6 +148,7 @@ object WidgetStyleHelper {
             TasbihWidgetProvider::class.java,
             AdhkarWidgetProvider::class.java,
             AlFaqihWidgetProvider::class.java,
+            HadithOfDayWidgetProvider::class.java,
         )
         providers.forEach { cls ->
             val ids = mgr.getAppWidgetIds(ComponentName(appCtx, cls))

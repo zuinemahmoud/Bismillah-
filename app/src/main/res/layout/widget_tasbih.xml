@@ -79,36 +79,36 @@
             <TextView
                 android:id="@+id/widget_tasbih_inc"
                 android:layout_width="0dp"
-                android:layout_height="34dp"
+                android:layout_height="38dp"
                 android:layout_weight="1"
                 android:gravity="center"
                 android:text="+1"
                 android:textColor="#FFFFFF"
-                android:textSize="14sp"
+                android:textSize="15sp"
                 android:textStyle="bold"
                 android:background="@drawable/bg_widget_countdown_pill" />
 
             <TextView
                 android:id="@+id/widget_tasbih_next"
-                android:layout_width="36dp"
-                android:layout_height="34dp"
-                android:layout_marginStart="5dp"
+                android:layout_width="40dp"
+                android:layout_height="38dp"
+                android:layout_marginStart="6dp"
                 android:gravity="center"
                 android:text="⇄"
                 android:textColor="#DFB753"
-                android:textSize="13sp"
+                android:textSize="14sp"
                 android:textStyle="bold"
                 android:background="@drawable/bg_widget_pill" />
 
             <TextView
                 android:id="@+id/widget_tasbih_reset"
-                android:layout_width="36dp"
-                android:layout_height="34dp"
-                android:layout_marginStart="5dp"
+                android:layout_width="40dp"
+                android:layout_height="38dp"
+                android:layout_marginStart="6dp"
                 android:gravity="center"
                 android:text="↺"
                 android:textColor="#FFFFFF"
-                android:textSize="14sp"
+                android:textSize="15sp"
                 android:textStyle="bold"
                 android:background="@drawable/bg_widget_pill" />
         </LinearLayout>

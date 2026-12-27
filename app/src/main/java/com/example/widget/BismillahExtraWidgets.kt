@@ -89,7 +89,7 @@ class TasbihWidgetProvider : AppWidgetProvider() {
         const val ACTION_INC = "com.example.bismillah.WIDGET_TASBIH_INC"
         const val ACTION_RESET = "com.example.bismillah.WIDGET_TASBIH_RESET"
         const val ACTION_NEXT_PHRASE = "com.example.bismillah.WIDGET_TASBIH_NEXT_PHRASE"
-        private val PHRASES = listOf(
+        internal val PHRASES = listOf(
             "سُبْحَانَ اللَّهِ",
             "الْحَمْدُ لِلَّهِ",
             "اللَّهُ أَكْبَرُ",

@@ -77,6 +77,7 @@ import com.example.i18n.pickLang
 import com.example.ui.components.formatLocalizedDigits
 import com.example.widget.AdhkarWidgetProvider
 import com.example.widget.AlFaqihWidgetProvider
+import com.example.widget.HadithOfDayWidgetProvider
 import com.example.widget.PrayerCircleWidgetProvider
 import com.example.widget.PrayerCompactWidgetProvider
 import com.example.widget.PrayerWidgetProvider
@@ -117,11 +118,11 @@ private val BismillahWidgetSpecs = listOf(
         "4×2", QuranResumeWidgetProvider::class.java
     ),
     WidgetSpec(
-        "tasbih", "التسبيح التفاعلي", "Tasbih Interactif", "Interactive Tasbih", "Tasbih Interactivo",
-        "أزرار +1 وتبديل الذكر (⇄) وإعادة الضبط (↺) تحفظ مباشرة في التطبيق.",
-        "Boutons +1, changer le dhikr (⇄) et réinitialiser (↺) synchronisés immédiatement.",
-        "+1, cycle dhikr (⇄), and reset (↺) persisted immediately.",
-        "Botones +1, cambiar dhikr (⇄) y reiniciar (↺) guardados al instante.",
+        "tasbih", "عداد الاستغفار والتسبيح", "Compteur d'Istighfar & Tasbih", "Istighfar & Tasbih Counter", "Contador de Istighfar y Tasbih",
+        "أزرار +1 وتبديل الذكر (بما فيه الاستغفار ⇄) وإعادة الضبط (↺) تحفظ مباشرة في التطبيق.",
+        "Boutons +1, changement de dhikr (dont Astaghfirullah ⇄) et remise à zéro (↺) synchronisés.",
+        "+1, cycle dhikr (including Istighfar ⇄), and reset (↺) persisted immediately.",
+        "Botones +1, cambiar dhikr (incluyendo Istighfar ⇄) y reiniciar (↺) guardados al instante.",
         "2×2", TasbihWidgetProvider::class.java
     ),
     WidgetSpec(
@@ -155,6 +156,14 @@ private val BismillahWidgetSpecs = listOf(
         "3×3 circular glass clock with outer gold progress arc, live time, and Hijri date.",
         "Widget circular 3×3 con anillo dorado de progreso, hora en vivo y fecha hégira.",
         "3×3", PrayerCircleWidgetProvider::class.java
+    ),
+    WidgetSpec(
+        "hadith_day", "حديث اليوم والتاريخ الهجري", "Hadith du jour & Date Hégirienne", "Hadith of the Day & Hijri Date", "Hadiz del día y Fecha Hégira",
+        "يعرض حديثاً صحيحاً موثّقاً مع المصدر والدرجة والتاريخ الهجري وزر التبديل (⇄).",
+        "Affiche un hadith vérifié avec recueil, numéro, degré d'authenticité et date hégirienne (bouton ⇄).",
+        "Displays a verified hadith with collection, number, grading, and Hijri date (cycle button ⇄).",
+        "Muestra un hadiz verificado con fuente, grado de autenticidad y fecha hégira (botón ⇄).",
+        "4×2", HadithOfDayWidgetProvider::class.java
     ),
 )
 
