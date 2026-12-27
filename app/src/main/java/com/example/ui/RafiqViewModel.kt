@@ -1470,6 +1470,47 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     fun setFloatingAudioPosition(xFraction: Float, yBias: Float) = viewModelScope.launch {
         prefs.setFloatingAudioPosition(xFraction, yBias)
     }
+    fun updateSmartAlarmConfig(
+        useExactAlarms: Boolean? = null,
+        fajrWakeEnabled: Boolean? = null,
+        fajrWakeMinBefore: Int? = null,
+        lastThirdEnabled: Boolean? = null,
+        lastThirdOffsetMin: Int? = null,
+        fastingMonThuEnabled: Boolean? = null,
+        fridayKahfEnabled: Boolean? = null,
+        soundMode: String? = null,
+    ) = viewModelScope.launch {
+        prefs.setSmartAlarmConfig(
+            useExactAlarms = useExactAlarms,
+            fajrWakeEnabled = fajrWakeEnabled,
+            fajrWakeMinBefore = fajrWakeMinBefore,
+            lastThirdEnabled = lastThirdEnabled,
+            lastThirdOffsetMin = lastThirdOffsetMin,
+            fastingMonThuEnabled = fastingMonThuEnabled,
+            fridayKahfEnabled = fridayKahfEnabled,
+            soundMode = soundMode,
+        )
+        scheduleAdhanNotifications()
+    }
+    fun upsertCustomAlarm(entry: com.example.domain.CustomAlarmEntry) = viewModelScope.launch {
+        val list = com.example.domain.CustomAlarmsCodec.decode(settings.value.customAlarmsJson).toMutableList()
+        val idx = list.indexOfFirst { it.id == entry.id }
+        if (idx >= 0) list[idx] = entry else list.add(entry)
+        prefs.setCustomAlarmsJson(com.example.domain.CustomAlarmsCodec.encode(list))
+        scheduleAdhanNotifications()
+    }
+    fun toggleCustomAlarm(alarmId: String, enabled: Boolean) = viewModelScope.launch {
+        val list = com.example.domain.CustomAlarmsCodec.decode(settings.value.customAlarmsJson).map {
+            if (it.id == alarmId) it.copy(enabled = enabled) else it
+        }
+        prefs.setCustomAlarmsJson(com.example.domain.CustomAlarmsCodec.encode(list))
+        scheduleAdhanNotifications()
+    }
+    fun deleteCustomAlarm(alarmId: String) = viewModelScope.launch {
+        val list = com.example.domain.CustomAlarmsCodec.decode(settings.value.customAlarmsJson).filterNot { it.id == alarmId }
+        prefs.setCustomAlarmsJson(com.example.domain.CustomAlarmsCodec.encode(list))
+        scheduleAdhanNotifications()
+    }
     fun setFloatingNotifEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setFloatingNotifEnabled(enabled) }
     fun setFloatingNotifSoundEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setFloatingNotifSoundEnabled(enabled) }
     fun setFloatingNotifSoundStyle(styleKey: String) = viewModelScope.launch { prefs.setFloatingNotifSoundStyle(styleKey) }

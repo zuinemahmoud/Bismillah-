@@ -17,6 +17,9 @@
     <!-- Reschedule prayer notifications after device reboot -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Optional exact alarms on Android 12+ for punctual Fajr/prayer/personal wake alarms (graceful standard fallback if denied) -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
     <!-- Tasbih haptic feedback and prayer alerts -->
     <uses-permission android:name="android.permission.VIBRATE" />
 

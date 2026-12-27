@@ -208,6 +208,16 @@ data class UserSettings(
     val favoriteAudioKeys: Set<String> = emptySet(),
     val floatingAudioXFraction: Float = 0.0f, // 0f (left) .. 1f (right)
     val floatingAudioYBias: Float = 0.0f, // 0f (bottom) .. 0.72f (upper-mid)
+    // Phase 5: Smart & custom alarms (exact alarms when granted on Android 12+, standard fallback otherwise)
+    val useExactAlarms: Boolean = true,
+    val smartFajrWakeEnabled: Boolean = false,
+    val smartFajrWakeMinutesBefore: Int = 20,
+    val smartLastThirdWakeEnabled: Boolean = false,
+    val smartLastThirdOffsetMin: Int = 0,
+    val smartFastingMonThuEnabled: Boolean = false,
+    val smartFridayKahfEnabled: Boolean = false,
+    val smartAlarmSoundMode: String = "alarm", // "alarm", "default", "silent"
+    val customAlarmsJson: String = "",
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -389,6 +399,15 @@ class UserPreferencesRepository(private val context: Context) {
         val FAVORITE_AUDIO_KEYS = stringPreferencesKey("p4_favorite_audio_keys")
         val FLOATING_AUDIO_X_FRAC = floatPreferencesKey("p4_floating_audio_x_frac")
         val FLOATING_AUDIO_Y_BIAS = floatPreferencesKey("p4_floating_audio_y_bias")
+        val USE_EXACT_ALARMS = booleanPreferencesKey("p5_use_exact_alarms")
+        val SMART_FAJR_WAKE_ENABLED = booleanPreferencesKey("p5_smart_fajr_wake_enabled")
+        val SMART_FAJR_WAKE_MIN = intPreferencesKey("p5_smart_fajr_wake_min")
+        val SMART_LAST_THIRD_ENABLED = booleanPreferencesKey("p5_smart_last_third_enabled")
+        val SMART_LAST_THIRD_OFFSET = intPreferencesKey("p5_smart_last_third_offset")
+        val SMART_FASTING_MON_THU = booleanPreferencesKey("p5_smart_fasting_mon_thu")
+        val SMART_FRIDAY_KAHF = booleanPreferencesKey("p5_smart_friday_kahf")
+        val SMART_ALARM_SOUND_MODE = stringPreferencesKey("p5_smart_alarm_sound_mode")
+        val CUSTOM_ALARMS_JSON = stringPreferencesKey("p5_custom_alarms_json")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { p ->
@@ -583,6 +602,15 @@ class UserPreferencesRepository(private val context: Context) {
                 ?: emptySet(),
             floatingAudioXFraction = (p[Keys.FLOATING_AUDIO_X_FRAC] ?: 0.0f).coerceIn(0f, 1f),
             floatingAudioYBias = (p[Keys.FLOATING_AUDIO_Y_BIAS] ?: 0.0f).coerceIn(0f, 0.72f),
+            useExactAlarms = p[Keys.USE_EXACT_ALARMS] ?: true,
+            smartFajrWakeEnabled = p[Keys.SMART_FAJR_WAKE_ENABLED] ?: false,
+            smartFajrWakeMinutesBefore = (p[Keys.SMART_FAJR_WAKE_MIN] ?: 20).coerceIn(5, 90),
+            smartLastThirdWakeEnabled = p[Keys.SMART_LAST_THIRD_ENABLED] ?: false,
+            smartLastThirdOffsetMin = (p[Keys.SMART_LAST_THIRD_OFFSET] ?: 0).coerceIn(-45, 45),
+            smartFastingMonThuEnabled = p[Keys.SMART_FASTING_MON_THU] ?: false,
+            smartFridayKahfEnabled = p[Keys.SMART_FRIDAY_KAHF] ?: false,
+            smartAlarmSoundMode = p[Keys.SMART_ALARM_SOUND_MODE]?.takeIf { it in setOf("alarm", "default", "silent") } ?: "alarm",
+            customAlarmsJson = p[Keys.CUSTOM_ALARMS_JSON] ?: "",
         )
     }
 
@@ -635,6 +663,28 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setFloatingAudioPosition(xFraction: Float, yBias: Float) = context.dataStore.edit {
         it[Keys.FLOATING_AUDIO_X_FRAC] = xFraction.coerceIn(0f, 1f)
         it[Keys.FLOATING_AUDIO_Y_BIAS] = yBias.coerceIn(0f, 0.72f)
+    }
+    suspend fun setSmartAlarmConfig(
+        useExactAlarms: Boolean? = null,
+        fajrWakeEnabled: Boolean? = null,
+        fajrWakeMinBefore: Int? = null,
+        lastThirdEnabled: Boolean? = null,
+        lastThirdOffsetMin: Int? = null,
+        fastingMonThuEnabled: Boolean? = null,
+        fridayKahfEnabled: Boolean? = null,
+        soundMode: String? = null,
+    ) = context.dataStore.edit { p ->
+        useExactAlarms?.let { p[Keys.USE_EXACT_ALARMS] = it }
+        fajrWakeEnabled?.let { p[Keys.SMART_FAJR_WAKE_ENABLED] = it }
+        fajrWakeMinBefore?.let { p[Keys.SMART_FAJR_WAKE_MIN] = it.coerceIn(5, 90) }
+        lastThirdEnabled?.let { p[Keys.SMART_LAST_THIRD_ENABLED] = it }
+        lastThirdOffsetMin?.let { p[Keys.SMART_LAST_THIRD_OFFSET] = it.coerceIn(-45, 45) }
+        fastingMonThuEnabled?.let { p[Keys.SMART_FASTING_MON_THU] = it }
+        fridayKahfEnabled?.let { p[Keys.SMART_FRIDAY_KAHF] = it }
+        soundMode?.takeIf { it in setOf("alarm", "default", "silent") }?.let { p[Keys.SMART_ALARM_SOUND_MODE] = it }
+    }
+    suspend fun setCustomAlarmsJson(json: String) = context.dataStore.edit {
+        it[Keys.CUSTOM_ALARMS_JSON] = json
     }
     suspend fun setFloatingNotifEnabled(enabled: Boolean) = context.dataStore.edit {
         it[Keys.FLOATING_NOTIF_ENABLED] = enabled

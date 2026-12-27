@@ -209,13 +209,42 @@ object PrayerAlarmScheduler {
         else -> false
     }
 
+    fun canScheduleExactAlarms(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return false
+        return runCatching { am.canScheduleExactAlarms() }.getOrDefault(false)
+    }
+
+    private fun scheduleWithExactOrFallback(
+        am: AlarmManager,
+        triggerAtMs: Long,
+        pi: PendingIntent,
+        preferExact: Boolean,
+    ) {
+        val useExact = preferExact && (
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                runCatching { am.canScheduleExactAlarms() }.getOrDefault(false)
+            )
+        if (useExact) {
+            val exactOk = runCatching {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
+            }.isSuccess
+            if (exactOk) return
+        }
+        runCatching {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
+        }.onFailure {
+            runCatching { am.set(AlarmManager.RTC_WAKEUP, triggerAtMs, pi) }
+        }
+    }
+
     fun scheduleDailyPrayers(context: Context) {
         ensureChannels(context)
         val prefs = UserPreferencesRepository(context)
         val settings = runBlocking { prefs.settingsFlow.first() }
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-        // Cancel existing alarms (prayer time, pre-reminder, events, suhur/iftar) to prevent duplicates
+        // Cancel existing alarms (prayer time, pre-reminder, events, suhur/iftar, smart, custom) to prevent duplicates
         PrayerName.entries.forEachIndexed { idx, _ ->
             cancelPending(context, am, 1000 + idx)
             cancelPending(context, am, 2000 + idx)
@@ -223,6 +252,8 @@ object PrayerAlarmScheduler {
         for (i in 0..7) cancelPending(context, am, 3000 + i)
         cancelPending(context, am, 3100)
         cancelPending(context, am, 3101)
+        for (code in 4001..4004) cancelPending(context, am, code)
+        for (i in 0 until 20) cancelPending(context, am, 5000 + i)
 
         if (settings.silentMode || settings.muteAllNotifications) return
 
@@ -278,6 +309,7 @@ object PrayerAlarmScheduler {
                     alertKind = "adhan",
                     soundMode = settings.prayerSoundMode,
                     vibrate = settings.prayerVibrate,
+                    preferExact = settings.useExactAlarms,
                 )
             }
 
@@ -292,6 +324,7 @@ object PrayerAlarmScheduler {
                         soundMode = settings.prayerSoundMode,
                         vibrate = settings.prayerVibrate,
                         reminderMin = settings.preReminderMinutes,
+                        preferExact = settings.useExactAlarms,
                     )
                 }
             }
@@ -326,7 +359,95 @@ object PrayerAlarmScheduler {
         computeEventReminders(settings, now, loc.timeZoneId).take(8).forEachIndexed { i, ev ->
             scheduleEventAlarm(
                 context, am, 3000 + i, ev.triggerAtMs,
-                ev.title, ev.body, settings.prayerSoundMode, settings.prayerVibrate
+                ev.title, ev.body, settings.prayerSoundMode, settings.prayerVibrate,
+                preferExact = settings.useExactAlarms,
+            )
+        }
+
+        // Phase 5: Smart alarms (recalculated automatically when city/timezone changes)
+        if (settings.smartFajrWakeEnabled) {
+            val fajrWakeMs = com.example.domain.SmartAlarmCalculator.nextFajrWakeMillis(
+                today = times,
+                tomorrow = tomorrowTimes,
+                minutesBefore = settings.smartFajrWakeMinutesBefore,
+                nowMs = now,
+            )
+            if (fajrWakeMs != null) {
+                scheduleEventAlarm(
+                    context, am, 4001, fajrWakeMs,
+                    "Bismillah · Réveil Fajr",
+                    "Fajr approche dans ${settings.smartFajrWakeMinutesBefore} min.",
+                    settings.smartAlarmSoundMode, settings.prayerVibrate,
+                    preferExact = settings.useExactAlarms,
+                )
+            }
+        }
+        if (settings.smartLastThirdWakeEnabled) {
+            val lastThirdMs = com.example.domain.SmartAlarmCalculator.nextLastThirdWakeMillis(
+                today = times,
+                tomorrow = tomorrowTimes,
+                offsetMinutes = settings.smartLastThirdOffsetMin,
+                nowMs = now,
+            )
+            if (lastThirdMs != null) {
+                scheduleEventAlarm(
+                    context, am, 4002, lastThirdMs,
+                    "Bismillah · Dernier tiers de la nuit",
+                    "Temps béni pour Qiyam al-Layl / Tahajjud et les invocations.",
+                    settings.smartAlarmSoundMode, settings.prayerVibrate,
+                    preferExact = settings.useExactAlarms,
+                )
+            }
+        }
+        if (settings.smartFastingMonThuEnabled) {
+            val fastMs = com.example.domain.SmartAlarmCalculator.nextWeeklyDaysMillis(
+                targetDaysOfWeek = setOf(Calendar.SUNDAY, Calendar.WEDNESDAY),
+                hour = 20,
+                minute = 0,
+                nowMs = now,
+                timeZoneId = loc.timeZoneId,
+            )
+            if (fastMs != null) {
+                scheduleEventAlarm(
+                    context, am, 4003, fastMs,
+                    "Bismillah · Jeûne recommandé demain",
+                    "Jeûne surérogatoire du lundi / jeudi (Jami' at-Tirmidhi 747).",
+                    settings.smartAlarmSoundMode, settings.prayerVibrate,
+                    preferExact = settings.useExactAlarms,
+                )
+            }
+        }
+        if (settings.smartFridayKahfEnabled) {
+            val kahfMs = com.example.domain.SmartAlarmCalculator.nextWeeklyDaysMillis(
+                targetDaysOfWeek = setOf(Calendar.FRIDAY),
+                hour = 10,
+                minute = 0,
+                nowMs = now,
+                timeZoneId = loc.timeZoneId,
+            )
+            if (kahfMs != null) {
+                scheduleEventAlarm(
+                    context, am, 4004, kahfMs,
+                    "Bismillah · Vendredi · Sourate Al-Kahf",
+                    "Rappel du vendredi : lecture de la sourate Al-Kahf (18).",
+                    settings.smartAlarmSoundMode, settings.prayerVibrate,
+                    preferExact = settings.useExactAlarms,
+                )
+            }
+        }
+
+        // Phase 5: User-authored personal alarms (up to 20)
+        val customAlarms = com.example.domain.CustomAlarmsCodec.decode(settings.customAlarmsJson)
+        customAlarms.take(20).forEachIndexed { idx, alarm ->
+            val triggerMs = alarm.nextTriggerMillis(now, loc.timeZoneId) ?: return@forEachIndexed
+            val title = if (alarm.label.isNotBlank()) "Bismillah · ${alarm.label}" else "Bismillah · Alarme personnelle"
+            scheduleEventAlarm(
+                context, am, 5000 + idx, triggerMs,
+                title,
+                alarm.formattedTime(settings.use24HourFormat),
+                alarm.soundMode,
+                alarm.vibrate,
+                preferExact = settings.useExactAlarms,
             )
         }
     }
@@ -342,6 +463,7 @@ object PrayerAlarmScheduler {
         soundMode: String,
         vibrate: Boolean,
         reminderMin: Int = 0,
+        preferExact: Boolean = true,
     ) {
         val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
             putExtra(EXTRA_PRAYER_NAME, prayerName.name)
@@ -355,12 +477,7 @@ object PrayerAlarmScheduler {
         val pi = PendingIntent.getBroadcast(
             context, reqCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        // Play-compliant alarm scheduling without restricted exact-alarm permissions
-        runCatching {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
-        }.onFailure {
-            runCatching { am.set(AlarmManager.RTC_WAKEUP, triggerAtMs, pi) }
-        }
+        scheduleWithExactOrFallback(am, triggerAtMs, pi, preferExact = preferExact)
     }
 
     private fun scheduleEventAlarm(
@@ -372,6 +489,7 @@ object PrayerAlarmScheduler {
         body: String,
         soundMode: String,
         vibrate: Boolean,
+        preferExact: Boolean = true,
     ) {
         val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
             putExtra(EXTRA_ALERT_KIND, "event")
@@ -383,11 +501,7 @@ object PrayerAlarmScheduler {
         val pi = PendingIntent.getBroadcast(
             context, reqCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        runCatching {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
-        }.onFailure {
-            runCatching { am.set(AlarmManager.RTC_WAKEUP, triggerAtMs, pi) }
-        }
+        scheduleWithExactOrFallback(am, triggerAtMs, pi, preferExact = preferExact)
     }
 
     private fun cancelPending(context: Context, am: AlarmManager, reqCode: Int) {

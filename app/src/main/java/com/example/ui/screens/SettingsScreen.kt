@@ -619,6 +619,26 @@ fun SettingsScreen(
                         }
                     }
                 }
+                item {
+                    AlarmsSettingsSection(
+                        settings = settings,
+                        onUpdateSmartAlarm = { exact, fajrOn, fajrMin, lastThirdOn, lastThirdOff, fastingOn, kahfOn, sound ->
+                            viewModel.updateSmartAlarmConfig(
+                                useExactAlarms = exact,
+                                fajrWakeEnabled = fajrOn,
+                                fajrWakeMinBefore = fajrMin,
+                                lastThirdEnabled = lastThirdOn,
+                                lastThirdOffsetMin = lastThirdOff,
+                                fastingMonThuEnabled = fastingOn,
+                                fridayKahfEnabled = kahfOn,
+                                soundMode = sound,
+                            )
+                        },
+                        onUpsertCustomAlarm = { viewModel.upsertCustomAlarm(it) },
+                        onToggleCustomAlarm = { id, on -> viewModel.toggleCustomAlarm(id, on) },
+                        onDeleteCustomAlarm = { id -> viewModel.deleteCustomAlarm(id) },
+                    )
+                }
             }
 
             SettingsSection.APPEARANCE -> {
