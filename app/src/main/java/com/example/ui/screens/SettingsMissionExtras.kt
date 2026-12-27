@@ -477,3 +477,149 @@ fun QuietModeAndAutomationsCard(
         }
     }
 }
+
+/**
+ * Phase 3: Dedicated customization card for the draggable smart floating quick menu.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun FloatingMenuSettingsCard(
+    settings: UserSettings,
+    onToggleEnabled: (Boolean) -> Unit,
+    onSelectSide: (String) -> Unit,
+    onResetPosition: () -> Unit,
+    onToggleOption: (optionKey: String, enabled: Boolean) -> Unit,
+    onToggleShortcut: (key: String) -> Unit,
+) {
+    val lang = settings.language
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Filled.Widgets, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        sTr(lang, "القائمة العائمة الذكية", "Menu flottant intelligent", "Smart floating menu", "Menú flotante inteligente"),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        sTr(lang, "اسحب الزر لليسار أو اليمين لتثبيت مكانه", "Glissez le bouton à gauche ou à droite (position mémorisée)", "Drag the button left or right (position memorized)", "Arrastra el botón a izquierda o derecha"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settings.floatingMenuEnabled,
+                    onCheckedChange = onToggleEnabled,
+                    modifier = Modifier.testTag("floating_menu_master_toggle"),
+                )
+            }
+
+            if (settings.floatingMenuEnabled) {
+                HorizontalDivider()
+
+                // Dock side selector (Left / Right) + Reset
+                Text(
+                    sTr(lang, "الجهة المفضّلة", "Côté d'ancrage", "Dock side", "Lado de anclaje"),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilterChip(
+                        selected = settings.floatingMenuSide == "left",
+                        onClick = { onSelectSide("left") },
+                        label = { Text(sTr(lang, "يسار", "Gauche", "Left", "Izquierda")) },
+                        modifier = Modifier.testTag("floating_menu_side_left"),
+                    )
+                    FilterChip(
+                        selected = settings.floatingMenuSide != "left",
+                        onClick = { onSelectSide("right") },
+                        label = { Text(sTr(lang, "يمين", "Droite", "Right", "Derecha")) },
+                        modifier = Modifier.testTag("floating_menu_side_right"),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    OutlinedButton(
+                        onClick = onResetPosition,
+                        modifier = Modifier.testTag("floating_menu_reset_pos"),
+                    ) {
+                        Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(sTr(lang, "إعادة", "Réinit.", "Reset", "Restab."), maxLines = 1)
+                    }
+                }
+
+                HorizontalDivider()
+
+                // Contextual strip & discreetness options
+                val optionRows = listOf(
+                    Triple("mode_switch", settings.floatingMenuShowModeSwitch, sTr(lang, "زر التبديل بين عادي وطالب", "Bascule Normal / Étudiant", "Normal / Student switch", "Cambio Normal / Estudiante")),
+                    Triple("prayer_strip", settings.floatingMenuShowPrayerStrip, sTr(lang, "عرض الصلاة القادمة والعد التنازلي", "Prochaine prière & compte à rebours", "Next prayer & countdown", "Próxima oración y cuenta atrás")),
+                    Triple("last_read", settings.floatingMenuShowLastRead, sTr(lang, "اختصار آخر قراءة للقرآن", "Raccourci dernière lecture", "Last reading shortcut", "Acceso última lectura")),
+                    Triple("audio_strip", settings.floatingMenuShowAudioStrip, sTr(lang, "شريط الصوت قيد التشغيل", "Contrôle audio en cours", "Active audio strip", "Control de audio activo")),
+                    Triple("auto_dim", settings.floatingMenuAutoDim, sTr(lang, "تعتيم خفيف للزر عند عدم الاستخدام", "Opacité réduite au repos (ne masque pas le contenu)", "Subtle dim when idle", "Atenuación sutil en reposo")),
+                )
+                optionRows.forEach { (key, checked, label) ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                        )
+                        Switch(
+                            checked = checked,
+                            onCheckedChange = { onToggleOption(key, it) },
+                            modifier = Modifier.testTag("floating_menu_opt_$key"),
+                        )
+                    }
+                }
+
+                HorizontalDivider()
+
+                // Pinned shortcuts selector
+                Text(
+                    sTr(lang, "الاختصارات المثبّتة", "Raccourcis épinglés", "Pinned shortcuts", "Atajos fijados"),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                val editableKeys = listOf("quran", "hadith", "resume_quran", "library", "radio_popup", "audio_hub", "prayers", "qibla", "adhkar", "tasbih", "faqih", "search", "calendar", "settings")
+                val catalogMap = remember { com.example.ui.components.AllQuickMenuItems.associateBy { it.key } }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    editableKeys.forEach { key ->
+                        val item = catalogMap[key] ?: return@forEach
+                        val selected = key in settings.floatingMenuShortcuts
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onToggleShortcut(key) },
+                            label = { Text(item.label(lang), maxLines = 1) },
+                            modifier = Modifier.testTag("floating_menu_shortcut_$key"),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+

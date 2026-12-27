@@ -828,6 +828,12 @@ fun RafiqAppRoot(
                         val recentList = remember(settings.recentQuickRoutesCsv) {
                             settings.recentQuickRoutesCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
                         }
+                        val lastSurahObj = remember(settings.lastSurah) {
+                            com.example.data.catalog.QuranCatalog.surahByNumber(settings.lastSurah)
+                        }
+                        val lastSurahLabel = if (lastSurahObj != null) {
+                            if (settings.language == com.example.i18n.AppLanguage.AR) lastSurahObj.nameArabic else lastSurahObj.nameLatin
+                        } else ""
                         val menuCtx = com.example.ui.components.FloatingMenuContext(
                             currentRoute = currentRouteKey,
                             nextPrayerLabel = com.example.ui.screens.prayerDisplayName(nextPrayerName, strings),
@@ -836,7 +842,19 @@ fun RafiqAppRoot(
                             isFriday = isFriday,
                             hasActiveAudio = audioState.hasActiveTrack,
                             recentRoutes = recentList,
-                            soundEnabled = settings.floatingNotifSoundEnabled && !settings.muteAllNotifications
+                            soundEnabled = settings.floatingNotifSoundEnabled && !settings.muteAllNotifications,
+                            homeMode = settings.homeMode,
+                            lastSurahNumber = settings.lastSurah,
+                            lastAyahNumber = settings.lastAyah,
+                            lastPageNumber = settings.lastPage,
+                            lastSurahLabel = lastSurahLabel,
+                            showModeSwitch = settings.floatingMenuShowModeSwitch,
+                            showPrayerStrip = settings.floatingMenuShowPrayerStrip,
+                            showLastRead = settings.floatingMenuShowLastRead,
+                            showAudioStrip = settings.floatingMenuShowAudioStrip,
+                            autoDimWhenIdle = settings.floatingMenuAutoDim,
+                            dockSide = settings.floatingMenuSide,
+                            verticalBias = settings.floatingMenuVerticalBias,
                         )
                         com.example.ui.components.FloatingQuickMenu(
                             lang = settings.language,
@@ -844,6 +862,7 @@ fun RafiqAppRoot(
                             useArabicIndic = settings.useArabicIndicNumerals,
                             menuContext = menuCtx,
                             audioState = audioState,
+                            bottomClearanceDp = if (activeScreen is ActiveScreen.QuranReader) 58f else 14f,
                             onToggleAudioPlay = { viewModel.audio.togglePlayPause() },
                             onAudioNext = { viewModel.audio.skipNext() },
                             onToggleSoundBeep = {
@@ -887,10 +906,24 @@ fun RafiqAppRoot(
                                     )
                                 )
                             },
+                            onSwitchHomeMode = { nextMode ->
+                                viewModel.setHomeMode(nextMode)
+                                navigateToRootTab(0)
+                                viewModel.showMessage(
+                                    com.example.i18n.pickLang(
+                                        settings.language,
+                                        if (nextMode == "student") "تم التبديل إلى وضع طالب العلم." else "تم التبديل إلى الوضع العادي.",
+                                        if (nextMode == "student") "Mode Étudiant activé." else "Mode Normal activé.",
+                                        if (nextMode == "student") "Student mode enabled." else "Normal mode enabled.",
+                                        if (nextMode == "student") "Modo Estudiante activado." else "Modo Normal activado."
+                                    )
+                                )
+                            },
+                            onPositionChanged = { side, bias ->
+                                viewModel.setFloatingMenuPosition(side, bias)
+                            },
+                            onOpenSettings = { activeScreen = ActiveScreen.Settings },
                             onSelect = ::navigateRoute,
-                            modifier = Modifier
-                                .align(androidx.compose.ui.Alignment.BottomEnd)
-                                .padding(horizontal = 14.dp, vertical = if (activeScreen is ActiveScreen.QuranReader) 58.dp else 14.dp)
                         )
                     }
 

@@ -196,6 +196,14 @@ data class UserSettings(
     val alAdhanCachedJson: String = "",
     // Phase 2: Home mode ("normal" clean default vs "student" full existing interface)
     val homeMode: String = "normal",
+    // Phase 3: Draggable smart floating menu position & contextual options
+    val floatingMenuSide: String = "right", // "left" or "right"
+    val floatingMenuVerticalBias: Float = 0.0f, // 0f (bottom) .. 0.72f (upper-mid)
+    val floatingMenuShowModeSwitch: Boolean = true,
+    val floatingMenuShowPrayerStrip: Boolean = true,
+    val floatingMenuShowLastRead: Boolean = true,
+    val floatingMenuShowAudioStrip: Boolean = true,
+    val floatingMenuAutoDim: Boolean = true,
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -367,6 +375,13 @@ class UserPreferencesRepository(private val context: Context) {
         val ALADHAN_CACHED_DATE = stringPreferencesKey("p1_aladhan_cached_date")
         val ALADHAN_CACHED_JSON = stringPreferencesKey("p1_aladhan_cached_json")
         val HOME_MODE = stringPreferencesKey("p2_home_mode")
+        val FLOATING_MENU_SIDE = stringPreferencesKey("p3_floating_menu_side")
+        val FLOATING_MENU_VERTICAL_BIAS = floatPreferencesKey("p3_floating_menu_vbias")
+        val FLOATING_MENU_SHOW_MODE_SWITCH = booleanPreferencesKey("p3_floating_menu_mode_switch")
+        val FLOATING_MENU_SHOW_PRAYER_STRIP = booleanPreferencesKey("p3_floating_menu_prayer_strip")
+        val FLOATING_MENU_SHOW_LAST_READ = booleanPreferencesKey("p3_floating_menu_last_read")
+        val FLOATING_MENU_SHOW_AUDIO_STRIP = booleanPreferencesKey("p3_floating_menu_audio_strip")
+        val FLOATING_MENU_AUTO_DIM = booleanPreferencesKey("p3_floating_menu_auto_dim")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { p ->
@@ -549,6 +564,13 @@ class UserPreferencesRepository(private val context: Context) {
             alAdhanCachedDate = p[Keys.ALADHAN_CACHED_DATE] ?: "",
             alAdhanCachedJson = p[Keys.ALADHAN_CACHED_JSON] ?: "",
             homeMode = if (p[Keys.HOME_MODE] == "student") "student" else "normal",
+            floatingMenuSide = if (p[Keys.FLOATING_MENU_SIDE] == "left") "left" else "right",
+            floatingMenuVerticalBias = (p[Keys.FLOATING_MENU_VERTICAL_BIAS] ?: 0.0f).coerceIn(0f, 0.72f),
+            floatingMenuShowModeSwitch = p[Keys.FLOATING_MENU_SHOW_MODE_SWITCH] ?: true,
+            floatingMenuShowPrayerStrip = p[Keys.FLOATING_MENU_SHOW_PRAYER_STRIP] ?: true,
+            floatingMenuShowLastRead = p[Keys.FLOATING_MENU_SHOW_LAST_READ] ?: true,
+            floatingMenuShowAudioStrip = p[Keys.FLOATING_MENU_SHOW_AUDIO_STRIP] ?: true,
+            floatingMenuAutoDim = p[Keys.FLOATING_MENU_AUTO_DIM] ?: true,
         )
     }
 
@@ -575,6 +597,19 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setFloatingMenuEnabled(enabled: Boolean) = context.dataStore.edit { it[Keys.FLOATING_MENU_ENABLED] = enabled }
     suspend fun setFloatingMenuShortcuts(keys: Set<String>) = context.dataStore.edit {
         it[Keys.FLOATING_MENU_SHORTCUTS] = keys.joinToString(",")
+    }
+    suspend fun setFloatingMenuPosition(side: String, verticalBias: Float) = context.dataStore.edit {
+        it[Keys.FLOATING_MENU_SIDE] = if (side == "left") "left" else "right"
+        it[Keys.FLOATING_MENU_VERTICAL_BIAS] = verticalBias.coerceIn(0f, 0.72f)
+    }
+    suspend fun setFloatingMenuOption(optionKey: String, enabled: Boolean) = context.dataStore.edit { p ->
+        when (optionKey) {
+            "mode_switch" -> p[Keys.FLOATING_MENU_SHOW_MODE_SWITCH] = enabled
+            "prayer_strip" -> p[Keys.FLOATING_MENU_SHOW_PRAYER_STRIP] = enabled
+            "last_read" -> p[Keys.FLOATING_MENU_SHOW_LAST_READ] = enabled
+            "audio_strip" -> p[Keys.FLOATING_MENU_SHOW_AUDIO_STRIP] = enabled
+            "auto_dim" -> p[Keys.FLOATING_MENU_AUTO_DIM] = enabled
+        }
     }
     suspend fun setFloatingNotifEnabled(enabled: Boolean) = context.dataStore.edit {
         it[Keys.FLOATING_NOTIF_ENABLED] = enabled
@@ -1035,6 +1070,9 @@ class UserPreferencesRepository(private val context: Context) {
         if (p.has("use24HourFormat")) prefs[Keys.USE_24H_FORMAT] = p.optBoolean("use24HourFormat", true)
         if (p.has("prayerSource")) prefs[Keys.PRAYER_SOURCE] = if (p.optString("prayerSource") == "aladhan") "aladhan" else "local"
         if (p.has("homeMode")) prefs[Keys.HOME_MODE] = if (p.optString("homeMode") == "student") "student" else "normal"
+        if (p.has("floatingMenuSide")) prefs[Keys.FLOATING_MENU_SIDE] = if (p.optString("floatingMenuSide") == "left") "left" else "right"
+        if (p.has("floatingMenuVerticalBias")) prefs[Keys.FLOATING_MENU_VERTICAL_BIAS] = p.optDouble("floatingMenuVerticalBias", 0.0).toFloat().coerceIn(0f, 0.72f)
+        if (p.has("floatingMenuAutoDim")) prefs[Keys.FLOATING_MENU_AUTO_DIM] = p.optBoolean("floatingMenuAutoDim", true)
     }
 
     companion object {

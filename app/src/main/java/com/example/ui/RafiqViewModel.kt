@@ -1448,6 +1448,22 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     fun setOnboardingCompleted(done: Boolean) = viewModelScope.launch { prefs.setOnboardingCompleted(done) }
     fun setFloatingMenuEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setFloatingMenuEnabled(enabled) }
     fun setFloatingMenuShortcuts(keys: Set<String>) = viewModelScope.launch { prefs.setFloatingMenuShortcuts(keys) }
+    fun toggleFloatingMenuShortcut(key: String) = viewModelScope.launch {
+        val current = settings.value.floatingMenuShortcuts.toMutableSet()
+        if (!current.add(key)) {
+            if (current.size > 2) current.remove(key)
+        }
+        prefs.setFloatingMenuShortcuts(current)
+    }
+    fun setFloatingMenuPosition(side: String, verticalBias: Float) = viewModelScope.launch {
+        prefs.setFloatingMenuPosition(side, verticalBias)
+    }
+    fun resetFloatingMenuPosition() = viewModelScope.launch {
+        prefs.setFloatingMenuPosition("right", 0.0f)
+    }
+    fun setFloatingMenuOption(optionKey: String, enabled: Boolean) = viewModelScope.launch {
+        prefs.setFloatingMenuOption(optionKey, enabled)
+    }
     fun setFloatingNotifEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setFloatingNotifEnabled(enabled) }
     fun setFloatingNotifSoundEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setFloatingNotifSoundEnabled(enabled) }
     fun setFloatingNotifSoundStyle(styleKey: String) = viewModelScope.launch { prefs.setFloatingNotifSoundStyle(styleKey) }

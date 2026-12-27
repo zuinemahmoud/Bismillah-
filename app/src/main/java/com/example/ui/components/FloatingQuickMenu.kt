@@ -2,6 +2,8 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -10,16 +12,19 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,6 +42,7 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -68,24 +74,44 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.i18n.AppLanguage
 import com.example.i18n.pickLang
 import com.example.service.AudioPlaybackState
+import kotlin.math.roundToInt
+
+/** Pure helper: snap released X position to physical "left" or "right" screen edge. */
+fun snapFloatingMenuDockSide(centerX: Float, containerWidth: Float): String {
+    if (containerWidth <= 0f) return "right"
+    return if (centerX < containerWidth / 2f) "left" else "right"
+}
+
+/** Pure helper: clamp vertical bias so the handle never hides behind top/bottom system chrome. */
+fun clampFloatingMenuVerticalBias(bias: Float): Float = bias.coerceIn(0f, 0.72f)
 
 data class QuickMenuItem(
     val key: String,
@@ -154,6 +180,19 @@ data class FloatingMenuContext(
     val hasActiveAudio: Boolean = false,
     val recentRoutes: List<String> = emptyList(),
     val soundEnabled: Boolean = true,
+    // Phase 3: mode switching, last read resume, and customization toggles
+    val homeMode: String = "normal",
+    val lastSurahNumber: Int = 1,
+    val lastAyahNumber: Int = 1,
+    val lastPageNumber: Int = 1,
+    val lastSurahLabel: String = "",
+    val showModeSwitch: Boolean = true,
+    val showPrayerStrip: Boolean = true,
+    val showLastRead: Boolean = true,
+    val showAudioStrip: Boolean = true,
+    val autoDimWhenIdle: Boolean = true,
+    val dockSide: String = "right",
+    val verticalBias: Float = 0.0f,
 )
 
 /**
@@ -171,11 +210,16 @@ fun computeSmartQuickActions(
         ranked.add("prayers")
         ranked.add("qibla")
     }
-    // 2. Friday awareness (Surah Al-Kahf / Quran)
+    // 2. Active audio media awareness (promote immediately when playing)
+    if (context.hasActiveAudio && context.currentRoute != "audio_hub") {
+        ranked.add("radio_popup")
+        ranked.add("audio_hub")
+    }
+    // 3. Friday awareness (Surah Al-Kahf / Quran)
     if (context.isFriday) {
         ranked.add("resume_quran")
     }
-    // 3. Screen-aware suggestions
+    // 4. Screen-aware suggestions
     when (context.currentRoute) {
         "quran_reader", "quran" -> {
             ranked.add("memorization")
@@ -205,15 +249,12 @@ fun computeSmartQuickActions(
             ranked.add("prayers")
         }
         else -> {
-            ranked.add("resume_quran")
-            ranked.add("faqih")
+            if (context.lastSurahNumber > 0) ranked.add("resume_quran")
+            ranked.add("hadith")
             ranked.add("tasbih")
             ranked.add("prayers")
+            ranked.add("faqih")
         }
-    }
-    // 4. Active audio media awareness
-    if (context.hasActiveAudio && context.currentRoute != "audio_hub") {
-        ranked.add("audio_hub")
     }
     // 5. User's recent/habitual quick routes
     context.recentRoutes.forEach { key ->
@@ -235,9 +276,8 @@ fun computeSmartQuickActions(
 }
 
 /**
- * Intelligent, context-aware, fully integrated floating quick hub.
- * Gives one-handed access to ALL modules, live prayer countdown, active audio controls,
- * subtle beep toggle, and dynamically ranked smart suggestions.
+ * Intelligent, draggable (left/right edge-snap with memorized position), context-aware
+ * floating quick hub visible in both Normal and Étudiant modes.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -247,420 +287,713 @@ fun FloatingQuickMenu(
     useArabicIndic: Boolean = false,
     menuContext: FloatingMenuContext = FloatingMenuContext(),
     audioState: AudioPlaybackState = AudioPlaybackState(),
+    bottomClearanceDp: Float = 14f,
     onToggleAudioPlay: () -> Unit = {},
     onAudioNext: () -> Unit = {},
     onToggleSoundBeep: () -> Unit = {},
     onQuickTasbihPlusOne: () -> Unit = {},
+    onSwitchHomeMode: (String) -> Unit = {},
+    onPositionChanged: (side: String, verticalBias: Float) -> Unit = { _, _ -> },
+    onOpenSettings: () -> Unit = {},
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val appDirection = LocalLayoutDirection.current
     var expanded by remember { mutableStateOf(false) }
     var showAllModules by remember { mutableStateOf(false) }
+    var isDragging by remember { mutableStateOf(false) }
+    var dragX by remember { mutableFloatStateOf(0f) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+
     val smartItems = remember(menuContext, enabledKeys) {
         computeSmartQuickActions(menuContext, enabledKeys)
     }
     val pinnedOrAll = remember(enabledKeys, showAllModules) {
         if (showAllModules) AllQuickMenuItems
-        else AllQuickMenuItems.filter { it.key in enabledKeys || it.key == "audio_hub" || it.key == "downloads" || it.key == "library" }
-            .ifEmpty { AllQuickMenuItems.take(8) }
+        else AllQuickMenuItems.filter {
+            it.key in enabledKeys || it.key == "audio_hub" || it.key == "downloads" || it.key == "library"
+        }.ifEmpty { AllQuickMenuItems.take(8) }
     }
     val goldAccent = Color(0xFFC9A23F)
+    val isPrayerImminent = menuContext.minutesToNextPrayer in 0..25
+    val isLeftDocked = menuContext.dockSide == "left"
+    val targetAlpha = when {
+        expanded || isDragging || audioState.isPlaying || isPrayerImminent -> 1f
+        menuContext.autoDimWhenIdle -> 0.80f
+        else -> 0.96f
+    }
+    val fabAlpha by animateFloatAsState(
+        targetValue = targetAlpha,
+        label = "floating_fab_alpha",
+    )
 
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        AnimatedVisibility(
-            visible = expanded,
-            enter = fadeIn() + expandVertically(
-                expandFrom = Alignment.Bottom,
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
-            ),
-            exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
+    // Physical LTR coordinate space ensures "left" is always screen-left and "right" is always screen-right, even in Arabic RTL.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        BoxWithConstraints(
+            modifier = modifier.fillMaxSize(),
         ) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.99f),
-                shadowElevation = 12.dp,
-                tonalElevation = 6.dp,
-                border = BorderStroke(1.2.dp, goldAccent.copy(alpha = 0.62f)),
+            val containerWidthPx = with(density) { maxWidth.toPx() }
+            val containerHeightPx = with(density) { maxHeight.toPx() }
+            val edgeMarginPx = with(density) { 12.dp.toPx() }
+            val fabSizeDp = 52.dp
+            val fabSizePx = with(density) { fabSizeDp.toPx() }
+            val bottomClearPx = with(density) { bottomClearanceDp.dp.toPx() }
+            val topSafePx = with(density) { 16.dp.toPx() }
+            val maxBottomOffsetPx = (containerHeightPx - fabSizePx - bottomClearPx - topSafePx).coerceAtLeast(0f)
+
+            val dockedXPx = if (isLeftDocked) edgeMarginPx else (containerWidthPx - fabSizePx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
+            val persistedBottomOffsetPx = clampFloatingMenuVerticalBias(menuContext.verticalBias) * maxBottomOffsetPx
+
+            val targetX = if (isDragging) {
+                dragX.coerceIn(edgeMarginPx, (containerWidthPx - fabSizePx - edgeMarginPx).coerceAtLeast(edgeMarginPx))
+            } else {
+                dockedXPx
+            }
+            val targetBottomPx = if (isDragging) {
+                dragY.coerceIn(0f, maxBottomOffsetPx)
+            } else {
+                persistedBottomOffsetPx
+            }
+
+            val animatedXDp by animateDpAsState(
+                targetValue = with(density) { targetX.toDp() },
+                animationSpec = if (isDragging) spring(stiffness = Spring.StiffnessHigh) else spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+                label = "fab_snap_x",
+            )
+            val openDownward = !isDragging && menuContext.verticalBias > 0.48f
+
+            // Dismiss scrim only when expanded so tapping outside closes cleanly without blocking content otherwise
+            if (expanded) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.22f))
+                        .clickable { expanded = false }
+                )
+            }
+
+            val panelAlignment = if (isLeftDocked) Alignment.BottomStart else Alignment.BottomEnd
+            val topPanelAlignment = if (isLeftDocked) Alignment.TopStart else Alignment.TopEnd
+
+            if (expanded) {
+                val safePanelMaxHeight = (maxHeight - 110.dp).coerceIn(260.dp, 500.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            start = 12.dp,
+                            end = 12.dp,
+                            top = if (openDownward) 72.dp else 16.dp,
+                            bottom = if (openDownward) 16.dp else (bottomClearanceDp.dp + 64.dp),
+                        ),
+                    contentAlignment = if (openDownward) topPanelAlignment else panelAlignment,
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides appDirection) {
+                        AnimatedVisibility(
+                            visible = expanded,
+                            enter = fadeIn() + expandVertically(
+                                expandFrom = if (openDownward) Alignment.Top else Alignment.Bottom,
+                                animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                            ),
+                            exit = fadeOut() + shrinkVertically(
+                                shrinkTowards = if (openDownward) Alignment.Top else Alignment.Bottom
+                            ),
+                        ) {
+                            FloatingQuickMenuPanel(
+                                lang = lang,
+                                menuContext = menuContext,
+                                audioState = audioState,
+                                smartItems = smartItems,
+                                pinnedOrAll = pinnedOrAll,
+                                showAllModules = showAllModules,
+                                useArabicIndic = useArabicIndic,
+                                goldAccent = goldAccent,
+                                isPrayerImminent = isPrayerImminent,
+                                maxPanelHeight = safePanelMaxHeight,
+                                onToggleShowAll = { showAllModules = !showAllModules },
+                                onToggleAudioPlay = onToggleAudioPlay,
+                                onAudioNext = onAudioNext,
+                                onToggleSoundBeep = onToggleSoundBeep,
+                                onQuickTasbihPlusOne = onQuickTasbihPlusOne,
+                                onSwitchHomeMode = { next ->
+                                    expanded = false
+                                    onSwitchHomeMode(next)
+                                },
+                                onToggleSide = {
+                                    val nextSide = if (isLeftDocked) "right" else "left"
+                                    onPositionChanged(nextSide, clampFloatingMenuVerticalBias(menuContext.verticalBias))
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                },
+                                onOpenSettings = {
+                                    expanded = false
+                                    onOpenSettings()
+                                },
+                                onSelect = { key ->
+                                    expanded = false
+                                    onSelect(key)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Draggable Floating Action Button anchored in physical screen coordinates
+            val fabTopPx = (containerHeightPx - bottomClearPx - fabSizePx - targetBottomPx).coerceIn(topSafePx, (containerHeightPx - bottomClearPx - fabSizePx).coerceAtLeast(topSafePx))
+            val fabOffsetXPx = with(density) { animatedXDp.toPx() }.roundToInt()
+
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .widthIn(min = 280.dp, max = 342.dp)
-                    .heightIn(max = 500.dp)
-                    .testTag("floating_quick_menu_panel")
+                    .offset { IntOffset(x = fabOffsetXPx, y = fabTopPx.roundToInt()) }
+                    .alpha(fabAlpha)
+                    .pointerInput(containerWidthPx, maxBottomOffsetPx, dockedXPx, persistedBottomOffsetPx, expanded) {
+                        detectDragGestures(
+                            onDragStart = {
+                                if (!expanded) {
+                                    isDragging = true
+                                    dragX = dockedXPx
+                                    dragY = persistedBottomOffsetPx
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            },
+                            onDragCancel = {
+                                isDragging = false
+                            },
+                            onDragEnd = {
+                                if (isDragging) {
+                                    val nextSide = snapFloatingMenuDockSide(dragX + fabSizePx / 2f, containerWidthPx)
+                                    val nextBias = if (maxBottomOffsetPx > 0f) {
+                                        clampFloatingMenuVerticalBias(dragY / maxBottomOffsetPx)
+                                    } else 0f
+                                    isDragging = false
+                                    onPositionChanged(nextSide, nextBias)
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            },
+                            onDrag = { change, dragAmount ->
+                                if (!expanded) {
+                                    change.consume()
+                                    dragX += dragAmount.x
+                                    dragY -= dragAmount.y // upward drag increases bottom offset
+                                }
+                            },
+                        )
+                    }
+            ) {
+                if ((audioState.isPlaying || isPrayerImminent) && !expanded) {
+                    Box(
+                        modifier = Modifier
+                            .size(60.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isPrayerImminent) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f)
+                                else goldAccent.copy(alpha = 0.25f)
+                            )
+                    )
+                }
+                FloatingActionButton(
+                    onClick = { expanded = !expanded },
+                    shape = CircleShape,
+                    containerColor = if (expanded) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.primary,
+                    contentColor = if (expanded) goldAccent else MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier
+                        .size(fabSizeDp)
+                        .testTag("floating_quick_menu_fab")
+                ) {
+                    Icon(
+                        imageVector = if (expanded) Icons.Filled.Close else Icons.Filled.GridView,
+                        contentDescription = pickLang(lang, "القائمة الذكية السريعة", "Menu intelligent", "Smart quick menu", "Menú rápido inteligente"),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                // Subtle dot indicator when docked and a prayer is imminent or audio is active
+                if (!expanded && (audioState.isPlaying || isPrayerImminent)) {
+                    Box(
+                        modifier = Modifier
+                            .align(if (isLeftDocked) Alignment.TopEnd else Alignment.TopStart)
+                            .offset(x = if (isLeftDocked) (-2).dp else 2.dp, y = 2.dp)
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(if (isPrayerImminent) MaterialTheme.colorScheme.error else goldAccent)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FloatingQuickMenuPanel(
+    lang: AppLanguage,
+    menuContext: FloatingMenuContext,
+    audioState: AudioPlaybackState,
+    smartItems: List<QuickMenuItem>,
+    pinnedOrAll: List<QuickMenuItem>,
+    showAllModules: Boolean,
+    useArabicIndic: Boolean,
+    goldAccent: Color,
+    isPrayerImminent: Boolean,
+    maxPanelHeight: androidx.compose.ui.unit.Dp,
+    onToggleShowAll: () -> Unit,
+    onToggleAudioPlay: () -> Unit,
+    onAudioNext: () -> Unit,
+    onToggleSoundBeep: () -> Unit,
+    onQuickTasbihPlusOne: () -> Unit,
+    onSwitchHomeMode: (String) -> Unit,
+    onToggleSide: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.99f),
+        shadowElevation = 12.dp,
+        tonalElevation = 6.dp,
+        border = BorderStroke(1.2.dp, goldAccent.copy(alpha = 0.62f)),
+        modifier = Modifier
+            .widthIn(min = 280.dp, max = 342.dp)
+            .heightIn(max = maxPanelHeight)
+            .testTag("floating_quick_menu_panel")
+    ) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Header: Next Prayer Intelligence Strip + Side Dock + Settings + Beep
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(
                     modifier = Modifier
-                        .verticalScroll(rememberScrollState())
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onSelect("prayers") }
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
                 ) {
-                    // Header: Next Prayer Intelligence Strip + Sober Beep Toggle
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable {
-                                    expanded = false
-                                    onSelect("prayers")
-                                }
-                                .padding(horizontal = 4.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = pickLang(lang, "الوصول الذكي السريع", "Accès intelligent", "Smart Quick Hub", "Acceso inteligente"),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = goldAccent,
-                                maxLines = 1
-                            )
-                            if (menuContext.nextPrayerLabel.isNotBlank()) {
-                                val cd = formatLocalizedDigits(menuContext.nextPrayerCountdown, useArabicIndic)
-                                Text(
-                                    text = "${menuContext.nextPrayerLabel} · $cd",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = goldAccent.copy(alpha = 0.2f),
-                            border = BorderStroke(0.9.dp, goldAccent.copy(alpha = 0.7f)),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clickable {
-                                    expanded = false
-                                    onSelect("smart_popup")
-                                }
-                                .testTag("quick_menu_smart_popup_btn")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = goldAccent, modifier = Modifier.size(15.dp))
-                                Text(
-                                    text = pickLang(lang, "ذكية", "Smart", "Smart", "Smart"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = onToggleSoundBeep,
-                            modifier = Modifier.testTag("quick_menu_beep_toggle")
-                        ) {
-                            Icon(
-                                imageVector = if (menuContext.soundEnabled) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
-                                contentDescription = pickLang(lang, "صوت التنبيهات", "Son des notifications", "Notification beep", "Sonido de avisos"),
-                                tint = if (menuContext.soundEnabled) goldAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-
-                    // Instant Pop-up Quick Actions strip (1-tap without leaving current screen)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        val popups = listOf(
-                            Triple("quick_themes", Icons.Outlined.Palette, pickLang(lang, "ثيم", "Thème", "Theme", "Tema")),
-                            Triple("quick_prayers", Icons.Outlined.AccessTime, pickLang(lang, "صلاة", "Prières", "Times", "Horas")),
-                            Triple("quick_dua", Icons.Outlined.VolunteerActivism, pickLang(lang, "دعاء", "Dua", "Dua", "Dua")),
-                            Triple("quick_ai", Icons.Outlined.AutoAwesome, pickLang(lang, "الفقيه", "IA", "AI", "IA")),
-                            Triple("radio_popup", Icons.Outlined.Radio, pickLang(lang, "راديو", "Radio", "Radio", "Radio")),
+                    Text(
+                        text = pickLang(lang, "الوصول الذكي السريع", "Accès intelligent", "Smart Quick Hub", "Acceso inteligente"),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = goldAccent,
+                        maxLines = 1
+                    )
+                    if (menuContext.showPrayerStrip && menuContext.nextPrayerLabel.isNotBlank()) {
+                        val cd = formatLocalizedDigits(menuContext.nextPrayerCountdown, useArabicIndic)
+                        Text(
+                            text = "${menuContext.nextPrayerLabel} · $cd",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isPrayerImminent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        popups.forEach { (key, icon, shortLabel) ->
+                    }
+                }
+                IconButton(
+                    onClick = onToggleSide,
+                    modifier = Modifier.testTag("quick_menu_toggle_side")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SwapHoriz,
+                        contentDescription = pickLang(lang, "نقل يساراً أو يميناً", "Déplacer gauche/droite", "Move left/right", "Mover izquierda/derecha"),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onToggleSoundBeep,
+                    modifier = Modifier.testTag("quick_menu_beep_toggle")
+                ) {
+                    Icon(
+                        imageVector = if (menuContext.soundEnabled) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
+                        contentDescription = pickLang(lang, "صوت التنبيهات", "Son des notifications", "Notification beep", "Sonido de avisos"),
+                        tint = if (menuContext.soundEnabled) goldAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier.testTag("quick_menu_open_settings")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = pickLang(lang, "تخصيص القائمة", "Personnaliser le menu", "Customize menu", "Personalizar menú"),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+
+            // Phase 3: Integrated Normal <-> Étudiant mode switcher
+            if (menuContext.showModeSwitch) {
+                val isStudent = menuContext.homeMode == "student"
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        val modes = listOf(
+                            "normal" to pickLang(lang, "عادي", "Normal", "Normal", "Normal"),
+                            "student" to pickLang(lang, "طالب العلم", "Étudiant", "Student", "Estudiante"),
+                        )
+                        modes.forEach { (key, label) ->
+                            val selected = (key == "student") == isStudent
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                border = BorderStroke(0.8.dp, goldAccent.copy(alpha = 0.45f)),
+                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
-                                    .clickable {
-                                        expanded = false
-                                        onSelect(key)
-                                    }
-                                    .testTag("quick_menu_popup_$key"),
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
-                                ) {
-                                    Icon(icon, contentDescription = shortLabel, tint = goldAccent, modifier = Modifier.size(16.dp))
-                                    Text(
-                                        text = shortLabel,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Active audio mini-controls (only when audio track active)
-                    if (audioState.hasActiveTrack) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    Icons.Outlined.Headphones,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = audioState.displayTitle(lang, useArabicIndic),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                IconButton(
-                                    onClick = onToggleAudioPlay,
-                                    modifier = Modifier.testTag("quick_menu_audio_toggle")
-                                ) {
-                                    Icon(
-                                        imageVector = if (audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                        contentDescription = pickLang(lang, "تشغيل/إيقاف", "Lecture/Pause", "Play/Pause", "Reproducir/Pausa"),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                if (!audioState.isRadio) {
-                                    IconButton(onClick = onAudioNext) {
-                                        Icon(
-                                            imageVector = Icons.Filled.SkipNext,
-                                            contentDescription = pickLang(lang, "التالي", "Suivant", "Next", "Siguiente"),
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Smart Contextual Row + Quick Tasbih +1
-                    Text(
-                        text = pickLang(lang, "مقترحة لك الآن", "Suggérés maintenant", "Suggested now", "Sugerido ahora"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        smartItems.forEach { item ->
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = goldAccent.copy(alpha = 0.16f),
-                                border = BorderStroke(0.9.dp, goldAccent.copy(alpha = 0.65f)),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clickable {
-                                        expanded = false
-                                        onSelect(item.key)
-                                    }
-                                    .testTag("quick_menu_smart_${item.key}")
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { if (!selected) onSwitchHomeMode(key) }
+                                    .testTag("quick_menu_mode_$key"),
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                                 ) {
                                     Icon(
-                                        item.icon,
-                                        contentDescription = item.label(lang),
-                                        tint = goldAccent,
-                                        modifier = Modifier.size(16.dp)
+                                        imageVector = if (key == "student") Icons.Outlined.School else Icons.Outlined.Home,
+                                        contentDescription = null,
+                                        tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp),
                                     )
+                                    Spacer(Modifier.width(6.dp))
                                     Text(
-                                        item.label(lang),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
                                     )
-                                }
-                            }
-                        }
-                        // Instant Tasbih +1 without leaving current screen
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f),
-                            border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clickable { onQuickTasbihPlusOne() }
-                                .testTag("quick_menu_tasbih_plus_one")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(Icons.Outlined.TouchApp, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(15.dp))
-                                Text(
-                                    text = formatLocalizedDigits("+1", useArabicIndic) + " " + pickLang(lang, "تسبيح", "Tasbih", "Tasbih", "Tasbih"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-
-                    // Header toggle: Pinned vs ALL modules
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = if (showAllModules) {
-                                pickLang(lang, "جميع أقسام التطبيق", "Tous les modules", "All App Modules", "Todos los módulos")
-                            } else {
-                                pickLang(lang, "الاختصارات الأساسية", "Raccourcis", "Quick Shortcuts", "Atajos")
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            border = BorderStroke(0.7.dp, goldAccent.copy(alpha = 0.55f)),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clickable { showAllModules = !showAllModules }
-                                .testTag("quick_menu_toggle_all")
-                        ) {
-                            Text(
-                                text = if (showAllModules) {
-                                    pickLang(lang, "اختصار", "Réduire", "Less", "Menos")
-                                } else {
-                                    pickLang(lang, "الكل (${formatLocalizedDigits(AllQuickMenuItems.size.toString(), useArabicIndic)})", "Tout (${AllQuickMenuItems.size})", "All (${AllQuickMenuItems.size})", "Todo (${AllQuickMenuItems.size})")
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = goldAccent,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-
-                    // Compact 3-column sober icon grid covering ALL modules
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        pinnedOrAll.chunked(3).forEach { rowItems ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                rowItems.forEach { item ->
-                                    val isCurrent = item.key == menuContext.currentRoute
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = if (isCurrent) goldAccent.copy(alpha = 0.24f)
-                                        else MaterialTheme.colorScheme.surfaceContainerLow,
-                                        border = BorderStroke(
-                                            if (isCurrent) 1.2.dp else 0.7.dp,
-                                            if (isCurrent) goldAccent else MaterialTheme.colorScheme.outlineVariant
-                                        ),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
-                                            .clickable {
-                                                expanded = false
-                                                onSelect(item.key)
-                                            }
-                                            .testTag("quick_menu_item_${item.key}")
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = item.icon,
-                                                contentDescription = item.label(lang),
-                                                tint = if (isCurrent) goldAccent else MaterialTheme.colorScheme.onSurface,
-                                                modifier = Modifier.size(19.dp)
-                                            )
-                                            Text(
-                                                text = item.label(lang),
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                                color = if (isCurrent) goldAccent else MaterialTheme.colorScheme.onSurface,
-                                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                textAlign = TextAlign.Center
-                                            )
-                                        }
-                                    }
-                                }
-                                repeat(3 - rowItems.size) {
-                                    Spacer(Modifier.weight(1f))
                                 }
                             }
                         }
                     }
                 }
             }
-        }
 
-        // Main Floating Trigger Button (matte obsidian/primary + gold ring accent when audio playing)
-        Box(contentAlignment = Alignment.Center) {
-            if (audioState.isPlaying && !expanded) {
-                Box(
+            // Contextual Last Reading shortcut pill
+            if (menuContext.showLastRead && menuContext.lastSurahLabel.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
                     modifier = Modifier
-                        .size(60.dp)
-                        .clip(CircleShape)
-                        .background(goldAccent.copy(alpha = 0.25f))
-                )
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onSelect("resume_quran") }
+                        .testTag("quick_menu_last_read_strip"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            Icons.Outlined.BookmarkBorder,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = formatLocalizedDigits(
+                                pickLang(
+                                    lang,
+                                    "آخر قراءة: ${menuContext.lastSurahLabel} · ص ${menuContext.lastPageNumber}",
+                                    "Dernière lecture : ${menuContext.lastSurahLabel} · p. ${menuContext.lastPageNumber}",
+                                    "Last read: ${menuContext.lastSurahLabel} · p. ${menuContext.lastPageNumber}",
+                                    "Última lectura: ${menuContext.lastSurahLabel} · p. ${menuContext.lastPageNumber}"
+                                ),
+                                useArabicIndic
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
             }
-            FloatingActionButton(
-                onClick = { expanded = !expanded },
-                shape = CircleShape,
-                containerColor = if (expanded) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.primary,
-                contentColor = if (expanded) goldAccent else MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier
-                    .size(52.dp)
-                    .testTag("floating_quick_menu_fab")
+
+            // Active audio mini-controls (when enabled and audio track active)
+            if (menuContext.showAudioStrip && audioState.hasActiveTrack) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelect("radio_popup") }
+                        .testTag("quick_menu_active_audio_strip")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Outlined.Headphones,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = audioState.displayTitle(lang, useArabicIndic),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = onToggleAudioPlay,
+                            modifier = Modifier.testTag("quick_menu_audio_toggle")
+                        ) {
+                            Icon(
+                                imageVector = if (audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = pickLang(lang, "تشغيل/إيقاف", "Lecture/Pause", "Play/Pause", "Reproducir/Pausa"),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        if (!audioState.isRadio) {
+                            IconButton(onClick = onAudioNext) {
+                                Icon(
+                                    imageVector = Icons.Filled.SkipNext,
+                                    contentDescription = pickLang(lang, "التالي", "Suivant", "Next", "Siguiente"),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Instant Pop-up Quick Actions strip
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Icon(
-                    imageVector = if (expanded) Icons.Filled.Close else Icons.Filled.GridView,
-                    contentDescription = pickLang(lang, "القائمة الذكية السريعة", "Menu intelligent", "Smart quick menu", "Menú rápido inteligente"),
-                    modifier = Modifier.size(24.dp)
+                val popups = listOf(
+                    Triple("quick_themes", Icons.Outlined.Palette, pickLang(lang, "ثيم", "Thème", "Theme", "Tema")),
+                    Triple("quick_prayers", Icons.Outlined.AccessTime, pickLang(lang, "صلاة", "Prières", "Times", "Horas")),
+                    Triple("quick_dua", Icons.Outlined.VolunteerActivism, pickLang(lang, "دعاء", "Dua", "Dua", "Dua")),
+                    Triple("quick_ai", Icons.Outlined.AutoAwesome, pickLang(lang, "الفقيه", "IA", "AI", "IA")),
+                    Triple("radio_popup", Icons.Outlined.Radio, pickLang(lang, "راديو", "Radio", "Radio", "Radio")),
                 )
+                popups.forEach { (key, icon, shortLabel) ->
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(0.8.dp, goldAccent.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .clickable { onSelect(key) }
+                            .testTag("quick_menu_popup_$key"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(icon, contentDescription = shortLabel, tint = goldAccent, modifier = Modifier.size(16.dp))
+                            Text(
+                                text = shortLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Smart Contextual Row + Quick Tasbih +1
+            Text(
+                text = pickLang(lang, "مقترحة لك الآن", "Suggérés maintenant", "Suggested now", "Sugerido ahora"),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                smartItems.forEach { item ->
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = goldAccent.copy(alpha = 0.16f),
+                        border = BorderStroke(0.9.dp, goldAccent.copy(alpha = 0.65f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clickable { onSelect(item.key) }
+                            .testTag("quick_menu_smart_${item.key}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                item.icon,
+                                contentDescription = item.label(lang),
+                                tint = goldAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                item.label(lang),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f),
+                    border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clickable { onQuickTasbihPlusOne() }
+                        .testTag("quick_menu_tasbih_plus_one")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Outlined.TouchApp, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(15.dp))
+                        Text(
+                            text = formatLocalizedDigits("+1", useArabicIndic) + " " + pickLang(lang, "تسبيح", "Tasbih", "Tasbih", "Tasbih"),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
+            // Header toggle: Pinned vs ALL modules
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (showAllModules) {
+                        pickLang(lang, "جميع أقسام التطبيق", "Tous les modules", "All App Modules", "Todos los módulos")
+                    } else {
+                        pickLang(lang, "الاختصارات الأساسية", "Raccourcis", "Quick Shortcuts", "Atajos")
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    border = BorderStroke(0.7.dp, goldAccent.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clickable { onToggleShowAll() }
+                        .testTag("quick_menu_toggle_all")
+                ) {
+                    Text(
+                        text = if (showAllModules) {
+                            pickLang(lang, "اختصار", "Réduire", "Less", "Menos")
+                        } else {
+                            pickLang(
+                                lang,
+                                "الكل (${formatLocalizedDigits(AllQuickMenuItems.size.toString(), useArabicIndic)})",
+                                "Tout (${AllQuickMenuItems.size})",
+                                "All (${AllQuickMenuItems.size})",
+                                "Todo (${AllQuickMenuItems.size})"
+                            )
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = goldAccent,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
+            // Compact 3-column sober icon grid
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                pinnedOrAll.chunked(3).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        rowItems.forEach { item ->
+                            val isCurrent = item.key == menuContext.currentRoute
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (isCurrent) goldAccent.copy(alpha = 0.24f)
+                                else MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(
+                                    if (isCurrent) 1.2.dp else 0.7.dp,
+                                    if (isCurrent) goldAccent else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .clickable { onSelect(item.key) }
+                                    .testTag("quick_menu_item_${item.key}")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = item.icon,
+                                        contentDescription = item.label(lang),
+                                        tint = if (isCurrent) goldAccent else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                    Text(
+                                        text = item.label(lang),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                        color = if (isCurrent) goldAccent else MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
+                        repeat(3 - rowItems.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
             }
         }
     }

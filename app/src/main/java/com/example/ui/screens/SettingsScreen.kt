@@ -510,6 +510,16 @@ fun SettingsScreen(
                         onToggleFloatingMenu = { viewModel.setFloatingMenuEnabled(it) }
                     )
                 }
+                item {
+                    FloatingMenuSettingsCard(
+                        settings = settings,
+                        onToggleEnabled = { viewModel.setFloatingMenuEnabled(it) },
+                        onSelectSide = { side -> viewModel.setFloatingMenuPosition(side, settings.floatingMenuVerticalBias) },
+                        onResetPosition = { viewModel.resetFloatingMenuPosition() },
+                        onToggleOption = { key, enabled -> viewModel.setFloatingMenuOption(key, enabled) },
+                        onToggleShortcut = { key -> viewModel.toggleFloatingMenuShortcut(key) },
+                    )
+                }
             }
 
             SettingsSection.PRAYER -> {
