@@ -1464,6 +1464,12 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     fun setFloatingMenuOption(optionKey: String, enabled: Boolean) = viewModelScope.launch {
         prefs.setFloatingMenuOption(optionKey, enabled)
     }
+    fun toggleFavoriteAudioKey(audioKey: String) = viewModelScope.launch {
+        prefs.toggleFavoriteAudioKey(audioKey)
+    }
+    fun setFloatingAudioPosition(xFraction: Float, yBias: Float) = viewModelScope.launch {
+        prefs.setFloatingAudioPosition(xFraction, yBias)
+    }
     fun setFloatingNotifEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setFloatingNotifEnabled(enabled) }
     fun setFloatingNotifSoundEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setFloatingNotifSoundEnabled(enabled) }
     fun setFloatingNotifSoundStyle(styleKey: String) = viewModelScope.launch { prefs.setFloatingNotifSoundStyle(styleKey) }

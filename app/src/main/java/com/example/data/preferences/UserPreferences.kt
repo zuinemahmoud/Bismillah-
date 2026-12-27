@@ -204,6 +204,10 @@ data class UserSettings(
     val floatingMenuShowLastRead: Boolean = true,
     val floatingMenuShowAudioStrip: Boolean = true,
     val floatingMenuAutoDim: Boolean = true,
+    // Phase 4: Unified draggable floating audio player position & favorites
+    val favoriteAudioKeys: Set<String> = emptySet(),
+    val floatingAudioXFraction: Float = 0.0f, // 0f (left) .. 1f (right)
+    val floatingAudioYBias: Float = 0.0f, // 0f (bottom) .. 0.72f (upper-mid)
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -382,6 +386,9 @@ class UserPreferencesRepository(private val context: Context) {
         val FLOATING_MENU_SHOW_LAST_READ = booleanPreferencesKey("p3_floating_menu_last_read")
         val FLOATING_MENU_SHOW_AUDIO_STRIP = booleanPreferencesKey("p3_floating_menu_audio_strip")
         val FLOATING_MENU_AUTO_DIM = booleanPreferencesKey("p3_floating_menu_auto_dim")
+        val FAVORITE_AUDIO_KEYS = stringPreferencesKey("p4_favorite_audio_keys")
+        val FLOATING_AUDIO_X_FRAC = floatPreferencesKey("p4_floating_audio_x_frac")
+        val FLOATING_AUDIO_Y_BIAS = floatPreferencesKey("p4_floating_audio_y_bias")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { p ->
@@ -571,6 +578,11 @@ class UserPreferencesRepository(private val context: Context) {
             floatingMenuShowLastRead = p[Keys.FLOATING_MENU_SHOW_LAST_READ] ?: true,
             floatingMenuShowAudioStrip = p[Keys.FLOATING_MENU_SHOW_AUDIO_STRIP] ?: true,
             floatingMenuAutoDim = p[Keys.FLOATING_MENU_AUTO_DIM] ?: true,
+            favoriteAudioKeys = p[Keys.FAVORITE_AUDIO_KEYS]
+                ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
+                ?: emptySet(),
+            floatingAudioXFraction = (p[Keys.FLOATING_AUDIO_X_FRAC] ?: 0.0f).coerceIn(0f, 1f),
+            floatingAudioYBias = (p[Keys.FLOATING_AUDIO_Y_BIAS] ?: 0.0f).coerceIn(0f, 0.72f),
         )
     }
 
@@ -610,6 +622,19 @@ class UserPreferencesRepository(private val context: Context) {
             "audio_strip" -> p[Keys.FLOATING_MENU_SHOW_AUDIO_STRIP] = enabled
             "auto_dim" -> p[Keys.FLOATING_MENU_AUTO_DIM] = enabled
         }
+    }
+    suspend fun toggleFavoriteAudioKey(audioKey: String) = context.dataStore.edit { p ->
+        val clean = audioKey.trim()
+        if (clean.isEmpty()) return@edit
+        val current = p[Keys.FAVORITE_AUDIO_KEYS]
+            ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toMutableSet()
+            ?: mutableSetOf()
+        if (!current.add(clean)) current.remove(clean)
+        p[Keys.FAVORITE_AUDIO_KEYS] = current.joinToString(",")
+    }
+    suspend fun setFloatingAudioPosition(xFraction: Float, yBias: Float) = context.dataStore.edit {
+        it[Keys.FLOATING_AUDIO_X_FRAC] = xFraction.coerceIn(0f, 1f)
+        it[Keys.FLOATING_AUDIO_Y_BIAS] = yBias.coerceIn(0f, 0.72f)
     }
     suspend fun setFloatingNotifEnabled(enabled: Boolean) = context.dataStore.edit {
         it[Keys.FLOATING_NOTIF_ENABLED] = enabled

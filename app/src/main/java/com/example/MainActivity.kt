@@ -218,6 +218,13 @@ fun RafiqAppRoot(
     var isReaderFullscreen by remember { mutableStateOf(false) }
     var hasAutoNavigatedOnboarding by remember { mutableStateOf(false) }
     var audioPopupMode by remember { mutableStateOf(com.example.ui.components.AudioPopupMode.HIDDEN) }
+    LaunchedEffect(audioState.hasActiveTrack) {
+        if (audioState.hasActiveTrack && audioPopupMode == com.example.ui.components.AudioPopupMode.HIDDEN) {
+            audioPopupMode = com.example.ui.components.AudioPopupMode.MINIMIZED
+        } else if (!audioState.hasActiveTrack && audioPopupMode == com.example.ui.components.AudioPopupMode.MINIMIZED) {
+            audioPopupMode = com.example.ui.components.AudioPopupMode.HIDDEN
+        }
+    }
     var showQuranScriptsSheet by remember { mutableStateOf(false) }
     var showQuickThemePopup by remember { mutableStateOf(false) }
     var showQuickPrayerPopup by remember { mutableStateOf(false) }
@@ -365,22 +372,6 @@ fun RafiqAppRoot(
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 bottomBar = {
                     if (!suppressChrome) Column {
-                        if (audioState.hasActiveTrack && activeScreen !is ActiveScreen.AudioPlayer && activeScreen !is ActiveScreen.Podcasts && activeScreen !is ActiveScreen.AudioHub) {
-                            MiniAudioPlayerBar(
-                                state = audioState,
-                                useArabicIndic = settings.useArabicIndicNumerals,
-                                onTogglePlay = { viewModel.audio.togglePlayPause() },
-                                onNext = { viewModel.audio.skipNext() },
-                                onClose = { viewModel.audio.stopAndClear() },
-                                onOpenFullPlayer = {
-                                    activeScreen = if (audioState.isPodcast) {
-                                        ActiveScreen.AudioHub(initialTab = 2, openPodcastPlayer = true)
-                                    } else {
-                                        ActiveScreen.AudioHub(initialTab = 0)
-                                    }
-                                },
-                            )
-                        }
                         if (isMainTabScreen) {
                             val navAccent = if (com.example.ui.theme.LocalReadingVisuals.current.isDark) {
                                 Color(0xFFD4AF37)
@@ -927,20 +918,67 @@ fun RafiqAppRoot(
                         )
                     }
 
-                    // Floating Pop-up Radio / Podcasts / Quran Audio Player
-                    if (audioPopupMode != com.example.ui.components.AudioPopupMode.HIDDEN &&
+                    // Unified Draggable Floating Audio Player (Radio, Quran, Podcasts & all audio)
+                    val isFullAudioScreen = activeScreen is ActiveScreen.AudioPlayer ||
+                        activeScreen is ActiveScreen.Podcasts ||
+                        activeScreen is ActiveScreen.AudioHub
+                    val showAudioPopup = audioPopupMode != com.example.ui.components.AudioPopupMode.HIDDEN &&
                         !suppressChrome &&
-                        activeScreen !is ActiveScreen.Onboarding
-                    ) {
+                        activeScreen !is ActiveScreen.Onboarding &&
+                        (!isFullAudioScreen || audioPopupMode == com.example.ui.components.AudioPopupMode.EXPANDED)
+                    if (showAudioPopup) {
                         com.example.ui.components.FloatingAudioPopup(
                             mode = audioPopupMode,
                             audioState = audioState,
                             stations = worldRadios,
+                            favoriteRadioIds = settings.favoriteRadioIds,
+                            favoriteAudioKeys = settings.favoriteAudioKeys,
+                            xFraction = settings.floatingAudioXFraction,
+                            yBias = settings.floatingAudioYBias,
+                            bottomClearanceDp = if (activeScreen is ActiveScreen.QuranReader) 58f else 14f,
                             lang = settings.language,
                             useArabicIndic = settings.useArabicIndicNumerals,
                             onTogglePlay = { viewModel.audio.togglePlayPause() },
                             onPrev = { viewModel.audio.skipPrevious() },
                             onNext = { viewModel.audio.skipNext() },
+                            onSetSpeed = { spd ->
+                                viewModel.audio.setPlaybackSpeed(spd)
+                                viewModel.setPlaybackSpeed(spd)
+                            },
+                            onSetSleepTimer = { min ->
+                                viewModel.audio.setSleepTimer(min)
+                                viewModel.showMessage(
+                                    if (min <= 0) {
+                                        com.example.i18n.pickLang(
+                                            settings.language,
+                                            "تم إيقاف مؤقّت النوم.",
+                                            "Minuterie d'arrêt désactivée.",
+                                            "Sleep timer cancelled.",
+                                            "Temporizador cancelado."
+                                        )
+                                    } else {
+                                        com.example.i18n.pickLang(
+                                            settings.language,
+                                            "سيتوقف الصوت بعد $min دقيقة.",
+                                            "Arrêt automatique dans $min min.",
+                                            "Auto-stop in $min min.",
+                                            "Parada automática en $min min."
+                                        )
+                                    }
+                                )
+                            },
+                            onToggleFavorite = {
+                                val key = com.example.ui.components.buildFavoriteAudioKey(audioState)
+                                if (audioState.isRadio && !audioState.activeRadioId.isNullOrBlank()) {
+                                    viewModel.toggleFavoriteRadio(audioState.activeRadioId!!)
+                                }
+                                if (key != null) {
+                                    viewModel.toggleFavoriteAudioKey(key)
+                                }
+                            },
+                            onPositionChanged = { xFrac, yBias ->
+                                viewModel.setFloatingAudioPosition(xFrac, yBias)
+                            },
                             onPlayStation = { st -> viewModel.playWorldRadio(st) },
                             onOpenFullAudio = { tabIdx ->
                                 audioPopupMode = com.example.ui.components.AudioPopupMode.MINIMIZED
@@ -951,13 +989,6 @@ fun RafiqAppRoot(
                                 viewModel.audio.stopAndClear()
                                 audioPopupMode = com.example.ui.components.AudioPopupMode.HIDDEN
                             },
-                            modifier = Modifier
-                                .align(androidx.compose.ui.Alignment.BottomCenter)
-                                .padding(
-                                    start = 12.dp,
-                                    end = 12.dp,
-                                    bottom = if (activeScreen is ActiveScreen.QuranReader) 64.dp else 78.dp
-                                ),
                         )
                     }
 
