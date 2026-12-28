@@ -785,6 +785,9 @@ fun RafiqAppRoot(
                             settings = settings,
                             memorization = memorization,
                             onOpenMemorization = { activeScreen = ActiveScreen.Memorization },
+                            onOpenQuran = { navigateToRootTab(1) },
+                            onOpenLibrary = { navigateToRootTab(2, libraryInitialTab = 3) },
+                            onOpenEncyclopedia = { activeScreen = ActiveScreen.Encyclopedia },
                             onBack = { navigateToRootTab(activeTab) }
                         )
                         is ActiveScreen.Podcasts -> PodcastsScreen(

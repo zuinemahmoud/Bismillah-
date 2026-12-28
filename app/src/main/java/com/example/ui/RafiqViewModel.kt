@@ -2332,6 +2332,11 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
         prefs.toggleFavoriteHadith(hadithId)
     }
 
+    fun saveHadithNote(hadithKey: String, noteText: String, currentJson: String) = viewModelScope.launch {
+        val updated = com.example.data.catalog.HadithStudyHelper.upsertNote(currentJson, hadithKey, noteText)
+        prefs.saveHadithNotesJson(updated)
+    }
+
     fun saveZakatHistoryEntry(entry: com.example.domain.ZakatHistoryEntry, existingJson: String) = viewModelScope.launch {
         val updated = listOf(entry) + com.example.domain.ZakatCalculator.decodeHistory(existingJson)
         prefs.saveZakatHistoryJson(com.example.domain.ZakatCalculator.encodeHistory(updated))

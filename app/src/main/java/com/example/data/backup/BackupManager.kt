@@ -524,6 +524,7 @@ class BackupManager(
                 put("aiPersonality", settings.aiPersonality)
                 put("aiTone", settings.aiTone)
                 put("aiDepth", settings.aiDepth)
+                put("hadithNotesJson", settings.hadithNotesJson)
                 put("activeRiwayaId", settings.activeRiwayaId)
                 put("lastSurah", settings.lastSurah)
                 put("lastAyah", settings.lastAyah)

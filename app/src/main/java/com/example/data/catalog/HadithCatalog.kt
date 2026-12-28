@@ -19,10 +19,11 @@ data class HadithCollectionInfo(
     val approxTotalHadiths: Int,
     val estimatedArBytes: Long,
     val estimatedWithTranslationsBytes: Long,
-    val availability: String,          // "FULL_DOWNLOADABLE" or "SAMPLE_ONLY"
+    val availability: String,          // "FULL_DOWNLOADABLE", "SAMPLE_ONLY", or "REFERENCE_ONLY"
     val source: String,
     val license: String,
     val notes: String,
+    val traditionTag: String = "canonical_six", // "canonical_six", "classical_sunni", "forty_and_adab", "jafari", "ibadi", "zaydi"
 ) {
     fun editionUrl(lang: String): String? {
         val slug = apiSlug ?: return null
@@ -53,7 +54,8 @@ object HadithCatalog {
             availability = "FULL_DOWNLOADABLE",
             source = "fawazahmed0/hadith-api (jsDelivr CDN)",
             license = "Texte classique domaine public / Open Hadith API",
-            notes = "Corpus complet téléchargeable hors ligne (AR, FR, EN)."
+            notes = "Corpus complet téléchargeable hors ligne (AR, FR, EN).",
+            traditionTag = "canonical_six"
         ),
         HadithCollectionInfo(
             id = "muslim",
@@ -69,7 +71,8 @@ object HadithCatalog {
             availability = "FULL_DOWNLOADABLE",
             source = "fawazahmed0/hadith-api (jsDelivr CDN)",
             license = "Texte classique domaine public / Open Hadith API",
-            notes = "Corpus complet téléchargeable hors ligne (AR, FR, EN)."
+            notes = "Corpus complet téléchargeable hors ligne (AR, FR, EN).",
+            traditionTag = "canonical_six"
         ),
         HadithCollectionInfo(
             id = "malik",
@@ -85,7 +88,8 @@ object HadithCatalog {
             availability = "FULL_DOWNLOADABLE",
             source = "fawazahmed0/hadith-api (jsDelivr CDN)",
             license = "Texte classique domaine public / Open Hadith API",
-            notes = "Référence majeure de l'école malikite. Complet (AR, FR, EN)."
+            notes = "Référence majeure de l'école malikite. Complet (AR, FR, EN).",
+            traditionTag = "classical_sunni"
         ),
         HadithCollectionInfo(
             id = "abudawud",
@@ -101,7 +105,8 @@ object HadithCatalog {
             availability = "FULL_DOWNLOADABLE",
             source = "fawazahmed0/hadith-api (jsDelivr CDN)",
             license = "Texte classique domaine public / Open Hadith API",
-            notes = "Corpus complet téléchargeable hors ligne (AR, FR, EN)."
+            notes = "Corpus complet téléchargeable hors ligne (AR, FR, EN).",
+            traditionTag = "canonical_six"
         ),
         HadithCollectionInfo(
             id = "tirmidhi",
@@ -117,7 +122,8 @@ object HadithCatalog {
             availability = "FULL_DOWNLOADABLE",
             source = "fawazahmed0/hadith-api (jsDelivr CDN)",
             license = "Texte classique domaine public / Open Hadith API",
-            notes = "Complet en Arabe et Anglais. Traduction française non fournie par la source."
+            notes = "Complet en Arabe et Anglais. Traduction française non fournie par la source.",
+            traditionTag = "canonical_six"
         ),
         HadithCollectionInfo(
             id = "nasai",
@@ -133,7 +139,8 @@ object HadithCatalog {
             availability = "FULL_DOWNLOADABLE",
             source = "fawazahmed0/hadith-api (jsDelivr CDN)",
             license = "Texte classique domaine public / Open Hadith API",
-            notes = "Corpus complet téléchargeable hors ligne (AR, FR, EN)."
+            notes = "Corpus complet téléchargeable hors ligne (AR, FR, EN).",
+            traditionTag = "canonical_six"
         ),
         HadithCollectionInfo(
             id = "ibnmajah",
@@ -149,7 +156,8 @@ object HadithCatalog {
             availability = "FULL_DOWNLOADABLE",
             source = "fawazahmed0/hadith-api (jsDelivr CDN)",
             license = "Texte classique domaine public / Open Hadith API",
-            notes = "Corpus complet téléchargeable hors ligne (AR, FR, EN)."
+            notes = "Corpus complet téléchargeable hors ligne (AR, FR, EN).",
+            traditionTag = "canonical_six"
         ),
         HadithCollectionInfo(
             id = "nawawi",
@@ -165,7 +173,8 @@ object HadithCatalog {
             availability = "FULL_DOWNLOADABLE",
             source = "fawazahmed0/hadith-api (jsDelivr CDN)",
             license = "Texte classique domaine public / Open Hadith API",
-            notes = "Les 42 hadiths complets (AR, FR, EN)."
+            notes = "Les 42 hadiths complets (AR, FR, EN).",
+            traditionTag = "forty_and_adab"
         ),
         HadithCollectionInfo(
             id = "qudsi",
@@ -181,7 +190,8 @@ object HadithCatalog {
             availability = "FULL_DOWNLOADABLE",
             source = "fawazahmed0/hadith-api (jsDelivr CDN)",
             license = "Texte classique domaine public / Open Hadith API",
-            notes = "40 hadiths Qudsi complets (AR, FR, EN)."
+            notes = "40 hadiths Qudsi complets (AR, FR, EN).",
+            traditionTag = "forty_and_adab"
         ),
         HadithCollectionInfo(
             id = "dehlawi",
@@ -197,7 +207,8 @@ object HadithCatalog {
             availability = "FULL_DOWNLOADABLE",
             source = "fawazahmed0/hadith-api (jsDelivr CDN)",
             license = "Texte classique domaine public / Open Hadith API",
-            notes = "40 hadiths complets (AR, FR, EN)."
+            notes = "40 hadiths complets (AR, FR, EN).",
+            traditionTag = "forty_and_adab"
         ),
         HadithCollectionInfo(
             id = "riyad",
@@ -213,7 +224,8 @@ object HadithCatalog {
             availability = "SAMPLE_ONLY",
             source = "Échantillon intégré uniquement",
             license = "Non hébergé sur l'API ouverte vérifiée",
-            notes = "Indisponible en téléchargement intégral depuis la source ouverte. Consultable via Al-Maktaba Al-Shamela MCP ou import local légal."
+            notes = "Indisponible en téléchargement intégral depuis la source ouverte. Consultable via sunnah.com ou import local légal.",
+            traditionTag = "forty_and_adab"
         ),
         HadithCollectionInfo(
             id = "bulugh",
@@ -229,7 +241,8 @@ object HadithCatalog {
             availability = "SAMPLE_ONLY",
             source = "Échantillon intégré uniquement",
             license = "Non hébergé sur l'API ouverte vérifiée",
-            notes = "Indisponible en téléchargement intégral depuis la source ouverte. Consultable via Shamela MCP ou import local légal."
+            notes = "Indisponible en téléchargement intégral depuis la source ouverte. Consultable via sunnah.com ou import local légal.",
+            traditionTag = "classical_sunni"
         ),
         HadithCollectionInfo(
             id = "adab",
@@ -245,12 +258,111 @@ object HadithCatalog {
             availability = "SAMPLE_ONLY",
             source = "Échantillon intégré uniquement",
             license = "Non hébergé sur l'API ouverte vérifiée",
-            notes = "Indisponible en téléchargement intégral depuis la source ouverte. Consultable via Shamela MCP ou import local légal."
+            notes = "Indisponible en téléchargement intégral depuis la source ouverte. Consultable via sunnah.com ou import local légal.",
+            traditionTag = "forty_and_adab"
+        ),
+        HadithCollectionInfo(
+            id = "ahmad",
+            titleAr = "مسند الإمام أحمد بن حنبل",
+            titleLatin = "Musnad Ahmad",
+            authorAr = "الإمام أحمد بن محمد بن حنبل",
+            authorLatin = "Imam Ahmad ibn Hanbal (d. 241 H)",
+            apiSlug = null,
+            availableLanguages = listOf("ar"),
+            approxTotalHadiths = 27647,
+            estimatedArBytes = 0L,
+            estimatedWithTranslationsBytes = 0L,
+            availability = "REFERENCE_ONLY",
+            source = "Consultation externe (sunnah.com) / import local légal",
+            license = "Corpus intégral non hébergé sur l'API ouverte vérifiée",
+            notes = "Référence majeure classée par Compagnon (Musnad). Consultation externe autorisée ou import personnel légal.",
+            traditionTag = "classical_sunni"
+        ),
+        HadithCollectionInfo(
+            id = "al_adhkar",
+            titleAr = "الأذكار للنووي",
+            titleLatin = "Al-Adhkar (An-Nawawi)",
+            authorAr = "الإمام يحيى بن شرف النووي",
+            authorLatin = "Imam An-Nawawi (d. 676 H)",
+            apiSlug = null,
+            availableLanguages = listOf("ar"),
+            approxTotalHadiths = 1230,
+            estimatedArBytes = 0L,
+            estimatedWithTranslationsBytes = 0L,
+            availability = "REFERENCE_ONLY",
+            source = "Consultation externe / import local légal",
+            license = "Corpus intégral non hébergé sur l'API ouverte vérifiée",
+            notes = "Recueil classique d'invocations prophétiques authentifiées. Voir aussi l'onglet Adhkar / Hisn al-Muslim.",
+            traditionTag = "forty_and_adab"
+        ),
+        HadithCollectionInfo(
+            id = "kafi",
+            titleAr = "الكافي للكليني",
+            titleLatin = "Al-Kafi (Al-Kulayni)",
+            authorAr = "محمد بن يعقوب الكليني",
+            authorLatin = "Muhammad ibn Ya'qub al-Kulayni (d. 329 H)",
+            apiSlug = null,
+            availableLanguages = listOf("ar"),
+            approxTotalHadiths = 16000,
+            estimatedArBytes = 0L,
+            estimatedWithTranslationsBytes = 0L,
+            availability = "REFERENCE_ONLY",
+            source = "Référence documentaire (aucun corpus non vérifié embarqué)",
+            license = "Tradition jaafarite — import local légal ou source autorisée",
+            notes = "L'un des quatre grands recueils de la tradition jaafarite (Usul, Furu', Rawdah). Aucune narration inventée ni URL non vérifiée.",
+            traditionTag = "jafari"
+        ),
+        HadithCollectionInfo(
+            id = "rabi",
+            titleAr = "الجامع الصحيح — مسند الربيع بن حبيب",
+            titleLatin = "Musnad al-Rabi' ibn Habib",
+            authorAr = "الإمام الربيع بن حبيب الفراهيدي",
+            authorLatin = "Imam al-Rabi' ibn Habib (d. 170 H)",
+            apiSlug = null,
+            availableLanguages = listOf("ar"),
+            approxTotalHadiths = 1005,
+            estimatedArBytes = 0L,
+            estimatedWithTranslationsBytes = 0L,
+            availability = "REFERENCE_ONLY",
+            source = "Référence documentaire (aucun corpus non vérifié embarqué)",
+            license = "Tradition ibadite — import local légal ou source autorisée",
+            notes = "Recueil de référence de la tradition ibadite, transmis notamment via Jabir ibn Zayd. Import local légal requis pour lecture complète.",
+            traditionTag = "ibadi"
+        ),
+        HadithCollectionInfo(
+            id = "musnad_zayd",
+            titleAr = "مسند الإمام زيد / مجموع الفقه",
+            titleLatin = "Musnad Zayd / Majmu' al-Fiqh",
+            authorAr = "الإمام زيد بن علي بن الحسين",
+            authorLatin = "Imam Zayd ibn 'Ali (d. 122 H)",
+            apiSlug = null,
+            availableLanguages = listOf("ar"),
+            approxTotalHadiths = 750,
+            estimatedArBytes = 0L,
+            estimatedWithTranslationsBytes = 0L,
+            availability = "REFERENCE_ONLY",
+            source = "Référence documentaire (aucun corpus non vérifié embarqué)",
+            license = "Tradition zaydite — import local légal ou source autorisée",
+            notes = "Compilation classique rattachée à l'Imam Zayd ibn 'Ali (tradition zaydite). Import local légal requis pour consultation intégrale.",
+            traditionTag = "zaydi"
         ),
     )
 
     val downloadableCollections: List<HadithCollectionInfo> =
         allCollections.filter { it.availability == "FULL_DOWNLOADABLE" }
+
+    val otherSchoolsCollections: List<HadithCollectionInfo> =
+        allCollections.filter { it.traditionTag in setOf("jafari", "ibadi", "zaydi") }
+
+    fun traditionLabel(tag: String, lang: com.example.i18n.AppLanguage): String = when (tag) {
+        "canonical_six" -> com.example.i18n.pickLang(lang, "الكتب الستة", "Les 6 canoniques", "Canonical Six", "Los 6 canónicos")
+        "classical_sunni" -> com.example.i18n.pickLang(lang, "مصادر كلاسيكية", "Classiques", "Classical", "Clásicos")
+        "forty_and_adab" -> com.example.i18n.pickLang(lang, "الأربعون والأدب والأذكار", "40 / Adab / Adhkar", "40 / Adab / Adhkar", "40 / Adab / Adhkar")
+        "jafari" -> com.example.i18n.pickLang(lang, "التقليد الجعفري", "Tradition jaafarite", "Ja'fari tradition", "Tradición ya'farí")
+        "ibadi" -> com.example.i18n.pickLang(lang, "التقليد الإباضي", "Tradition ibadite", "Ibadi tradition", "Tradición ibadí")
+        "zaydi" -> com.example.i18n.pickLang(lang, "التقليد الزيدي", "Tradition zaydite", "Zaydi tradition", "Tradición zaidí")
+        else -> tag
+    }
 
     fun byId(id: String): HadithCollectionInfo? = allCollections.find { it.id == id }
 }

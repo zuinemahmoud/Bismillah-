@@ -256,6 +256,8 @@ data class UserSettings(
     val geminiTtsModel: String = "gemini-3.8-flash-tts",
     val geminiSttModel: String = "gemini-transcribe-live-1",
     val geminiVoiceName: String = "Charon",
+    // LOT 9: Personal Hadith study notes (JSON map: "colId_num" -> note text)
+    val hadithNotesJson: String = "",
 ) {
     fun adhanModeFor(prayer: com.example.domain.PrayerName): String = when (prayer) {
         com.example.domain.PrayerName.FAJR -> adhanModeFajr
@@ -487,6 +489,7 @@ class UserPreferencesRepository(private val context: Context) {
         val GEMINI_TTS_MODEL = stringPreferencesKey("l8_gemini_tts_model")
         val GEMINI_STT_MODEL = stringPreferencesKey("l8_gemini_stt_model")
         val GEMINI_VOICE_NAME = stringPreferencesKey("l8_gemini_voice_name")
+        val HADITH_NOTES_JSON = stringPreferencesKey("l9_hadith_notes_json")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { p ->
@@ -728,6 +731,7 @@ class UserPreferencesRepository(private val context: Context) {
             geminiTtsModel = p[Keys.GEMINI_TTS_MODEL] ?: "gemini-3.8-flash-tts",
             geminiSttModel = p[Keys.GEMINI_STT_MODEL] ?: "gemini-transcribe-live-1",
             geminiVoiceName = p[Keys.GEMINI_VOICE_NAME] ?: "Charon",
+            hadithNotesJson = p[Keys.HADITH_NOTES_JSON] ?: "",
         )
     }
 
@@ -1222,6 +1226,10 @@ class UserPreferencesRepository(private val context: Context) {
         p[Keys.FAVORITE_HADITH_IDS] = current.joinToString(",")
     }
 
+    suspend fun saveHadithNotesJson(json: String) = context.dataStore.edit { p ->
+        p[Keys.HADITH_NOTES_JSON] = json
+    }
+
     suspend fun saveZakatHistoryJson(json: String) = context.dataStore.edit { p ->
         p[Keys.ZAKAT_HISTORY_JSON] = json
     }
@@ -1411,6 +1419,7 @@ class UserPreferencesRepository(private val context: Context) {
         if (p.has("aiPersonality")) prefs[Keys.AI_PERSONALITY] = p.optString("aiPersonality", "calm")
         if (p.has("aiTone")) prefs[Keys.AI_TONE] = p.optString("aiTone", "neutral")
         if (p.has("aiDepth")) prefs[Keys.AI_DEPTH] = p.optString("aiDepth", "standard")
+        if (p.has("hadithNotesJson")) prefs[Keys.HADITH_NOTES_JSON] = p.optString("hadithNotesJson", "")
     }
 
     companion object {

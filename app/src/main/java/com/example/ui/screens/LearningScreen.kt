@@ -310,6 +310,39 @@ private val flashcardsData = listOf(
         "El Imam Malik ibn Anas, obra fundacional de la escuela malikí.",
         "التراث الإسلامي الكلاسيكي", "Maliki Classical Heritage"
     ),
+    FlashCardEntry(
+        "ما الفرق بين السند والمتن في علم الحديث؟",
+        "Quelle différence entre Sanad et Matn en sciences du hadith ?",
+        "What is the difference between Sanad and Matn?",
+        "¿Qué diferencia hay entre Sanad y Matn?",
+        "السند هو سلسلة الرواة الذين نقلوا الحديث، والمتن هو نص الكلام المروي.",
+        "Le Sanad est la chaîne des transmetteurs ; le Matn est le texte rapporté.",
+        "Sanad is the chain of narrators; Matn is the reported text.",
+        "El Sanad es la cadena de transmisores; el Matn es el texto transmitido.",
+        "مصطلح الحديث الكلاسيكي", "Classical Hadith Sciences"
+    ),
+    FlashCardEntry(
+        "كم مدرسة فقهية يعرضها التطبيق بالتوازن ودون فرض؟",
+        "Combien d'écoles juridiques l'application présente-t-elle ?",
+        "How many jurisprudence schools are presented in the app?",
+        "¿Cuántas escuelas jurídicas presenta la aplicación?",
+        "سبع مدارس: الحنفية والمالكية والشافعية والحنبلية والجعفرية والإباضية والزيدية.",
+        "Sept écoles : Hanafite, Malikite, Chafiite, Hanbalite, Jaafarite, Ibadite et Zaydite.",
+        "Seven: Hanafi, Maliki, Shafi'i, Hanbali, Ja'fari, Ibadi, and Zaydi.",
+        "Siete: Hanafí, Malikí, Shafi'í, Hanbalí, Ya'farí, Ibadí y Zaidí.",
+        "دليل المذاهب السبعة في التطبيق", "Comparative Fiqh Catalog"
+    ),
+    FlashCardEntry(
+        "ما المدينة التي تأسس فيها جامع القرويين عام ٨٥٩ م؟",
+        "Dans quelle ville fut fondée Al-Qarawiyyin en 859 ?",
+        "In which city was Al-Qarawiyyin founded in 859 CE?",
+        "¿En qué ciudad se fundó Al-Qarawiyyin en 859 d. C.?",
+        "مدينة فاس في المغرب الكبير، ويُعد من أقدم مراكز العلم التاريخية.",
+        "Fès (Maghreb), l'un des plus anciens centres historiques du savoir.",
+        "Fes (Maghreb), one of the oldest historic centers of learning.",
+        "Fez (Magreb), uno de los centros históricos del saber más antiguos.",
+        "التاريخ الإسلامي الموثّق (٨٥٩ م)", "Documented History (859 CE)"
+    ),
 )
 
 private val verifiedQuiz = listOf(
@@ -409,6 +442,30 @@ private val verifiedQuiz = listOf(
         2,
         "صحيح البخاري ١٩٩١", "Sahih Al-Bukhari 1991"
     ),
+    QuizQuestion(
+        "ما المقصود بـ «المتن» في علم مصطلح الحديث؟",
+        "Que désigne le « Matn » en sciences du hadith ?",
+        "What does 'Matn' mean in Hadith sciences?",
+        "¿Qué significa «Matn» en las ciencias del hadiz?",
+        listOf("اسم الراوي فقط", "سلسلة الرواة", "نص الحديث المروي", "رقم الكتاب"),
+        listOf("Le nom du rapporteur", "La chaîne de transmission", "Le texte du hadith rapporté", "Le numéro du livre"),
+        listOf("The narrator's name", "The chain of narrators", "The text of the hadith", "The book number"),
+        listOf("El nombre del narrador", "La cadena de transmisores", "El texto del hadiz", "El número del libro"),
+        2,
+        "مصطلح الحديث الكلاسيكي", "Classical Hadith Sciences"
+    ),
+    QuizQuestion(
+        "كم منطقة من التراث الإسلامي العالمي يوثقها التطبيق بهيكل موحد؟",
+        "Combien de régions du patrimoine islamique mondial sont couvertes dans l'application ?",
+        "How many global Islamic heritage regions are documented in the app?",
+        "¿Cuántas regiones del patrimonio islámico mundial cubre la app?",
+        listOf("٥ مناطق", "١٠ مناطق", "١٥ منطقة", "٢٠ منطقة"),
+        listOf("5 régions", "10 régions", "15 régions", "20 régions"),
+        listOf("5 regions", "10 regions", "15 regions", "20 regions"),
+        listOf("5 regiones", "10 regiones", "15 regiones", "20 regiones"),
+        3,
+        "موسوعة التراث الإسلامي العالمي في التطبيق", "World Heritage Catalog (20 regions)"
+    ),
 )
 
 @Composable
@@ -417,12 +474,16 @@ fun LearningScreen(
     settings: UserSettings,
     memorization: List<MemorizationProgressEntity>,
     onOpenMemorization: () -> Unit,
+    onOpenQuran: () -> Unit = {},
+    onOpenLibrary: () -> Unit = {},
+    onOpenEncyclopedia: () -> Unit = {},
     onBack: () -> Unit,
 ) {
     BackHandler { onBack() }
     val lang = settings.language
     val arabicDigits = settings.useArabicIndicNumerals
-    var tabIndex by remember { mutableIntStateOf(0) }
+    var tabIndex by remember { mutableIntStateOf(6) } // Default to the 16 Domains overview in LOT 9
+    var expandedDomainId by remember { mutableStateOf<String?>("quran") }
     var levelFilter by remember { mutableStateOf("Tous") }
     var flashcardIdx by remember { mutableIntStateOf(0) }
     var flashcardFlipped by remember { mutableStateOf(false) }
@@ -449,6 +510,7 @@ fun LearningScreen(
 
         val pathsCount = UniversalLibrarySearch.learningPaths.size.formatLocalized(arabicDigits)
         val madhhabCount = FiqhSchoolCatalog.schools.size.formatLocalized(arabicDigits)
+        val domainsCount = com.example.data.catalog.LearningDomainsCatalog.all16Domains.size.formatLocalized(arabicDigits)
         PrimaryScrollableTabRow(selectedTabIndex = tabIndex, edgePadding = 16.dp) {
             Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }, text = { Text(pickLang(lang, "المسارات ($pathsCount)", "Parcours ($pathsCount)", "Paths ($pathsCount)", "Rutas ($pathsCount)")) }, modifier = Modifier.testTag("learning_tab_0"))
             Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }, text = { Text(pickLang(lang, "الوضوء", "Ablutions", "Wudu", "Abluciones")) }, modifier = Modifier.testTag("learning_tab_1"))
@@ -456,6 +518,7 @@ fun LearningScreen(
             Tab(selected = tabIndex == 3, onClick = { tabIndex = 3 }, text = { Text(pickLang(lang, "البطاقات", "Fiches", "Cards", "Tarjetas")) }, modifier = Modifier.testTag("learning_tab_3"))
             Tab(selected = tabIndex == 4, onClick = { tabIndex = 4 }, text = { Text(pickLang(lang, "اختبار", "Quiz", "Quiz", "Cuestionario")) }, modifier = Modifier.testTag("learning_tab_4"))
             Tab(selected = tabIndex == 5, onClick = { tabIndex = 5 }, text = { Text(pickLang(lang, "المذاهب ($madhhabCount)", "Écoles de Fiqh ($madhhabCount)", "Fiqh Schools ($madhhabCount)", "Escuelas Fiqh ($madhhabCount)")) }, modifier = Modifier.testTag("learning_tab_5"))
+            Tab(selected = tabIndex == 6, onClick = { tabIndex = 6 }, text = { Text(pickLang(lang, "المحاور ($domainsCount)", "Domaines ($domainsCount)", "Domains ($domainsCount)", "Dominios ($domainsCount)")) }, modifier = Modifier.testTag("learning_tab_6"))
         }
 
         LazyColumn(
@@ -1008,6 +1071,20 @@ fun LearningScreen(
                             }
                         }
                     }
+                }
+
+                6 -> {
+                    learningDomainsItems(
+                        viewModel = viewModel,
+                        settings = settings,
+                        quizTotalCount = verifiedQuiz.size,
+                        expandedDomainId = expandedDomainId,
+                        onToggleExpand = { id -> expandedDomainId = if (expandedDomainId == id) null else id },
+                        onSelectLearningTab = { idx -> tabIndex = idx },
+                        onOpenQuran = onOpenQuran,
+                        onOpenLibrary = onOpenLibrary,
+                        onOpenEncyclopedia = onOpenEncyclopedia,
+                    )
                 }
             }
         }
