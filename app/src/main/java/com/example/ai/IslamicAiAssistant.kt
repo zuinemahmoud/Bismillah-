@@ -36,6 +36,8 @@ data class AiChatMessage(
     val text: String,
     val sources: List<AiSourceCitation> = emptyList(),
     val providerUsed: String? = null,
+    val profileId: String? = null,
+    val generatedDate: String? = null,
     val timestamp: Long = System.currentTimeMillis(),
 )
 
@@ -96,6 +98,7 @@ class IslamicAiAssistant(
         primary: Pair<AiProviderProfile, String>?,
         backup: Pair<AiProviderProfile, String>?,
         autoFailover: Boolean,
+        systemPromptOverride: String? = null,
         onChunk: (String) -> Unit,
     ): AiReplyResult {
         val active = primary ?: throw AiProviderException(
@@ -113,6 +116,7 @@ class IslamicAiAssistant(
             primaryApiKey = active.second,
             fallbackProfile = fallbackProfile,
             fallbackApiKey = backup?.second.orEmpty(),
+            systemPromptOverride = systemPromptOverride,
             onChunk = onChunk,
         )
     }
@@ -126,8 +130,10 @@ class IslamicAiAssistant(
         primaryApiKey: String,
         fallbackProfile: AiProviderProfile,
         fallbackApiKey: String,
+        systemPromptOverride: String? = null,
         onChunk: (String) -> Unit,
     ): AiReplyResult {
+        val activeSysPrompt = systemPromptOverride?.takeIf { it.isNotBlank() } ?: systemPromptText
         val prompt = if (contextSnippet.isNotBlank()) {
             "UI language: ${lang.nativeName}\nRelevant verified local database excerpts:\n$contextSnippet\n\nUser question:\n$question"
         } else {
@@ -143,12 +149,12 @@ class IslamicAiAssistant(
 
         // If primary is disabled but fallback is enabled, use fallback directly
         if (!primaryProfile.enabled) {
-            val text = executeProfile(fallbackProfile, fallbackApiKey, history, prompt, onChunk)
+            val text = executeProfile(fallbackProfile, fallbackApiKey, history, prompt, activeSysPrompt, onChunk)
             return AiReplyResult(text, labelFor(fallbackProfile), didFailover = false)
         }
 
         try {
-            val text = executeProfile(primaryProfile, primaryApiKey, history, prompt, onChunk)
+            val text = executeProfile(primaryProfile, primaryApiKey, history, prompt, activeSysPrompt, onChunk)
             return AiReplyResult(text, labelFor(primaryProfile), didFailover = false)
         } catch (e: CancellationException) {
             throw e
@@ -158,7 +164,7 @@ class IslamicAiAssistant(
                 throw e
             }
             Log.w(TAG, "Primary AI provider failed transiently (${e.message}); failing over to backup")
-            val text = executeProfile(fallbackProfile, fallbackApiKey, history, prompt, onChunk)
+            val text = executeProfile(fallbackProfile, fallbackApiKey, history, prompt, activeSysPrompt, onChunk)
             return AiReplyResult(text, "${labelFor(fallbackProfile)} (secours)", didFailover = true)
         }
     }
@@ -168,13 +174,14 @@ class IslamicAiAssistant(
         apiKey: String,
         history: List<AiChatMessage>,
         userPrompt: String,
+        activeSystemPrompt: String,
         onChunk: (String) -> Unit,
     ): String {
         return when (profile.type) {
             AiProviderType.OPENAI_COMPATIBLE -> openAiClient.chat(
                 profile = profile,
                 apiKey = apiKey,
-                systemPrompt = systemPromptText,
+                systemPrompt = activeSystemPrompt,
                 history = history,
                 userPrompt = userPrompt,
                 onChunk = onChunk,
@@ -182,7 +189,7 @@ class IslamicAiAssistant(
             AiProviderType.GEMINI_NATIVE -> geminiClient.chat(
                 profile = profile,
                 apiKey = apiKey,
-                systemPrompt = systemPromptText,
+                systemPrompt = activeSystemPrompt,
                 history = history,
                 userPrompt = userPrompt,
                 onChunk = onChunk,

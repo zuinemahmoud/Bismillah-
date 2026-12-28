@@ -410,6 +410,18 @@ fun AssistantScreen(
                         Text(pickLang(settings.language, "إعدادات المساعد", "Configurer l'IA", "AI Settings", "Ajustes de IA"), maxLines = 1)
                     }
                 }
+                // LOT 8: 8 Assistant Profiles (educational aids, never religious authorities)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    items(com.example.ai.AlFaqihProfile.entries, key = { it.id }) { prof ->
+                        FilterChip(
+                            selected = settings.aiProfileId == prof.id,
+                            onClick = { viewModel.setAlFaqihPreferences(profileId = prof.id) },
+                            shape = RoundedCornerShape(6.dp),
+                            label = { Text(prof.title(settings.language)) },
+                            modifier = Modifier.testTag("faqih_profile_${prof.id}")
+                        )
+                    }
+                }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     item {
                         FilterChip(
@@ -530,12 +542,42 @@ fun AssistantScreen(
                             border = if (msg.isUser) null else BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.fillMaxWidth(0.92f)
                         ) {
-                            Text(
-                                text = formatLocalizedDigits(msg.text, settings.useArabicIndicNumerals),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (msg.isUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(14.dp)
-                            )
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (!msg.isUser) {
+                                    val prof = com.example.ai.AlFaqihProfile.fromId(msg.profileId ?: settings.aiProfileId)
+                                    val datePart = msg.generatedDate?.let { " · " + formatLocalizedDigits(it, settings.useArabicIndicNumerals) }.orEmpty()
+                                    Text(
+                                        text = pickLang(
+                                            settings.language,
+                                            "خلاصة ذكاء اصطناعي (${prof.titleAr})$datePart — ليست فتوى",
+                                            "Synthèse IA (${prof.titleFr})$datePart — pas une fatwa",
+                                            "AI synthesis (${prof.titleEn})$datePart — not a fatwa",
+                                            "Síntesis IA (${prof.titleEs})$datePart — no es fatwa"
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.secondary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                Text(
+                                    text = formatLocalizedDigits(msg.text, settings.useArabicIndicNumerals),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (msg.isUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                )
+                                if (!msg.isUser && msg.sources.isEmpty()) {
+                                    Text(
+                                        text = pickLang(
+                                            settings.language,
+                                            "تنبيه: لم تُرفق مقتطفات محلية موثقة بهذا الرد — تحقق من المراجع قبل الاعتماد عليها.",
+                                            "Point non vérifié : aucun extrait local vérifié n'a été joint à cette réponse.",
+                                            "Unverified note: no verified local excerpt was attached to this reply.",
+                                            "Punto no verificado: no se adjuntó ningún extracto local verificado."
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
                         }
                         if (!msg.isUser) {
                             Row(
@@ -797,80 +839,14 @@ fun AssistantScreen(
     }
 
     if (showVoiceDialog) {
-        AlertDialog(
-            onDismissRequest = { showVoiceDialog = false },
-            title = { Text(pickLang(settings.language, "إعدادات الصوت العربي", "Voix arabe (TTS)", "Arabic Voice (TTS)", "Voz árabe")) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (availableVoices.isEmpty()) {
-                        Text(
-                            text = pickLang(
-                                settings.language,
-                                "لم يبلغ النظام عن أصوات عربية مثبتة حاليًا. يمكنك تثبيت حزمة الصوت العربي من إعدادات النظام.",
-                                "Aucune voix arabe installée détectée sur cet appareil. Installez un pack vocal arabe dans les paramètres Android TTS.",
-                                "No Arabic TTS voices reported by this device yet. Install an Arabic voice pack in Android TTS settings.",
-                                "No se detectaron voces árabes instaladas. Instala un paquete de voz árabe en los ajustes del sistema."
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        availableVoices.take(6).forEach { v ->
-                            FilterChip(
-                                selected = selectedVoiceName == v.name,
-                                onClick = {
-                                    speech.selectVoice(v.name)
-                                    viewModel.setTtsPreferences(v.name, speechRate)
-                                },
-                                shape = RoundedCornerShape(6.dp),
-                                modifier = Modifier.minimumInteractiveComponentSize(),
-                                label = {
-                                    Text(
-                                        (if (v.likelyMale) "♂ " else "") + v.displayLabel,
-                                        maxLines = 1
-                                    )
-                                }
-                            )
-                        }
-                    }
-                    Text(
-                        text = formatLocalizedDigits(
-                            pickLang(
-                                settings.language,
-                                "سرعة القراءة: ${"%.2f".format(speechRate)}×",
-                                "Vitesse : ${"%.2f".format(speechRate)}×",
-                                "Speed: ${"%.2f".format(speechRate)}×",
-                                "Velocidad: ${"%.2f".format(speechRate)}×"
-                            ),
-                            settings.useArabicIndicNumerals
-                        ),
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                    Slider(
-                        value = speechRate,
-                        onValueChange = {
-                            speech.setSpeechRate(it)
-                            viewModel.setTtsPreferences(selectedVoiceName, it)
-                        },
-                        valueRange = 0.6f..1.4f
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            speech.speakArabic("السَّلَامُ عَلَيْكُمْ، أَنَا الفَقِيهُ، مُسَاعِدُكَ التَّوْثِيقِيُّ فِي بِسْمِ اللَّهِ.")
-                        },
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(pickLang(settings.language, "تجربة الصوت", "Tester la voix", "Test voice", "Probar voz"))
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showVoiceDialog = false }) {
-                    Text(pickLang(settings.language, "تم", "Fermer", "Done", "Listo"))
-                }
-            }
+        AlFaqihStudioDialog(
+            viewModel = viewModel,
+            settings = settings,
+            speech = speech,
+            availableVoices = availableVoices,
+            selectedVoiceName = selectedVoiceName,
+            speechRate = speechRate,
+            onDismiss = { showVoiceDialog = false }
         )
     }
 }

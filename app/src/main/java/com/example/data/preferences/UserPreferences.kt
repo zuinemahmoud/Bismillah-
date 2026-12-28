@@ -248,6 +248,14 @@ data class UserSettings(
     val lastAudioSurah: Int = 0,
     val lastAudioReciterId: String = "",
     val lastAudioPositionMs: Long = 0L,
+    // LOT 8: Al-Faqih profiles, personality, tone, depth & verified Gemini TTS/STT config
+    val aiProfileId: String = "faqih",
+    val aiPersonality: String = "calm",
+    val aiTone: String = "neutral",
+    val aiDepth: String = "standard",
+    val geminiTtsModel: String = "gemini-3.8-flash-tts",
+    val geminiSttModel: String = "gemini-transcribe-live-1",
+    val geminiVoiceName: String = "Charon",
 ) {
     fun adhanModeFor(prayer: com.example.domain.PrayerName): String = when (prayer) {
         com.example.domain.PrayerName.FAJR -> adhanModeFajr
@@ -472,6 +480,13 @@ class UserPreferencesRepository(private val context: Context) {
         val LAST_AUDIO_SURAH = intPreferencesKey("l7_last_audio_surah")
         val LAST_AUDIO_RECITER_ID = stringPreferencesKey("l7_last_audio_reciter_id")
         val LAST_AUDIO_POSITION_MS = longPreferencesKey("l7_last_audio_position_ms")
+        val AI_PROFILE_ID = stringPreferencesKey("l8_ai_profile_id")
+        val AI_PERSONALITY = stringPreferencesKey("l8_ai_personality")
+        val AI_TONE = stringPreferencesKey("l8_ai_tone")
+        val AI_DEPTH = stringPreferencesKey("l8_ai_depth")
+        val GEMINI_TTS_MODEL = stringPreferencesKey("l8_gemini_tts_model")
+        val GEMINI_STT_MODEL = stringPreferencesKey("l8_gemini_stt_model")
+        val GEMINI_VOICE_NAME = stringPreferencesKey("l8_gemini_voice_name")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { p ->
@@ -706,6 +721,13 @@ class UserPreferencesRepository(private val context: Context) {
             lastAudioSurah = p[Keys.LAST_AUDIO_SURAH] ?: 0,
             lastAudioReciterId = p[Keys.LAST_AUDIO_RECITER_ID] ?: "",
             lastAudioPositionMs = p[Keys.LAST_AUDIO_POSITION_MS] ?: 0L,
+            aiProfileId = p[Keys.AI_PROFILE_ID] ?: "faqih",
+            aiPersonality = p[Keys.AI_PERSONALITY] ?: "calm",
+            aiTone = p[Keys.AI_TONE] ?: "neutral",
+            aiDepth = p[Keys.AI_DEPTH] ?: "standard",
+            geminiTtsModel = p[Keys.GEMINI_TTS_MODEL] ?: "gemini-3.8-flash-tts",
+            geminiSttModel = p[Keys.GEMINI_STT_MODEL] ?: "gemini-transcribe-live-1",
+            geminiVoiceName = p[Keys.GEMINI_VOICE_NAME] ?: "Charon",
         )
     }
 
@@ -1074,6 +1096,23 @@ class UserPreferencesRepository(private val context: Context) {
         it[Keys.LAST_AUDIO_RECITER_ID] = reciterId
         it[Keys.LAST_AUDIO_POSITION_MS] = positionMs.coerceAtLeast(0L)
     }
+    suspend fun setAlFaqihPreferences(
+        profileId: String? = null,
+        personality: String? = null,
+        tone: String? = null,
+        depth: String? = null,
+        ttsModel: String? = null,
+        sttModel: String? = null,
+        voiceName: String? = null,
+    ) = context.dataStore.edit { p ->
+        profileId?.let { p[Keys.AI_PROFILE_ID] = it }
+        personality?.let { p[Keys.AI_PERSONALITY] = it }
+        tone?.let { p[Keys.AI_TONE] = it }
+        depth?.let { p[Keys.AI_DEPTH] = it }
+        ttsModel?.let { p[Keys.GEMINI_TTS_MODEL] = it }
+        sttModel?.let { p[Keys.GEMINI_STT_MODEL] = it }
+        voiceName?.let { p[Keys.GEMINI_VOICE_NAME] = it }
+    }
     suspend fun setActiveRiwaya(riwayaId: String) = context.dataStore.edit { it[Keys.ACTIVE_RIWAYA] = riwayaId }
     suspend fun setReaderOrientation(mode: String) = context.dataStore.edit { it[Keys.READER_ORIENTATION] = mode }
     suspend fun setHadithIncludeTranslations(include: Boolean) = context.dataStore.edit { it[Keys.HADITH_INCLUDE_TR] = include }
@@ -1368,6 +1407,10 @@ class UserPreferencesRepository(private val context: Context) {
             prefs[Keys.FAVORITE_DHIKR_IDS] = p.optString("favoriteDhikrIds", "")
         }
         if (p.has("audioPlaylistsJson")) prefs[Keys.AUDIO_PLAYLISTS_JSON] = p.optString("audioPlaylistsJson", "")
+        if (p.has("aiProfileId")) prefs[Keys.AI_PROFILE_ID] = p.optString("aiProfileId", "faqih")
+        if (p.has("aiPersonality")) prefs[Keys.AI_PERSONALITY] = p.optString("aiPersonality", "calm")
+        if (p.has("aiTone")) prefs[Keys.AI_TONE] = p.optString("aiTone", "neutral")
+        if (p.has("aiDepth")) prefs[Keys.AI_DEPTH] = p.optString("aiDepth", "standard")
     }
 
     companion object {

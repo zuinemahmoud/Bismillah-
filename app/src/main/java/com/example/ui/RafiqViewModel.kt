@@ -1193,6 +1193,14 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 val s = settings.value
+                val activeProfile = com.example.ai.AlFaqihProfile.fromId(s.aiProfileId)
+                val systemPromptOverride = com.example.ai.AlFaqihCatalog.buildSystemPrompt(
+                    profile = activeProfile,
+                    personality = com.example.ai.AiPersonality.fromId(s.aiPersonality),
+                    tone = com.example.ai.AiTone.fromId(s.aiTone),
+                    depth = com.example.ai.AiDepth.fromId(s.aiDepth),
+                    madhhabId = s.selectedMadhhabId,
+                )
                 val connections = com.example.data.preferences.UserPreferencesRepository.resolveAiConnections(s)
                     .filter { it.enabled }
 
@@ -1208,6 +1216,7 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                         primary = active to apiKeyStore.getApiKey(active.slot),
                         backup = backup?.let { it to apiKeyStore.getApiKey(it.slot) },
                         autoFailover = s.aiAutoFailover,
+                        systemPromptOverride = systemPromptOverride,
                         onChunk = { partial -> _aiState.value = AiUiState.Streaming(partial) }
                     )
                 } else {
@@ -1224,11 +1233,18 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                         primaryApiKey = primaryKey,
                         fallbackProfile = fallbackProfile,
                         fallbackApiKey = fallbackKey,
+                        systemPromptOverride = systemPromptOverride,
                         onChunk = { partial -> _aiState.value = AiUiState.Streaming(partial) }
                     )
                 }
                 val l = s.language
                 if (result.text.isNotBlank()) {
+                    val cal = java.util.Calendar.getInstance()
+                    val todayIso = "%04d-%02d-%02d".format(
+                        cal.get(java.util.Calendar.YEAR),
+                        cal.get(java.util.Calendar.MONTH) + 1,
+                        cal.get(java.util.Calendar.DAY_OF_MONTH),
+                    )
                     _chatMessages.update {
                         it + AiChatMessage(
                             id = UUID.randomUUID().toString(),
@@ -1236,6 +1252,8 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                             text = result.text,
                             sources = citations.distinctBy { c -> c.label },
                             providerUsed = result.providerUsed,
+                            profileId = activeProfile.id,
+                            generatedDate = todayIso,
                         )
                     }
                     _aiState.value = AiUiState.Idle
@@ -1965,6 +1983,17 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
             surahNumber = surahNumber,
         )
         prefs.saveAudioPlaylistsJson(next)
+    }
+    fun setAlFaqihPreferences(
+        profileId: String? = null,
+        personality: String? = null,
+        tone: String? = null,
+        depth: String? = null,
+        ttsModel: String? = null,
+        sttModel: String? = null,
+        voiceName: String? = null,
+    ) = viewModelScope.launch {
+        prefs.setAlFaqihPreferences(profileId, personality, tone, depth, ttsModel, sttModel, voiceName)
     }
     fun clearPersonalData() = viewModelScope.launch {
         repo.clearPersonalData()
