@@ -23,29 +23,43 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.catalog.AudioPlaylistCodec
 import com.example.data.catalog.IslamicCatalog
 import com.example.data.catalog.QuranCatalog
 import com.example.data.preferences.UserSettings
@@ -111,6 +125,42 @@ fun AudioPlayerContent(
     val currentSurah = QuranCatalog.surahByNumber(if (audioState.surahNumber > 0) audioState.surahNumber else settings.lastSurah)
         ?: QuranCatalog.allSurahs.first()
     val fmt: (String) -> String = { raw -> formatLocalizedDigits(raw, arabicDigits) }
+    val playlists = remember(settings.audioPlaylistsJson) { AudioPlaylistCodec.decode(settings.audioPlaylistsJson) }
+    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var newPlaylistName by remember { mutableStateOf("") }
+
+    if (showCreatePlaylistDialog) {
+        AlertDialog(
+            onDismissRequest = { showCreatePlaylistDialog = false },
+            title = { Text(pickLang(lang, "قائمة تشغيل جديدة", "Nouvelle liste de lecture", "New playlist", "Nueva lista")) },
+            text = {
+                OutlinedTextField(
+                    value = newPlaylistName,
+                    onValueChange = { newPlaylistName = it },
+                    singleLine = true,
+                    label = { Text(pickLang(lang, "اسم القائمة", "Nom de la liste", "Playlist name", "Nombre")) },
+                    modifier = Modifier.fillMaxWidth().testTag("audio_playlist_name_input")
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (newPlaylistName.isNotBlank()) {
+                            viewModel.createAudioPlaylist(newPlaylistName, listOf(currentSurah.number))
+                            newPlaylistName = ""
+                            showCreatePlaylistDialog = false
+                        }
+                    },
+                    modifier = Modifier.testTag("audio_playlist_save_btn")
+                ) { Text(pickLang(lang, "حفظ", "Créer", "Create", "Crear")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreatePlaylistDialog = false }) {
+                    Text(pickLang(lang, "إلغاء", "Annuler", "Cancel", "Cancelar"))
+                }
+            }
+        )
+    }
 
     LazyColumn(
         modifier = modifier
@@ -283,8 +333,8 @@ fun AudioPlayerContent(
         // Playback speed & Sleep timer
         item {
             Text(s.playbackSpeed, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(0.75f, 1.0f, 1.25f, 1.5f).forEach { spd ->
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)) { spd ->
                     FilterChip(
                         selected = settings.playbackSpeed == spd,
                         onClick = { viewModel.setPlaybackSpeed(spd) },
@@ -303,19 +353,159 @@ fun AudioPlayerContent(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    0 to pickLang(lang, "إيقاف", "Arrêt", "Off", "Apagado"),
-                    10 to fmt(pickLang(lang, "10 د", "10m", "10m", "10m")),
-                    20 to fmt(pickLang(lang, "20 د", "20m", "20m", "20m")),
-                    30 to fmt(pickLang(lang, "30 د", "30m", "30m", "30m"))
-                ).forEach { (min, label) ->
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(
+                    listOf(
+                        0 to pickLang(lang, "إيقاف", "Arrêt", "Off", "Apagado"),
+                        10 to fmt(pickLang(lang, "10 د", "10m", "10m", "10m")),
+                        20 to fmt(pickLang(lang, "20 د", "20m", "20m", "20m")),
+                        30 to fmt(pickLang(lang, "30 د", "30m", "30m", "30m")),
+                        45 to fmt(pickLang(lang, "45 د", "45m", "45m", "45m")),
+                        60 to fmt(pickLang(lang, "60 د", "60m", "60m", "60m")),
+                    )
+                ) { (min, label) ->
                     FilterChip(
                         selected = (min == 0 && audioState.sleepTimerRemainingSec == 0) ||
                             (min > 0 && audioState.sleepTimerRemainingSec in ((min - 1) * 60 + 1)..(min * 60)),
                         onClick = { viewModel.audio.setSleepTimer(min) },
                         label = { Text(label) }
                     )
+                }
+            }
+        }
+
+        // LOT 7: Listening resume & custom surah playlists
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Filled.QueueMusic, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text(
+                                pickLang(lang, "المتابعة وقوائم الاستماع", "Reprise & listes d'écoute", "Resume & playlists", "Reanudar y listas"),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        IconButton(
+                            onClick = { showCreatePlaylistDialog = true },
+                            modifier = Modifier.testTag("audio_add_playlist_btn")
+                        ) {
+                            Icon(
+                                Icons.Filled.Add,
+                                contentDescription = pickLang(lang, "إنشاء قائمة", "Créer une liste", "Create playlist", "Crear lista")
+                            )
+                        }
+                    }
+
+                    if (settings.lastAudioSurah in 1..114) {
+                        val lastSurahMeta = QuranCatalog.surahByNumber(settings.lastAudioSurah)
+                        val lastName = if (lang == AppLanguage.AR) lastSurahMeta?.nameArabic ?: "" else lastSurahMeta?.nameLatin ?: ""
+                        val posText = fmt(AudioPlaylistCodec.formatPosition(settings.lastAudioPositionMs))
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().testTag("audio_resume_card"),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.Filled.History, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Column {
+                                        Text(
+                                            pickLang(lang, "متابعة: $lastName", "Reprendre : $lastName", "Resume: $lastName", "Reanudar: $lastName"),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            posText,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                TextButton(onClick = { viewModel.resumeLastAudio() }) {
+                                    Text(pickLang(lang, "استماع", "Lire", "Play", "Oír"))
+                                }
+                            }
+                        }
+                    }
+
+                    if (audioState.surahNumber in 1..114 && !audioState.isRadio && !audioState.isPodcast) {
+                        OutlinedButton(
+                            onClick = { viewModel.saveAudioResume(audioState.surahNumber, audioState.reciterId, audioState.positionMs) },
+                            modifier = Modifier.fillMaxWidth().testTag("audio_save_pos_btn")
+                        ) {
+                            Icon(Icons.Filled.Bookmark, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(pickLang(lang, "حفظ موضع الاستماع الحالي", "Mémoriser la position actuelle", "Bookmark current position", "Guardar posición actual"))
+                        }
+                    }
+
+                    Text(
+                        pickLang(lang, "قوائم مقترحة", "Sélections rapides", "Quick selections", "Selecciones rápidas"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(AudioPlaylistCodec.presets, key = { it.id }) { preset ->
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    viewModel.audio.playSurahPlaylist(preset.title(lang), preset.surahs, settings.activeReciterId)
+                                },
+                                label = { Text(preset.title(lang)) },
+                                modifier = Modifier.testTag("audio_preset_${preset.id}")
+                            )
+                        }
+                    }
+
+                    if (playlists.isNotEmpty()) {
+                        playlists.forEach { pl ->
+                            val hasCurrent = currentSurah.number in pl.surahs
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(pl.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        fmt(pickLang(lang, "${pl.surahs.size} سورة", "${pl.surahs.size} sourate(s)", "${pl.surahs.size} surah(s)", "${pl.surahs.size} sura(s)")),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Row {
+                                    IconButton(onClick = { viewModel.toggleSurahInAudioPlaylist(pl.id, currentSurah.number) }) {
+                                        Icon(
+                                            imageVector = if (hasCurrent) Icons.Filled.CheckCircle else Icons.Filled.Add,
+                                            contentDescription = pickLang(lang, "إضافة/إزالة السورة الحالية", "Ajouter/Retirer sourate actuelle", "Toggle current surah", "Alternar sura actual"),
+                                            tint = if (hasCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    IconButton(onClick = { viewModel.audio.playSurahPlaylist(pl.name, pl.surahs, settings.activeReciterId) }) {
+                                        Icon(Icons.Filled.PlayArrow, contentDescription = pickLang(lang, "تشغيل القائمة", "Lire la liste", "Play playlist", "Reproducir"))
+                                    }
+                                    IconButton(onClick = { viewModel.deleteAudioPlaylist(pl.id) }) {
+                                        Icon(Icons.Filled.DeleteOutline, contentDescription = pickLang(lang, "حذف القائمة", "Supprimer", "Delete", "Eliminar"))
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

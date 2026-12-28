@@ -54,10 +54,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.content.Intent
+import androidx.core.net.toUri
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.example.data.catalog.HadithCatalog
 import com.example.data.catalog.IslamicCatalog
 import com.example.data.catalog.QuranCatalog
 import com.example.data.catalog.RiwayaCatalog
+import com.example.data.catalog.SourceLicenseRegistry
 import com.example.data.local.DownloadItemEntity
 import com.example.i18n.AppLanguage
 import com.example.data.preferences.UserSettings
@@ -484,6 +491,110 @@ fun DownloadsScreen(
                 }
             }
         }
+
+        // ===== LOT 7: Authorized Sources & Licenses =====
+        item {
+            AuthorizedSourcesLicensesCard(lang = lang)
+        }
+    }
+}
+
+@Composable
+private fun AuthorizedSourcesLicensesCard(lang: AppLanguage) {
+    val context = LocalContext.current
+    var expanded by remember { mutableStateOf(false) }
+    val sources = remember { SourceLicenseRegistry.lot7AuthorizedSources() }
+    Surface(
+        modifier = Modifier.fillMaxWidth().testTag("downloads_sources_card"),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text(
+                        pickLang(lang, "المصادر المعتمدة والتراخيص", "Sources autorisées & licences", "Authorized sources & licenses", "Fuentes autorizadas y licencias"),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                OutlinedButton(
+                    onClick = { expanded = !expanded },
+                    modifier = Modifier.testTag("downloads_sources_toggle")
+                ) {
+                    Text(
+                        if (expanded) pickLang(lang, "إخفاء", "Masquer", "Hide", "Ocultar")
+                        else pickLang(lang, "عرض", "Voir", "View", "Ver")
+                    )
+                }
+            }
+            Text(
+                text = SourceLicenseRegistry.redistributionPrinciple(lang.code),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (expanded) {
+                sources.forEach { src ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(src.localizedName(lang.code), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "${src.status.label(lang.code)} · ${src.accessCategory.label(lang.code)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    src.localizedLicense(lang.code),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                val flags = buildString {
+                                    append(
+                                        if (src.allowOfflineCache) pickLang(lang, "حفظ محلي متاح", "Hors ligne OK", "Offline OK", "Offline OK")
+                                        else pickLang(lang, "عبر الإنترنت فقط", "En ligne seul", "Online only", "Solo en línea")
+                                    )
+                                    append(" · ")
+                                    append(
+                                        if (src.allowRedistribution) pickLang(lang, "قابل لإعادة التوزيع", "Redistribuable", "Redistributable", "Redistribuible")
+                                        else pickLang(lang, "دون إعادة توزيع", "Non redistribuable", "Not redistributable", "No redistribuible")
+                                    )
+                                }
+                                Text(flags, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                            }
+                            if (src.officialUrl.startsWith("https://")) {
+                                IconButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, src.officialUrl.toUri()))
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.OpenInNew,
+                                        contentDescription = pickLang(lang, "فتح الرابط الرسمي", "Ouvrir la source officielle", "Open official source", "Abrir fuente oficial")
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -530,11 +641,31 @@ private fun DownloadRow(
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(formatLocalizedDigits(item.title, arabicDigits), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val metaLine = buildString {
+                        append(localizedStatus)
+                        append(" · ")
+                        append(formatLocalizedSize(item.downloadedBytes, language, arabicDigits))
+                        if (item.language.isNotBlank()) {
+                            append(" · ")
+                            append(if (language == AppLanguage.AR && item.language.equals("ar", true)) "عربي" else item.language.uppercase())
+                        }
+                        if (!item.sha256.isNullOrBlank()) {
+                            append(" · ")
+                            append(pickLang(language, "بصمة سليمة", "Intégrité OK", "Integrity OK", "Integridad OK"))
+                        }
+                    }
                     Text(
-                        "$localizedStatus · ${formatLocalizedSize(item.downloadedBytes, language, arabicDigits)}",
+                        metaLine,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (!item.sha256.isNullOrBlank() && language != AppLanguage.AR) {
+                        Text(
+                            "SHA-256 (local): ${item.sha256.take(12)}…",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
                 when (item.status) {
                     "DOWNLOADING", "QUEUED" -> {

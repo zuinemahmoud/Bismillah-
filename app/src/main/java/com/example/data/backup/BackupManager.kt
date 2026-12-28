@@ -519,6 +519,7 @@ class BackupManager(
                 put("autoIstighfarReminder", settings.autoIstighfarReminder)
                 put("istighfarHistoryJson", settings.istighfarHistoryJson)
                 put("favoriteDhikrIds", settings.favoriteDhikrIds.joinToString(","))
+                put("audioPlaylistsJson", settings.audioPlaylistsJson)
                 put("activeRiwayaId", settings.activeRiwayaId)
                 put("lastSurah", settings.lastSurah)
                 put("lastAyah", settings.lastAyah)

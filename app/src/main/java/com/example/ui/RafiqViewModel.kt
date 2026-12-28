@@ -275,6 +275,9 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                 podcastDao.updatePlaybackPosition(epId, posMs, System.currentTimeMillis())
             }
         }
+        audio.onSurahPositionUpdate = { surahNum, reciterId, posMs ->
+            saveAudioResume(surahNum, reciterId, posMs)
+        }
         viewModelScope.launch {
             repo.ensureSeeded()
             runCatching { quranAssetLoader.ensureCompleteOfflineQuran() }
@@ -1928,6 +1931,40 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
             repo.getAyah(s, a)?.let { result["quran_${s}_$a"] = it }
         }
         return result
+    }
+    fun saveAudioResume(surahNumber: Int, reciterId: String, positionMs: Long) = viewModelScope.launch {
+        if (surahNumber in 1..114) {
+            prefs.saveAudioResume(surahNumber, reciterId, positionMs)
+        }
+    }
+    fun resumeLastAudio() {
+        val s = settings.value
+        if (s.lastAudioSurah !in 1..114) return
+        val reciterId = s.lastAudioReciterId.ifBlank { s.activeReciterId }
+        audio.playSurahAtPosition(s.lastAudioSurah, reciterId, s.lastAudioPositionMs)
+    }
+    fun createAudioPlaylist(name: String, initialSurahs: List<Int> = emptyList()) = viewModelScope.launch {
+        val next = com.example.data.catalog.AudioPlaylistCodec.createPlaylist(
+            rawJson = settings.value.audioPlaylistsJson,
+            name = name,
+            initialSurahs = initialSurahs,
+        )
+        prefs.saveAudioPlaylistsJson(next)
+    }
+    fun deleteAudioPlaylist(playlistId: String) = viewModelScope.launch {
+        val next = com.example.data.catalog.AudioPlaylistCodec.deletePlaylist(
+            rawJson = settings.value.audioPlaylistsJson,
+            playlistId = playlistId,
+        )
+        prefs.saveAudioPlaylistsJson(next)
+    }
+    fun toggleSurahInAudioPlaylist(playlistId: String, surahNumber: Int) = viewModelScope.launch {
+        val next = com.example.data.catalog.AudioPlaylistCodec.toggleSurah(
+            rawJson = settings.value.audioPlaylistsJson,
+            playlistId = playlistId,
+            surahNumber = surahNumber,
+        )
+        prefs.saveAudioPlaylistsJson(next)
     }
     fun clearPersonalData() = viewModelScope.launch {
         repo.clearPersonalData()

@@ -100,6 +100,10 @@ data class ProviderEntry(
             "warattil" -> "مرجع مبسط لقراءة القرآن الكريم"
             "mihrab_hq" -> "مرجع معماري (للاطلاع المفهومي فقط)"
             "quranhub_android" -> "مرجع مفاهيمي لتنظيم المصحف (دون نسخ شيفرة)"
+            "audio_quran_com" -> "خادم التلاوات الرسمي لموقع القرآن الكريم"
+            "muslimcentral_com" -> "منصة المحاضرات والدروس الصوتية (مسلم سنترال)"
+            "haramain_com" -> "أرشيف تسجيلات الحرمين الشريفين"
+            "muwatta_audio" -> "دروس وتسجيلات صوتية لموقع الموطأ"
             else -> "مصدر إسلامي موثق"
         }
     } else {
@@ -455,6 +459,62 @@ object SourceLicenseRegistry {
             allowRedistribution = false,
             technicalNotes = "Parseur XML RSS 2.0 protégé XXE + HTTPS obligatoire + téléchargement WorkManager."
         ),
+        ProviderEntry(
+            id = "audio_quran_com",
+            name = "Audio.Quran.com (Quran Foundation CDN)",
+            officialUrl = "https://audio.quran.com/",
+            domain = "audio",
+            languages = "Arabe (récitateurs & riwayat officiels)",
+            accessCategory = AccessCategory.API_GRATUITE,
+            status = ProviderStatus.VALIDE,
+            license = "Droits distincts par récitateur/éditeur — écoute personnelle uniquement ; gratuit ≠ redistribuable.",
+            allowOfflineCache = true,
+            allowRedistribution = false,
+            technicalNotes = "Catalogue audio officiel associé à quran.com ; mise en cache locale privée sur demande explicite.",
+            lastVerifiedDate = "2026-12-27",
+        ),
+        ProviderEntry(
+            id = "muslimcentral_com",
+            name = "Muslim Central (Lectures & Khutbas)",
+            officialUrl = "https://muslimcentral.com/",
+            domain = "podcast",
+            languages = "EN / AR (intervenants internationaux)",
+            accessCategory = AccessCategory.CONSULTATION_EN_LIGNE,
+            status = ProviderStatus.VALIDE,
+            license = "Écoute personnelle via flux RSS officiels ; droits appartenant à chaque intervenant — pas de redistribution.",
+            allowOfflineCache = true,
+            allowRedistribution = false,
+            technicalNotes = "Flux RSS officiels distincts par conférencier ; aucun hébergement tiers.",
+            lastVerifiedDate = "2026-12-27",
+        ),
+        ProviderEntry(
+            id = "haramain_com",
+            name = "Haramain Recordings (haramain.com)",
+            officialUrl = "https://haramain.com/",
+            domain = "audio",
+            languages = "Arabe (Masjid al-Haram & Masjid an-Nabawi)",
+            accessCategory = AccessCategory.CONSULTATION_EN_LIGNE,
+            status = ProviderStatus.LIMITE,
+            license = "Droits d'enregistrement à vérifier par khutba/récitation ; gratuit ≠ redistribuable.",
+            allowOfflineCache = false,
+            allowRedistribution = false,
+            technicalNotes = "Référence pour les prières et khutbas des deux Saintes Mosquées ; aucun audio non licencié embarqué.",
+            lastVerifiedDate = "2026-12-27",
+        ),
+        ProviderEntry(
+            id = "muwatta_audio",
+            name = "Muwatta Audio (muwatta.com/audio)",
+            officialUrl = "https://muwatta.com/audio",
+            domain = "podcast",
+            languages = "AR / EN (cours & études classiques)",
+            accessCategory = AccessCategory.DROITS_DISTINCTS,
+            status = ProviderStatus.A_VERIFIER,
+            license = "Droits distincts par cours et conférencier — vérifier l'autorisation avant téléchargement hors ligne.",
+            allowOfflineCache = false,
+            allowRedistribution = false,
+            technicalNotes = "Référence d'enseignements classiques référencée pour consultation externe jusqu'à confirmation de licence.",
+            lastVerifiedDate = "2026-12-27",
+        ),
 
         // === RÉFÉRENCES ARCHITECTURALES OPEN SOURCE ===
         ProviderEntry(
@@ -539,4 +599,18 @@ object SourceLicenseRegistry {
 
     fun validatedProviders(): List<ProviderEntry> = providers.filter { it.status == ProviderStatus.VALIDE }
     fun byDomain(domain: String): List<ProviderEntry> = providers.filter { it.domain == domain }
+
+    val lot7AuthorizedIds: Set<String> = setOf(
+        "quran_com", "audio_quran_com", "sunnah_com", "muslimcentral_com",
+        "haramain_com", "muwatta_audio", "internet_archive_audio"
+    )
+
+    fun lot7AuthorizedSources(): List<ProviderEntry> = providers.filter { it.id in lot7AuthorizedIds }
+
+    fun redistributionPrinciple(langCode: String): String = when (langCode) {
+        "ar" -> "المجاني لا يعني قابلية إعادة التوزيع: كل مادة صوتية أو نصية تخضع لترخيص ناشرها، وبصمة التحقق المحلية تثبت سلامة الملف على الجهاز فقط لا مصدره القانوني."
+        "en" -> "Free does not mean redistributable: every recording, book, tafsir or hadith follows its publisher's license. Local SHA-256 hashes verify file integrity on disk, not redistribution rights."
+        "es" -> "Gratis no significa redistribuible: cada grabación, libro o tafsir sigue la licencia de su editor. El hash SHA-256 local solo verifica la integridad del archivo en el dispositivo."
+        else -> "Gratuit ne veut pas dire redistribuable : chaque récitation, cours, livre, tafsir ou hadith dépend de la licence de son éditeur. L'empreinte SHA-256 locale prouve l'intégrité du fichier sur l'appareil, pas les droits de redistribution."
+    }
 }

@@ -243,6 +243,11 @@ data class UserSettings(
     val istighfarHistoryJson: String = "",
     val showTransliterationInDhikr: Boolean = false,
     val autoIstighfarReminder: Boolean = false,
+    // LOT 7: Quran audio playlists & listening resume
+    val audioPlaylistsJson: String = "",
+    val lastAudioSurah: Int = 0,
+    val lastAudioReciterId: String = "",
+    val lastAudioPositionMs: Long = 0L,
 ) {
     fun adhanModeFor(prayer: com.example.domain.PrayerName): String = when (prayer) {
         com.example.domain.PrayerName.FAJR -> adhanModeFajr
@@ -463,6 +468,10 @@ class UserPreferencesRepository(private val context: Context) {
         val ISTIGHFAR_HISTORY_JSON = stringPreferencesKey("l6_istighfar_history_json")
         val SHOW_TRANSLITERATION_DHIKR = booleanPreferencesKey("l6_show_transliteration_dhikr")
         val AUTO_ISTIGHFAR_REMINDER = booleanPreferencesKey("l6_auto_istighfar_reminder")
+        val AUDIO_PLAYLISTS_JSON = stringPreferencesKey("l7_audio_playlists_json")
+        val LAST_AUDIO_SURAH = intPreferencesKey("l7_last_audio_surah")
+        val LAST_AUDIO_RECITER_ID = stringPreferencesKey("l7_last_audio_reciter_id")
+        val LAST_AUDIO_POSITION_MS = longPreferencesKey("l7_last_audio_position_ms")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { p ->
@@ -693,6 +702,10 @@ class UserPreferencesRepository(private val context: Context) {
             istighfarHistoryJson = p[Keys.ISTIGHFAR_HISTORY_JSON] ?: "",
             showTransliterationInDhikr = p[Keys.SHOW_TRANSLITERATION_DHIKR] ?: false,
             autoIstighfarReminder = p[Keys.AUTO_ISTIGHFAR_REMINDER] ?: false,
+            audioPlaylistsJson = p[Keys.AUDIO_PLAYLISTS_JSON] ?: "",
+            lastAudioSurah = p[Keys.LAST_AUDIO_SURAH] ?: 0,
+            lastAudioReciterId = p[Keys.LAST_AUDIO_RECITER_ID] ?: "",
+            lastAudioPositionMs = p[Keys.LAST_AUDIO_POSITION_MS] ?: 0L,
         )
     }
 
@@ -1053,6 +1066,14 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun clearIstighfarHistory() = context.dataStore.edit {
         it[Keys.ISTIGHFAR_HISTORY_JSON] = ""
     }
+    suspend fun saveAudioPlaylistsJson(json: String) = context.dataStore.edit {
+        it[Keys.AUDIO_PLAYLISTS_JSON] = json
+    }
+    suspend fun saveAudioResume(surahNumber: Int, reciterId: String, positionMs: Long) = context.dataStore.edit {
+        it[Keys.LAST_AUDIO_SURAH] = surahNumber.coerceIn(0, 114)
+        it[Keys.LAST_AUDIO_RECITER_ID] = reciterId
+        it[Keys.LAST_AUDIO_POSITION_MS] = positionMs.coerceAtLeast(0L)
+    }
     suspend fun setActiveRiwaya(riwayaId: String) = context.dataStore.edit { it[Keys.ACTIVE_RIWAYA] = riwayaId }
     suspend fun setReaderOrientation(mode: String) = context.dataStore.edit { it[Keys.READER_ORIENTATION] = mode }
     suspend fun setHadithIncludeTranslations(include: Boolean) = context.dataStore.edit { it[Keys.HADITH_INCLUDE_TR] = include }
@@ -1346,6 +1367,7 @@ class UserPreferencesRepository(private val context: Context) {
         if (p.has("favoriteDhikrIds")) {
             prefs[Keys.FAVORITE_DHIKR_IDS] = p.optString("favoriteDhikrIds", "")
         }
+        if (p.has("audioPlaylistsJson")) prefs[Keys.AUDIO_PLAYLISTS_JSON] = p.optString("audioPlaylistsJson", "")
     }
 
     companion object {

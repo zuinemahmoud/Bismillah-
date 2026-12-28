@@ -235,12 +235,21 @@ class AudioPlayerController(private val context: Context) {
                             lastReportedPodcastTick = now
                             onPodcastPositionUpdate?.invoke(epId, pos)
                         }
+                    } else if (!_state.value.isRadio && !_state.value.isAyahSyncMode && _state.value.surahNumber in 1..114 && pos > 1_000L) {
+                        val now = System.currentTimeMillis()
+                        if (now - lastReportedSurahTick >= 5_000L) {
+                            lastReportedSurahTick = now
+                            onSurahPositionUpdate?.invoke(_state.value.surahNumber, _state.value.reciterId, pos)
+                        }
                     }
                 }
                 delay(500L)
             }
         }
     }
+
+    var onSurahPositionUpdate: ((surahNumber: Int, reciterId: String, positionMs: Long) -> Unit)? = null
+    private var lastReportedSurahTick: Long = 0L
 
     /** Play a full Surah (uses offline local MP3 file first if downloaded & verified). */
     fun playSurah(surahNumber: Int, reciterId: String) {
@@ -292,6 +301,119 @@ class AudioPlayerController(private val context: Context) {
                 )
             }
             c.setMediaItem(item)
+            c.setPlaybackSpeed(_state.value.playbackSpeed)
+            c.prepare()
+            c.play()
+        }
+    }
+
+    /** Resume a Surah at a saved playback position (offline local MP3 first). */
+    fun playSurahAtPosition(surahNumber: Int, reciterId: String, positionMs: Long) {
+        val surah = QuranCatalog.surahByNumber(surahNumber) ?: return
+        val reciter = IslamicCatalog.reciters.find { it.id == reciterId } ?: IslamicCatalog.reciters.first()
+        val offlineFile = File(context.filesDir, "audio/${reciter.id}_$surahNumber.mp3")
+        val offlineReady = offlineFile.exists() && offlineFile.length() > 10_000L
+        val uri = if (offlineReady) Uri.fromFile(offlineFile) else reciter.surahUrl(surahNumber).toUri()
+        val label = "${surah.nameLatin} · ${surah.nameArabic}"
+        val subtitle = "${reciter.nameLatin}${if (offlineReady) " · Offline" else ""}"
+        val safePos = positionMs.coerceAtLeast(0L)
+        val extras = Bundle().apply {
+            putInt("surah", surahNumber)
+            putInt("ayah", 0)
+            putInt("global", 0)
+        }
+        val item = MediaItem.Builder()
+            .setUri(uri)
+            .setMediaId("surah_${reciter.id}_$surahNumber")
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(label)
+                    .setArtist(subtitle)
+                    .setExtras(extras)
+                    .build()
+            )
+            .build()
+
+        connectController {
+            val c = controller ?: return@connectController
+            _state.update {
+                it.copy(
+                    isRadio = false,
+                    isPodcast = false,
+                    isOffline = offlineReady,
+                    isAyahSyncMode = false,
+                    activeRadioId = null,
+                    activeEpisodeId = null,
+                    reciterId = reciter.id,
+                    surahNumber = surahNumber,
+                    currentAyahNumber = 0,
+                    globalAyahNumber = 0,
+                    positionMs = safePos,
+                    title = label,
+                    subtitle = subtitle,
+                    errorMessage = null,
+                )
+            }
+            c.setMediaItem(item, safePos)
+            c.setPlaybackSpeed(_state.value.playbackSpeed)
+            c.prepare()
+            c.play()
+        }
+    }
+
+    /** Play an ordered Quran surah playlist via Media3 queue (offline files preferred). */
+    fun playSurahPlaylist(playlistTitle: String, surahs: List<Int>, reciterId: String) {
+        val valid = com.example.data.catalog.AudioPlaylistCodec.normalizeSurahs(surahs)
+        if (valid.isEmpty()) return
+        val reciter = IslamicCatalog.reciters.find { it.id == reciterId } ?: IslamicCatalog.reciters.first()
+        val items = valid.mapNotNull { num ->
+            val surah = QuranCatalog.surahByNumber(num) ?: return@mapNotNull null
+            val offlineFile = File(context.filesDir, "audio/${reciter.id}_$num.mp3")
+            val offlineReady = offlineFile.exists() && offlineFile.length() > 10_000L
+            val uri = if (offlineReady) Uri.fromFile(offlineFile) else reciter.surahUrl(num).toUri()
+            val extras = Bundle().apply {
+                putInt("surah", num)
+                putInt("ayah", 0)
+                putInt("global", 0)
+            }
+            MediaItem.Builder()
+                .setUri(uri)
+                .setMediaId("surah_${reciter.id}_$num")
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle("${surah.nameLatin} · ${surah.nameArabic}")
+                        .setArtist("${reciter.nameLatin}${if (offlineReady) " · Offline" else ""}")
+                        .setExtras(extras)
+                        .build()
+                )
+                .build()
+        }
+        if (items.isEmpty()) return
+        val firstNum = valid.first()
+        val firstSurah = QuranCatalog.surahByNumber(firstNum) ?: return
+        val firstOffline = File(context.filesDir, "audio/${reciter.id}_$firstNum.mp3").let { it.exists() && it.length() > 10_000L }
+
+        connectController {
+            val c = controller ?: return@connectController
+            _state.update {
+                it.copy(
+                    isRadio = false,
+                    isPodcast = false,
+                    isOffline = firstOffline,
+                    isAyahSyncMode = false,
+                    activeRadioId = null,
+                    activeEpisodeId = null,
+                    reciterId = reciter.id,
+                    surahNumber = firstNum,
+                    currentAyahNumber = 0,
+                    globalAyahNumber = 0,
+                    queueCount = items.size,
+                    title = "${firstSurah.nameLatin} · ${firstSurah.nameArabic}",
+                    subtitle = "$playlistTitle · ${reciter.nameLatin}",
+                    errorMessage = null,
+                )
+            }
+            c.setMediaItems(items)
             c.setPlaybackSpeed(_state.value.playbackSpeed)
             c.prepare()
             c.play()
