@@ -16,6 +16,7 @@ import com.example.data.catalog.IslamicCatalog
 import com.example.data.preferences.UserPreferencesRepository
 import com.example.data.preferences.UserSettings
 import com.example.domain.AsrJuristic
+import com.example.domain.HighLatitudeRule
 import com.example.domain.PrayerMethod
 import com.example.domain.PrayerName
 import com.example.domain.PrayerTimeCalculator
@@ -34,9 +35,24 @@ data class ScheduledIslamicEvent(
     val triggerAtMs: Long,
 )
 
+data class AdhanDiagnosticStatus(
+    val postNotificationsGranted: Boolean,
+    val exactAlarmGranted: Boolean,
+    val ignoringBatteryOptimizations: Boolean,
+    val globalMuted: Boolean,
+    val adhanChannelEnabled: Boolean,
+    val fajrChannelEnabled: Boolean,
+    val reminderChannelEnabled: Boolean,
+    val customAudioAvailable: Boolean,
+    val customAudioName: String,
+    val muezzinId: String,
+)
+
 object PrayerAlarmScheduler {
     const val CHANNEL_ADHAN = "rafiq_adhan_channel" // preserved ID for upgrade continuity
     const val CHANNEL_FAJR = "rafiq_fajr_adhan_channel"
+    const val CHANNEL_ADHAN_VIBRATE = "bismillah_adhan_vibrate_channel"
+    const val CHANNEL_ADHAN_SILENT = "bismillah_adhan_silent_channel"
     const val CHANNEL_PRE_REMINDER = "bismillah_pre_reminder_channel"
     const val CHANNEL_ISLAMIC_EVENTS = "bismillah_islamic_events_channel"
 
@@ -47,6 +63,8 @@ object PrayerAlarmScheduler {
     const val EXTRA_CUSTOM_BODY = "extra_custom_body"
     const val EXTRA_ALERT_KIND = "extra_alert_kind" // "adhan", "pre_reminder", "event"
     const val EXTRA_SOUND_MODE = "extra_sound_mode"
+    const val EXTRA_ALERT_MODE = "extra_alert_mode" // "silent", "vibrate", "full"
+    const val EXTRA_CUSTOM_AUDIO_PATH = "extra_custom_audio_path"
     const val EXTRA_VIBRATE = "extra_vibrate"
     const val EXTRA_REMINDER_MIN = "extra_reminder_min"
 
@@ -69,6 +87,24 @@ object PrayerAlarmScheduler {
                 description = "Alerte dédiée pour la prière de l'aube (Fajr)"
                 enableVibration(true)
             }
+            val vibrateChannel = NotificationChannel(
+                CHANNEL_ADHAN_VIBRATE,
+                "Bismillah · Adhan (vibration seule)",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Alerte silencieuse avec vibration uniquement"
+                setSound(null, null)
+                enableVibration(true)
+            }
+            val silentChannel = NotificationChannel(
+                CHANNEL_ADHAN_SILENT,
+                "Bismillah · Adhan (silencieux)",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Notification discrète sans son ni vibration"
+                setSound(null, null)
+                enableVibration(false)
+            }
             val reminderChannel = NotificationChannel(
                 CHANNEL_PRE_REMINDER,
                 "Bismillah · Rappels avant prière",
@@ -85,8 +121,39 @@ object PrayerAlarmScheduler {
                 description = "Rappels Ramadan, Suhur/Iftar, Aïd, Arafat, Achoura et jeûnes recommandés"
                 enableVibration(true)
             }
-            nm.createNotificationChannels(listOf(adhanChannel, fajrChannel, reminderChannel, eventChannel))
+            nm.createNotificationChannels(
+                listOf(adhanChannel, fajrChannel, vibrateChannel, silentChannel, reminderChannel, eventChannel)
+            )
         }
+        PersistentPrayerNotificationManager.ensureChannel(context)
+    }
+
+    fun inspectAdhanDiagnostic(context: Context, settings: UserSettings): AdhanDiagnosticStatus {
+        ensureChannels(context)
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        val notificationsEnabledBySystem = nm?.areNotificationsEnabled() ?: true
+        val postGranted = notificationsEnabledBySystem &&
+            com.example.util.AndroidCompatHelper.hasNotificationPermission(context)
+
+        fun channelActive(channelId: String): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || nm == null) return postGranted
+            val ch = nm.getNotificationChannel(channelId) ?: return postGranted
+            return postGranted && ch.importance != NotificationManager.IMPORTANCE_NONE
+        }
+
+        val customOk = AdhanAudioPlayer.isCustomAudioValid(settings.customAdhanFilePath)
+        return AdhanDiagnosticStatus(
+            postNotificationsGranted = postGranted,
+            exactAlarmGranted = canScheduleExactAlarms(context),
+            ignoringBatteryOptimizations = com.example.util.AndroidCompatHelper.isIgnoringBatteryOptimizations(context),
+            globalMuted = settings.silentMode || settings.muteAllNotifications,
+            adhanChannelEnabled = channelActive(CHANNEL_ADHAN),
+            fajrChannelEnabled = channelActive(CHANNEL_FAJR),
+            reminderChannelEnabled = channelActive(CHANNEL_PRE_REMINDER),
+            customAudioAvailable = customOk,
+            customAudioName = if (customOk) settings.customAdhanDisplayName else "",
+            muezzinId = settings.muezzinId,
+        )
     }
 
     /**
@@ -255,11 +322,15 @@ object PrayerAlarmScheduler {
         for (code in 4001..4004) cancelPending(context, am, code)
         for (i in 0 until 20) cancelPending(context, am, 5000 + i)
 
-        if (settings.silentMode || settings.muteAllNotifications) return
+        if (settings.silentMode || settings.muteAllNotifications) {
+            PersistentPrayerNotificationManager.cancelNotificationAndRefresh(context)
+            return
+        }
 
         val loc = com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(settings)
         val method = PrayerMethod.fromId(settings.calculationMethodId)
         val juristic = AsrJuristic.fromId(settings.asrJuristic)
+        val highLatRule = HighLatitudeRule.fromId(settings.highLatitudeRule)
         val times = PrayerTimeCalculator.calculate(
             latitude = loc.latitude,
             longitude = loc.longitude,
@@ -271,6 +342,7 @@ object PrayerAlarmScheduler {
             maghribOffsetMin = settings.maghribOffsetMin,
             ishaOffsetMin = settings.ishaOffsetMin,
             asrJuristic = juristic,
+            highLatitudeRule = highLatRule,
         )
         val tomorrowCal = Calendar.getInstance(java.util.TimeZone.getTimeZone(loc.timeZoneId)).apply {
             add(Calendar.DAY_OF_MONTH, 1)
@@ -288,6 +360,7 @@ object PrayerAlarmScheduler {
             dateCalendar = tomorrowCal,
             computeTomorrow = false,
             asrJuristic = juristic,
+            highLatitudeRule = highLatRule,
         )
         val tomorrowByName = tomorrowTimes.listOfFive().toMap()
         val now = System.currentTimeMillis()
@@ -303,13 +376,25 @@ object PrayerAlarmScheduler {
             val targetMs = if (timeMs > now) timeMs else (tomorrowByName[name] ?: (timeMs + 86_400_000L))
 
             if (adhanForPrayer) {
+                val perPrayerMode = settings.adhanModeFor(name)
+                val effectiveSoundMode = when {
+                    perPrayerMode == "silent" || perPrayerMode == "vibrate" -> "silent"
+                    else -> settings.prayerSoundMode
+                }
+                val effectiveVibrate = when (perPrayerMode) {
+                    "silent" -> false
+                    "vibrate" -> true
+                    else -> settings.prayerVibrate
+                }
                 scheduleSingle(
                     context, am, 1000 + idx, targetMs,
                     name, name == PrayerName.FAJR && settings.fajrAdhanSpecial,
                     alertKind = "adhan",
-                    soundMode = settings.prayerSoundMode,
-                    vibrate = settings.prayerVibrate,
+                    soundMode = effectiveSoundMode,
+                    vibrate = effectiveVibrate,
                     preferExact = settings.useExactAlarms,
+                    alertMode = perPrayerMode,
+                    customAudioPath = if (perPrayerMode == "full") settings.customAdhanFilePath else "",
                 )
             }
 
@@ -450,6 +535,9 @@ object PrayerAlarmScheduler {
                 preferExact = settings.useExactAlarms,
             )
         }
+
+        // LOT 1: Sync persistent pre-prayer countdown notification & schedule boundary refresh
+        PersistentPrayerNotificationManager.syncWithSettings(context, settings, now)
     }
 
     private fun scheduleSingle(
@@ -464,6 +552,8 @@ object PrayerAlarmScheduler {
         vibrate: Boolean,
         reminderMin: Int = 0,
         preferExact: Boolean = true,
+        alertMode: String = "full",
+        customAudioPath: String = "",
     ) {
         val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
             putExtra(EXTRA_PRAYER_NAME, prayerName.name)
@@ -471,6 +561,8 @@ object PrayerAlarmScheduler {
             putExtra(EXTRA_IS_REMINDER, alertKind == "pre_reminder")
             putExtra(EXTRA_ALERT_KIND, alertKind)
             putExtra(EXTRA_SOUND_MODE, soundMode)
+            putExtra(EXTRA_ALERT_MODE, alertMode)
+            putExtra(EXTRA_CUSTOM_AUDIO_PATH, customAudioPath)
             putExtra(EXTRA_VIBRATE, vibrate)
             putExtra(EXTRA_REMINDER_MIN, reminderMin)
         }
@@ -521,6 +613,7 @@ object PrayerAlarmScheduler {
         alertKind: String = "adhan",
         soundMode: String = "default",
         vibrate: Boolean = true,
+        alertMode: String = "full",
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = androidx.core.content.ContextCompat.checkSelfPermission(
@@ -538,6 +631,8 @@ object PrayerAlarmScheduler {
         val channel = when {
             alertKind == "pre_reminder" -> CHANNEL_PRE_REMINDER
             alertKind == "event" -> CHANNEL_ISLAMIC_EVENTS
+            alertMode == "silent" -> CHANNEL_ADHAN_SILENT
+            alertMode == "vibrate" -> CHANNEL_ADHAN_VIBRATE
             isFajrSpecial -> CHANNEL_FAJR
             else -> CHANNEL_ADHAN
         }
@@ -546,20 +641,24 @@ object PrayerAlarmScheduler {
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setPriority(if (alertKind == "adhan") NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(if (alertKind == "adhan" && alertMode != "silent") NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .setContentIntent(contentPi)
 
-        when (soundMode) {
-            "silent" -> builder.setSilent(true)
-            "alarm" -> builder.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
+        when {
+            alertMode == "silent" || soundMode == "silent" -> builder.setSilent(true)
+            alertMode == "vibrate" -> {
+                builder.setSound(null)
+                builder.setVibrate(longArrayOf(0L, 280L, 180L, 280L))
+            }
+            soundMode == "alarm" -> builder.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
             else -> builder.setSound(
                 RingtoneManager.getDefaultUri(
                     if (isFajrSpecial) RingtoneManager.TYPE_ALARM else RingtoneManager.TYPE_NOTIFICATION
                 )
             )
         }
-        if (!vibrate) {
+        if (!vibrate || alertMode == "silent") {
             builder.setVibrate(longArrayOf(0L))
         }
 
@@ -573,6 +672,8 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         val alertKind = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_ALERT_KIND)
             ?: if (intent.getBooleanExtra(PrayerAlarmScheduler.EXTRA_IS_REMINDER, false)) "pre_reminder" else "adhan"
         val soundMode = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_SOUND_MODE) ?: "default"
+        val alertMode = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_ALERT_MODE) ?: "full"
+        val customAudioPath = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_CUSTOM_AUDIO_PATH).orEmpty()
         val vibrate = intent.getBooleanExtra(PrayerAlarmScheduler.EXTRA_VIBRATE, true)
 
         if (alertKind == "event") {
@@ -587,6 +688,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 alertKind = "event",
                 soundMode = soundMode,
                 vibrate = vibrate,
+                alertMode = alertMode,
             )
         } else {
             val prayer = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_PRAYER_NAME) ?: "Prayer"
@@ -603,6 +705,10 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 "Hayya 'ala as-Salah · C'est l'heure de la prière de $prayer."
             }
             val prayerIdx = PrayerName.entries.indexOfFirst { it.name == prayer }.coerceAtLeast(0)
+            val playCustomAudio = alertKind == "adhan" &&
+                alertMode == "full" &&
+                soundMode != "silent" &&
+                AdhanAudioPlayer.isCustomAudioValid(customAudioPath)
             PrayerAlarmScheduler.showNotification(
                 context = context,
                 title = title,
@@ -610,9 +716,18 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 isFajrSpecial = isFajr,
                 notificationId = (if (alertKind == "pre_reminder") 7200 else 7100) + prayerIdx,
                 alertKind = alertKind,
-                soundMode = soundMode,
+                soundMode = if (playCustomAudio) "silent" else soundMode,
                 vibrate = vibrate,
+                alertMode = alertMode,
             )
+            if (playCustomAudio) {
+                AdhanAudioPlayer.playPreviewOrAlert(
+                    context = context,
+                    customFilePath = customAudioPath,
+                    useAlarmUsage = (soundMode == "alarm" || isFajr),
+                    respectRingerMode = true,
+                )
+            }
         }
         val pending = goAsync()
         val appCtx = context.applicationContext
@@ -632,23 +747,15 @@ class BootReceiver : BroadcastReceiver() {
         if (action == Intent.ACTION_BOOT_COMPLETED ||
             action == Intent.ACTION_TIME_CHANGED ||
             action == Intent.ACTION_TIMEZONE_CHANGED ||
-            action == Intent.ACTION_DATE_CHANGED
+            action == Intent.ACTION_DATE_CHANGED ||
+            action == Intent.ACTION_MY_PACKAGE_REPLACED
         ) {
             val pending = goAsync()
             val appCtx = context.applicationContext
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     PrayerAlarmScheduler.scheduleDailyPrayers(appCtx)
-                    val appWidgetManager = android.appwidget.AppWidgetManager.getInstance(appCtx)
-                    val component = android.content.ComponentName(appCtx, com.example.widget.PrayerWidgetProvider::class.java)
-                    val ids = appWidgetManager.getAppWidgetIds(component)
-                    if (ids.isNotEmpty()) {
-                        val updateIntent = Intent(appCtx, com.example.widget.PrayerWidgetProvider::class.java).apply {
-                            this.action = android.appwidget.AppWidgetManager.ACTION_APPWIDGET_UPDATE
-                            putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-                        }
-                        appCtx.sendBroadcast(updateIntent)
-                    }
+                    com.example.widget.WidgetStyleHelper.refreshAllWidgets(appCtx)
                 } finally {
                     pending.finish()
                 }

@@ -76,7 +76,7 @@
             android:name=".service.PrayerAlarmReceiver"
             android:exported="false" />
 
-        <!-- Reschedule prayer notifications after device reboot or time change -->
+        <!-- Reschedule prayer notifications after device reboot, time change, or app update -->
         <receiver
             android:name=".service.BootReceiver"
             android:exported="true">
@@ -85,8 +85,14 @@
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- LOT 1: Recalculate persistent prayer countdown notification at transitions and midnight -->
+        <receiver
+            android:name=".service.PrayerCountdownRefreshReceiver"
+            android:exported="false" />
 
         <!-- Opt-in Prayer Quiet Mode (DND / Silent) receiver -->
         <receiver
@@ -145,6 +151,7 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.bismillah.WIDGET_ADHKAR_NEXT" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -199,6 +206,45 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/hadith_day_widget_info" />
         </receiver>
+
+        <!-- LOT 4: Home screen dedicated Istighfar widget (text, counter, personal goal) -->
+        <receiver
+            android:name=".widget.IstighfarWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.bismillah.WIDGET_ISTIGHFAR_INC" />
+                <action android:name="com.example.bismillah.WIDGET_ISTIGHFAR_RESET" />
+                <action android:name="com.example.bismillah.WIDGET_ISTIGHFAR_NEXT_FORMULA" />
+                <action android:name="com.example.bismillah.WIDGET_ISTIGHFAR_CYCLE_GOAL" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/istighfar_widget_info" />
+        </receiver>
+
+        <!-- LOT 4: Home screen Quick Shortcuts bar widget (6 essential modules) -->
+        <receiver
+            android:name=".widget.ShortcutsWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/shortcuts_widget_info" />
+        </receiver>
+
+        <!-- LOT 5: FileProvider for sharing exported monthly prayer timetable PDFs -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
     </application>
 

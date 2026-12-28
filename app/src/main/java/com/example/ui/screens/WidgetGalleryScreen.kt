@@ -78,10 +78,12 @@ import com.example.ui.components.formatLocalizedDigits
 import com.example.widget.AdhkarWidgetProvider
 import com.example.widget.AlFaqihWidgetProvider
 import com.example.widget.HadithOfDayWidgetProvider
+import com.example.widget.IstighfarWidgetProvider
 import com.example.widget.PrayerCircleWidgetProvider
 import com.example.widget.PrayerCompactWidgetProvider
 import com.example.widget.PrayerWidgetProvider
 import com.example.widget.QuranResumeWidgetProvider
+import com.example.widget.ShortcutsWidgetProvider
 import com.example.widget.TasbihWidgetProvider
 import com.example.widget.WidgetStyleHelper
 import kotlinx.coroutines.delay
@@ -126,12 +128,28 @@ private val BismillahWidgetSpecs = listOf(
         "2×2", TasbihWidgetProvider::class.java
     ),
     WidgetSpec(
-        "adhkar", "أذكار اللحظة", "Adhkar du moment", "Adhkar of the Hour", "Adhkar del momento",
-        "تحديث تلقائي بين أذكار الصباح والمساء والنوم بمصادرها مع خلفية زجاجية.",
-        "Affiche automatiquement matin, soir ou sommeil avec source sur fond vitré.",
-        "Automatically displays morning, evening, or sleep dhikr with citation.",
-        "Muestra automáticamente los adhkar de mañana, tarde o sueño con su fuente.",
+        "adhkar", "حصن المسلم · دعاء اليوم", "Hisn · Invocation du jour", "Hisn · Invocation of the Day", "Hisn · Súplica del día",
+        "أذكار الصباح والمساء والنوم والدعاء مع مصدرها وزر التبديل (⇄) وترجمة اختيارية.",
+        "Matin, soir, sommeil ou invocations avec source vérifiée, bouton ⇄ et traduction hors ligne.",
+        "Morning, evening, sleep, or duas with verified citation, cycle button ⇄, and optional translation.",
+        "Mañana, tarde, sueño o súplicas con fuente verificada, botón ⇄ y traducción sin conexión.",
         "4×2", AdhkarWidgetProvider::class.java
+    ),
+    WidgetSpec(
+        "istighfar", "الاستغفار والهدف اليومي", "Istighfar & Objectif quotidien", "Istighfar & Daily Goal", "Istighfar y Meta diaria",
+        "صيغ استغفار موثقة مع عدّاد يومي وهدف شخصي قابل للتعديل (33/100/500) وشريط تقدم.",
+        "Formules d'istighfar vérifiées avec compteur quotidien, objectif personnel (33/100/500) et barre de progression.",
+        "Verified Istighfar formulas with daily counter, personal goal (33/100/500), and progress bar.",
+        "Fórmulas de Istighfar verificadas con contador diario, meta personal (33/100/500) y barra de progreso.",
+        "3×2", IstighfarWidgetProvider::class.java
+    ),
+    WidgetSpec(
+        "shortcuts", "اختصارات سريعة (6 وحدات)", "Raccourcis rapides (6 modules)", "Quick Shortcuts (6 modules)", "Accesos rápidos (6 módulos)",
+        "وصول مباشر دون اتصال إلى القرآن، الصلاة، القبلة، الحصن، الاستغفار والتقويم.",
+        "Accès direct hors ligne : Coran, Prières, Qibla, Hisn, Istighfar et Calendrier.",
+        "Direct offline access: Quran, Prayers, Qibla, Hisn, Istighfar, and Calendar.",
+        "Acceso directo sin conexión: Corán, Oración, Alquibla, Hisn, Istighfar y Calendario.",
+        "4×2", ShortcutsWidgetProvider::class.java
     ),
     WidgetSpec(
         "faqih", "الوصول السريع للفقيه", "Accès rapide Al-Faqih", "Al-Faqih Quick Access", "Acceso rápido a Al-Faqih",
@@ -182,6 +200,7 @@ fun WidgetGalleryScreen(
     BackHandler { onBack() }
     val context = LocalContext.current
     var feedback by remember { mutableStateOf<String?>(null) }
+    var selectedPreviewId by remember { mutableStateOf("prayer") }
 
     // Live countdown ticker inside the interactive studio preview
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -287,12 +306,37 @@ fun WidgetGalleryScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // Live interactive preview switcher (all LOT 4 sizes & modules)
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val previewTabs = listOf(
+                        "prayer" to pickLang(lang, "الصلاة ٤×٢", "Prière 4×2", "Prayer 4×2", "Oración 4×2"),
+                        "prayer_compact" to pickLang(lang, "مدمج ٤×١", "Compact 4×1", "Compact 4×1", "Compacto 4×1"),
+                        "prayer_circle" to pickLang(lang, "دائري ٣×٣", "Circulaire 3×3", "Circle 3×3", "Circular 3×3"),
+                        "istighfar" to pickLang(lang, "الاستغفار", "Istighfar", "Istighfar", "Istighfar"),
+                        "adhkar" to pickLang(lang, "الحصن", "Hisn", "Hisn", "Hisn"),
+                        "shortcuts" to pickLang(lang, "اختصارات", "Raccourcis", "Shortcuts", "Accesos"),
+                    )
+                    previewTabs.forEach { (id, label) ->
+                        FilterChip(
+                            selected = selectedPreviewId == id,
+                            onClick = { selectedPreviewId = id },
+                            label = { Text(label) },
+                            modifier = Modifier.testTag("preview_tab_$id")
+                        )
+                    }
+                }
+            }
+
             // Live interactive glass preview over wallpaper image
             item {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(176.dp)
+                        .height(if (selectedPreviewId == "prayer_circle") 216.dp else 176.dp)
                         .clip(RoundedCornerShape(26.dp))
                         .testTag("widget_live_preview")
                 ) {
@@ -349,98 +393,220 @@ fun WidgetGalleryScreen(
                                 Brush.linearGradient(listOf(fgAccent.copy(alpha = 0.65f), fgPrimary.copy(alpha = 0.25f)))
                             )
                         ) {
-                            Column(
-                                modifier = Modifier.fillMaxSize().padding(14.dp),
-                                verticalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = pickLang(
-                                            lang,
-                                            "بِسْمِ اللَّهِ · ${activeCity.nameAr}",
-                                            "BISMILLAH · ${activeCity.nameLatin}",
-                                            "BISMILLAH · ${activeCity.nameLatin}",
-                                            "BISMILLAH · ${activeCity.nameLatin}"
-                                        ),
-                                        color = fgAccent,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text("◐  ⟳", color = fgPrimary.copy(alpha = 0.85f), style = MaterialTheme.typography.labelMedium)
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "$nextLabel · $nextTimeText",
-                                        color = fgPrimary,
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = fgAccent.copy(alpha = 0.26f),
-                                        border = BorderStroke(0.8.dp, fgAccent.copy(alpha = 0.75f))
+                            when (selectedPreviewId) {
+                                "istighfar" -> {
+                                    val formula = IstighfarWidgetProvider.formulaAt(settings.istighfarPhraseIndex)
+                                    val pct = IstighfarWidgetProvider.progressPercent(settings.istighfarCount, settings.istighfarTarget) / 100f
+                                    Column(
+                                        modifier = Modifier.fillMaxSize().padding(14.dp),
+                                        verticalArrangement = Arrangement.SpaceBetween,
+                                        horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
-                                        Column(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally
-                                        ) {
-                                            Text(
-                                                pickLang(lang, "المتبقي", "Reste", "Left", "Restante"),
-                                                color = fgAccent,
-                                                style = MaterialTheme.typography.labelSmall
-                                            )
-                                            Text(
-                                                text = if (settings.widgetShowCountdownSeconds) countdownText else shortCountdownText,
-                                                color = fgPrimary,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold
-                                            )
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text(pickLang(lang, "الاستغفار", "Istighfar", "Istighfar", "Istighfar"), color = fgAccent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                            Text(formatLocalizedDigits(pickLang(lang, "الهدف ${settings.istighfarTarget}", "But ${settings.istighfarTarget}", "Goal ${settings.istighfarTarget}", "Meta ${settings.istighfarTarget}"), arabicDigits), color = fgAccent, style = MaterialTheme.typography.labelSmall)
+                                        }
+                                        Text(formula.arabic, color = fgPrimary, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        Text(formatLocalizedDigits("${settings.istighfarCount} / ${settings.istighfarTarget}", arabicDigits), color = fgPrimary, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                        androidx.compose.material3.LinearProgressIndicator(
+                                            progress = { pct },
+                                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
+                                            color = fgAccent,
+                                            trackColor = fgPrimary.copy(alpha = 0.22f)
+                                        )
+                                        Text(
+                                            if (lang == AppLanguage.AR) "${formula.sourceAr} · ${formula.noteAr}" else "${formula.sourceLatin} · ${pickLang(lang, formula.noteAr, formula.noteFr, formula.noteEn, formula.noteEs)}",
+                                            color = fgPrimary.copy(alpha = 0.85f),
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                }
+                                "adhkar" -> {
+                                    val sample = remember { IslamicCatalogExtras.allAdhkar.firstOrNull() }
+                                    Column(
+                                        modifier = Modifier.fillMaxSize().padding(14.dp),
+                                        verticalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text(pickLang(lang, "حصن المسلم · أذكار الصباح", "Hisn · Invocation du jour", "Hisn · Invocation of the day", "Hisn · Súplica del día"), color = fgAccent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                            Text("⇄", color = fgAccent, style = MaterialTheme.typography.labelLarge)
+                                        }
+                                        Text(sample?.arabic ?: "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ", color = fgPrimary, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                                        if (lang != AppLanguage.AR && sample != null) {
+                                            Text(if (lang == AppLanguage.FR) sample.fr else sample.en, color = fgPrimary.copy(alpha = 0.82f), style = MaterialTheme.typography.labelSmall, maxLines = 2)
+                                        }
+                                        Text(sample?.sourceLabel(lang, arabicDigits) ?: "", color = fgAccent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                "shortcuts" -> {
+                                    Column(
+                                        modifier = Modifier.fillMaxSize().padding(14.dp),
+                                        verticalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(pickLang(lang, "بِسْمِ اللَّهِ · اختصارات سريعة", "BISMILLAH · Raccourcis", "BISMILLAH · Shortcuts", "BISMILLAH · Accesos"), color = fgAccent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                        val row1 = listOf(
+                                            pickLang(lang, "القرآن", "Coran", "Quran", "Corán"),
+                                            pickLang(lang, "الصلاة", "Prières", "Prayers", "Oración"),
+                                            pickLang(lang, "القبلة", "Qibla", "Qibla", "Alquibla"),
+                                        )
+                                        val row2 = listOf(
+                                            pickLang(lang, "الحصن", "Hisn", "Hisn", "Hisn"),
+                                            pickLang(lang, "الاستغفار", "Istighfar", "Istighfar", "Istighfar"),
+                                            pickLang(lang, "التقويم", "Calendrier", "Calendar", "Calendario"),
+                                        )
+                                        listOf(row1, row2).forEach { itemsRow ->
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                itemsRow.forEach { label ->
+                                                    Surface(
+                                                        modifier = Modifier.weight(1f),
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        color = fgPrimary.copy(alpha = 0.16f)
+                                                    ) {
+                                                        Text(label, color = fgPrimary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 10.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1)
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
-                                val previewProg = prayerTimes?.let {
-                                    WidgetStyleHelper.computeElapsedProgressPercent(it, nowMs) / 100f
-                                } ?: 0.58f
-                                androidx.compose.material3.LinearProgressIndicator(
-                                    progress = { previewProg },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(4.dp)
-                                        .clip(RoundedCornerShape(999.dp)),
-                                    color = fgAccent,
-                                    trackColor = fgPrimary.copy(alpha = 0.22f),
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    listOf(
-                                        pickLang(lang, "القرآن", "Coran", "Quran", "Corán"),
-                                        pickLang(lang, "القبلة", "Qibla", "Qibla", "Alquibla"),
-                                        pickLang(lang, "الرفيق", "Compagnon", "Companion", "Compañero"),
-                                        pickLang(lang, "تسبيح", "Tasbih", "Tasbih", "Tasbih")
-                                    ).forEach { label ->
+                                "prayer_compact" -> {
+                                    val previewProg = prayerTimes?.let { WidgetStyleHelper.computeElapsedProgressPercent(it, nowMs) / 100f } ?: 0.58f
+                                    Row(
+                                        modifier = Modifier.fillMaxSize().padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("$nextLabel · $nextTimeText", color = fgPrimary, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                                Text(if (settings.widgetShowCountdownSeconds) countdownText else shortCountdownText, color = fgAccent, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                            }
+                                            androidx.compose.material3.LinearProgressIndicator(
+                                                progress = { previewProg },
+                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
+                                                color = fgAccent,
+                                                trackColor = fgPrimary.copy(alpha = 0.22f)
+                                            )
+                                            Text(activeLoc.cityLabel(lang), color = fgPrimary.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall)
+                                        }
                                         Surface(
-                                            modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = fgPrimary.copy(alpha = 0.16f)
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = fgAccent.copy(alpha = 0.25f),
+                                            border = BorderStroke(0.8.dp, fgAccent.copy(alpha = 0.7f))
+                                        ) {
+                                            Text(pickLang(lang, "هجري", "Hégire", "Hijri", "Hégira"), color = fgAccent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp))
+                                        }
+                                    }
+                                }
+                                "prayer_circle" -> {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        val previewProg = prayerTimes?.let { WidgetStyleHelper.computeElapsedProgressPercent(it, nowMs) / 100f } ?: 0.62f
+                                        Canvas(Modifier.size(164.dp)) {
+                                            drawArc(color = fgPrimary.copy(alpha = 0.22f), startAngle = 0f, sweepAngle = 360f, useCenter = false, style = Stroke(width = 8.dp.toPx()))
+                                            drawArc(color = fgAccent, startAngle = -90f, sweepAngle = 360f * previewProg, useCenter = false, style = Stroke(width = 8.dp.toPx()))
+                                        }
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text("$nextLabel · $nextTimeText", color = fgAccent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                            Text(if (settings.widgetShowCountdownSeconds) countdownText else shortCountdownText, color = fgPrimary, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                            Text(activeLoc.cityLabel(lang), color = fgPrimary.copy(alpha = 0.8f), style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                }
+                                else -> {
+                                    Column(
+                                        modifier = Modifier.fillMaxSize().padding(14.dp),
+                                        verticalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
-                                                text = label,
-                                                color = fgPrimary,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                modifier = Modifier.padding(vertical = 5.dp),
-                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                                maxLines = 1
+                                                text = pickLang(
+                                                    lang,
+                                                    "بِسْمِ اللَّهِ · ${activeCity.nameAr}",
+                                                    "BISMILLAH · ${activeCity.nameLatin}",
+                                                    "BISMILLAH · ${activeCity.nameLatin}",
+                                                    "BISMILLAH · ${activeCity.nameLatin}"
+                                                ),
+                                                color = fgAccent,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold
                                             )
+                                            Text("◐  ⟳", color = fgPrimary.copy(alpha = 0.85f), style = MaterialTheme.typography.labelMedium)
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "$nextLabel · $nextTimeText",
+                                                color = fgPrimary,
+                                                style = MaterialTheme.typography.headlineSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = fgAccent.copy(alpha = 0.26f),
+                                                border = BorderStroke(0.8.dp, fgAccent.copy(alpha = 0.75f))
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally
+                                                ) {
+                                                    Text(
+                                                        pickLang(lang, "المتبقي", "Reste", "Left", "Restante"),
+                                                        color = fgAccent,
+                                                        style = MaterialTheme.typography.labelSmall
+                                                    )
+                                                    Text(
+                                                        text = if (settings.widgetShowCountdownSeconds) countdownText else shortCountdownText,
+                                                        color = fgPrimary,
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        val previewProg = prayerTimes?.let {
+                                            WidgetStyleHelper.computeElapsedProgressPercent(it, nowMs) / 100f
+                                        } ?: 0.58f
+                                        androidx.compose.material3.LinearProgressIndicator(
+                                            progress = { previewProg },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(4.dp)
+                                                .clip(RoundedCornerShape(999.dp)),
+                                            color = fgAccent,
+                                            trackColor = fgPrimary.copy(alpha = 0.22f),
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            listOf(
+                                                pickLang(lang, "القرآن", "Coran", "Quran", "Corán"),
+                                                pickLang(lang, "القبلة", "Qibla", "Qibla", "Alquibla"),
+                                                pickLang(lang, "الحصن", "Hisn", "Hisn", "Hisn"),
+                                                pickLang(lang, "الاستغفار", "Istighfar", "Istighfar", "Istighfar")
+                                            ).forEach { label ->
+                                                Surface(
+                                                    modifier = Modifier.weight(1f),
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = fgPrimary.copy(alpha = 0.16f)
+                                                ) {
+                                                    Text(
+                                                        text = label,
+                                                        color = fgPrimary,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        modifier = Modifier.padding(vertical = 5.dp),
+                                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }

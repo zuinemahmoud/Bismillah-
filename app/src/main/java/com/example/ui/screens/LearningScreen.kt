@@ -6,12 +6,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.example.data.catalog.FiqhSchoolCatalog
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
@@ -444,12 +448,14 @@ fun LearningScreen(
         }
 
         val pathsCount = UniversalLibrarySearch.learningPaths.size.formatLocalized(arabicDigits)
+        val madhhabCount = FiqhSchoolCatalog.schools.size.formatLocalized(arabicDigits)
         PrimaryScrollableTabRow(selectedTabIndex = tabIndex, edgePadding = 16.dp) {
-            Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }, text = { Text(pickLang(lang, "المسارات ($pathsCount)", "Parcours ($pathsCount)", "Paths ($pathsCount)", "Rutas ($pathsCount)")) })
-            Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }, text = { Text(pickLang(lang, "الوضوء", "Ablutions", "Wudu", "Abluciones")) })
-            Tab(selected = tabIndex == 2, onClick = { tabIndex = 2 }, text = { Text(pickLang(lang, "الصلاة", "Prière", "Prayer", "Oración")) })
-            Tab(selected = tabIndex == 3, onClick = { tabIndex = 3 }, text = { Text(pickLang(lang, "البطاقات", "Fiches", "Cards", "Tarjetas")) })
-            Tab(selected = tabIndex == 4, onClick = { tabIndex = 4 }, text = { Text(pickLang(lang, "اختبار", "Quiz", "Quiz", "Cuestionario")) })
+            Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }, text = { Text(pickLang(lang, "المسارات ($pathsCount)", "Parcours ($pathsCount)", "Paths ($pathsCount)", "Rutas ($pathsCount)")) }, modifier = Modifier.testTag("learning_tab_0"))
+            Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }, text = { Text(pickLang(lang, "الوضوء", "Ablutions", "Wudu", "Abluciones")) }, modifier = Modifier.testTag("learning_tab_1"))
+            Tab(selected = tabIndex == 2, onClick = { tabIndex = 2 }, text = { Text(pickLang(lang, "الصلاة", "Prière", "Prayer", "Oración")) }, modifier = Modifier.testTag("learning_tab_2"))
+            Tab(selected = tabIndex == 3, onClick = { tabIndex = 3 }, text = { Text(pickLang(lang, "البطاقات", "Fiches", "Cards", "Tarjetas")) }, modifier = Modifier.testTag("learning_tab_3"))
+            Tab(selected = tabIndex == 4, onClick = { tabIndex = 4 }, text = { Text(pickLang(lang, "اختبار", "Quiz", "Quiz", "Cuestionario")) }, modifier = Modifier.testTag("learning_tab_4"))
+            Tab(selected = tabIndex == 5, onClick = { tabIndex = 5 }, text = { Text(pickLang(lang, "المذاهب ($madhhabCount)", "Écoles de Fiqh ($madhhabCount)", "Fiqh Schools ($madhhabCount)", "Escuelas Fiqh ($madhhabCount)")) }, modifier = Modifier.testTag("learning_tab_5"))
         }
 
         LazyColumn(
@@ -813,6 +819,192 @@ fun LearningScreen(
                                         }
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+
+                5 -> {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    pickLang(
+                                        lang,
+                                        "الاختيار الحالي: ${FiqhSchoolCatalog.displayName(settings.selectedMadhhabId, lang)}",
+                                        "Choix actuel : ${FiqhSchoolCatalog.displayName(settings.selectedMadhhabId, lang)}",
+                                        "Current choice: ${FiqhSchoolCatalog.displayName(settings.selectedMadhhabId, lang)}",
+                                        "Selección actual: ${FiqhSchoolCatalog.displayName(settings.selectedMadhhabId, lang)}"
+                                    ),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    FiqhSchoolCatalog.educationalDisclaimer.get(lang),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                FilterChip(
+                                    selected = settings.selectedMadhhabId == FiqhSchoolCatalog.DEFAULT_MADHHAB_ID,
+                                    onClick = { viewModel.setSelectedMadhhab(FiqhSchoolCatalog.DEFAULT_MADHHAB_ID) },
+                                    label = { Text(FiqhSchoolCatalog.unspecifiedLabel.get(lang)) },
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("learning_madhhab_unspecified")
+                                )
+                            }
+                        }
+                    }
+
+                    items(FiqhSchoolCatalog.schools, key = { it.id }) { school ->
+                        val isSelected = settings.selectedMadhhabId == school.id
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("learning_madhhab_${school.id}"),
+                            shape = RoundedCornerShape(18.dp),
+                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                            else MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(
+                                if (isSelected) 1.3.dp else 0.6.dp,
+                                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                            )
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(school.name.ar, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                        if (lang != AppLanguage.AR) {
+                                            Text(school.name.get(lang), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                    OutlinedButton(
+                                        onClick = { viewModel.setSelectedMadhhab(school.id) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("learning_select_madhhab_${school.id}")
+                                    ) {
+                                        Text(
+                                            if (isSelected) pickLang(lang, "مختار", "Sélectionnée", "Selected", "Seleccionada")
+                                            else pickLang(lang, "اختيار", "Choisir", "Select", "Elegir")
+                                        )
+                                    }
+                                }
+                                Text(
+                                    formatLocalizedDigits(school.eponymAndEra.get(lang), arabicDigits),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    pickLang(
+                                        lang,
+                                        "الأصول والمنهج: ${school.usulMethodology.ar}",
+                                        "Méthodologie (Usul) : ${school.usulMethodology.fr}",
+                                        "Methodology (Usul): ${school.usulMethodology.en}",
+                                        "Metodología (Usul): ${school.usulMethodology.es}"
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    pickLang(
+                                        lang,
+                                        "الانتشار التاريخي: ${school.historicalSpread.ar}",
+                                        "Présence historique : ${school.historicalSpread.fr}",
+                                        "Historical spread: ${school.historicalSpread.en}",
+                                        "Presencia histórica: ${school.historicalSpread.es}"
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    pickLang(
+                                        lang,
+                                        "المصادر الكلاسيكية: ${school.primarySources.ar}",
+                                        "Sources classiques : ${school.primarySources.fr}",
+                                        "Classical works: ${school.primarySources.en}",
+                                        "Obras clásicas: ${school.primarySources.es}"
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                                school.suggestedAsrJuristicId?.let { asrId ->
+                                    if (!settings.asrJuristic.equals(asrId, ignoreCase = true)) {
+                                        OutlinedButton(
+                                            onClick = { viewModel.setAsrJuristic(asrId) },
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.heightIn(min = 48.dp)
+                                        ) {
+                                            Text(
+                                                pickLang(
+                                                    lang,
+                                                    "تطبيق حساب العصر الموافق اختيارياً",
+                                                    "Appliquer le calcul d'Asr correspondant (optionnel)",
+                                                    "Apply matching Asr calculation (optional)",
+                                                    "Aplicar cálculo de Asr correspondiente (opcional)"
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            pickLang(
+                                lang,
+                                "مسائل فقهية مقارنة باحترام",
+                                "Jurisprudence comparée avec respect",
+                                "Respectful Comparative Fiqh",
+                                "Jurisprudencia comparada con respeto"
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    items(FiqhSchoolCatalog.comparativeTopics, key = { it.id }) { topic ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().testTag("comparative_topic_${topic.id}"),
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(topic.title.get(lang), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Text(formatLocalizedDigits(topic.sharedFoundation.get(lang), arabicDigits), style = MaterialTheme.typography.bodySmall)
+                                topic.positions.forEach { pos ->
+                                    val schoolName = FiqhSchoolCatalog.byId(pos.schoolId)?.name?.get(lang) ?: pos.schoolId
+                                    val isUserSchool = settings.selectedMadhhabId == pos.schoolId
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isUserSchool) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                        else MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(schoolName, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                            Text(formatLocalizedDigits(pos.summary.get(lang), arabicDigits), style = MaterialTheme.typography.bodySmall)
+                                            Text(pos.sourceRef.get(lang), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                    }
+                                }
+                                Text(
+                                    formatLocalizedDigits(topic.scholarlyNote.get(lang), arabicDigits),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }

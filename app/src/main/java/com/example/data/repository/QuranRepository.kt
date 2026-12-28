@@ -111,6 +111,10 @@ class QuranRepository(
         quranDao.searchAyahs(trimmed)
     }
 
+    suspend fun getAyah(surahNumber: Int, ayahNumber: Int): AyahEntity? = withContext(Dispatchers.IO) {
+        quranDao.getAyah(surahNumber, ayahNumber)
+    }
+
     suspend fun toggleBookmark(surahNumber: Int, ayahNumber: Int, label: String, currentlySaved: Boolean) {
         if (currentlySaved) {
             userDataDao.deleteBookmark(surahNumber, ayahNumber)

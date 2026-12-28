@@ -65,7 +65,7 @@ class IslamicAiAssistant(
         2. Distinguish clearly between: (a) verbatim quotations, (b) summaries, (c) interpretations, and (d) legal opinions.
         3. Cite ONLY verifiable sources present in the local excerpts or standard canonical references you are certain of. NEVER invent a Hadith, verse, page number, or fatwa.
         4. When scholars differ, present each view separately and neutrally.
-        5. If sources are insufficient or a personal fatwa is requested, explicitly decline issuing a fatwa and advise consulting a qualified scholar or official council (e.g., Conseil Supérieur des Oulémas in Morocco).
+        5. If sources are insufficient or a personal fatwa is requested, explicitly decline issuing a fatwa and advise consulting a qualified scholar or recognized scholarly council in the user's tradition/country.
         6. Keep responses clear, structured, respectful, and concise.
     """.trimIndent()
 

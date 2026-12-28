@@ -91,6 +91,11 @@ fun LibraryScreen(
     var search by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("all") }
     var selectedSource by remember { mutableStateOf("all") }
+    var hisnCategory by remember { mutableStateOf(com.example.data.catalog.HisnCategory.ALL) }
+    var hisnStudentMode by remember(settings.homeMode) { mutableStateOf(settings.homeMode == "student") }
+    val hisnRepeatCounts = remember { androidx.compose.runtime.mutableStateMapOf<String, Int>() }
+    var hisnActiveSpeakingId by remember { mutableStateOf<String?>(null) }
+    val hisnSpeechManager = rememberHisnSpeechManager(lang)
 
     // Zero-permission Android Storage Access Framework document picker (Google Play compliant)
     val importLauncher = rememberLauncherForActivityResult(
@@ -377,65 +382,21 @@ fun LibraryScreen(
                         }
                     }
 
-                    // ===== TAB 4: Adhkar =====
+                    // ===== TAB 4: Hisn al-Muslim & Adhkar (LOT 6) =====
                     4 -> {
-                        val cats = listOf(
-                            "all" to pickLang(lang, "الكل", "Tous", "All", "Todos"),
-                            "morning" to pickLang(lang, "الصباح", "Matin", "Morning", "Mañana"),
-                            "evening" to pickLang(lang, "المساء", "Soir", "Evening", "Tarde"),
-                            "after_prayer" to pickLang(lang, "بعد الصلاة", "Après prière", "After prayer", "Tras la oración"),
-                            "sleep" to pickLang(lang, "النوم", "Sommeil", "Sleep", "Sueño"),
-                            "dua" to pickLang(lang, "أدعية", "Douas", "Duas", "Súplicas"),
-                            "ruqya" to pickLang(lang, "الرقية", "Ruqya", "Ruqyah", "Ruqyah"),
+                        hisnAlMuslimItems(
+                            viewModel = viewModel,
+                            settings = settings,
+                            searchQuery = search,
+                            selectedCategory = hisnCategory,
+                            studentMode = hisnStudentMode,
+                            onSelectCategory = { hisnCategory = it },
+                            onToggleStudentMode = { hisnStudentMode = !hisnStudentMode },
+                            speechManager = hisnSpeechManager,
+                            repeatCounts = hisnRepeatCounts,
+                            activeSpeakingId = hisnActiveSpeakingId,
+                            onActiveSpeakingChange = { hisnActiveSpeakingId = it },
                         )
-                        item {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(cats) { (id, label) ->
-                                    FilterChip(
-                                        selected = selectedCategory == id,
-                                        onClick = { selectedCategory = id },
-                                        label = { Text(label) }
-                                    )
-                                }
-                            }
-                        }
-                        val list = com.example.data.catalog.IslamicCatalogExtras.allAdhkar.filter {
-                            val cOk = selectedCategory == "all" || it.category == selectedCategory
-                            val q = search.trim().lowercase()
-                            cOk && (q.isBlank() || it.arabic.contains(search.trim()) || it.fr.lowercase().contains(q) || it.en.lowercase().contains(q))
-                        }
-                        items(list, key = { it.id }) { d ->
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(18.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
-                            ) {
-                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text(
-                                            text = cats.firstOrNull { it.first == d.category }?.second ?: d.category,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        val repeatCountTxt = formatLocalizedDigits(d.repeatCount.toString(), arabicDigits)
-                                        ProvenancePill(
-                                            text = if (lang == AppLanguage.AR) "$repeatCountTxt مرات" else "${repeatCountTxt}×"
-                                        )
-                                    }
-                                    ArabicQuranText(text = d.arabic, fontSizeOverrideSp = 21f)
-                                    if (lang != AppLanguage.AR) {
-                                        Text(d.transliteration, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                                        Text(
-                                            if (lang == AppLanguage.EN || lang == AppLanguage.ES) d.en else d.fr,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Text(d.sourceLabel(lang, arabicDigits), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                }
-                            }
-                        }
                     }
 
                     // ===== TAB 5: Tafsir Editions =====

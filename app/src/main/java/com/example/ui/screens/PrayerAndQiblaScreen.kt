@@ -109,6 +109,7 @@ import com.example.data.catalog.IslamicCatalog
 import com.example.data.preferences.UserSettings
 import com.example.domain.AsrJuristic
 import com.example.domain.DailyPrayerTimes
+import com.example.domain.HighLatitudeRule
 import com.example.domain.HijriDate
 import com.example.domain.PrayerMethod
 import com.example.domain.PrayerName
@@ -831,176 +832,33 @@ private fun DailyPrayerScheduleTab(
                     )
                 }
             }
-        }
-
-        // Adhan Settings
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(s.adhanNotifications, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                        Switch(
-                            checked = settings.adhanEnabled,
-                            onCheckedChange = { enable ->
-                                if (enable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                                ) {
-                                    onRequestNotifPermission()
-                                } else {
-                                    viewModel.setAdhanEnabled(enable)
-                                }
-                            }
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(s.fajrSpecialSound, style = MaterialTheme.typography.bodyMedium)
-                        Switch(checked = settings.fajrAdhanSpecial, onCheckedChange = { viewModel.setFajrAdhanSpecial(it) })
-                    }
-                    if (settings.adhanEnabled) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val perPrayer = listOf(
-                                PrayerName.FAJR to settings.adhanFajr,
-                                PrayerName.DHUHR to settings.adhanDhuhr,
-                                PrayerName.ASR to settings.adhanAsr,
-                                PrayerName.MAGHRIB to settings.adhanMaghrib,
-                                PrayerName.ISHA to settings.adhanIsha,
-                            )
-                            items(perPrayer, key = { it.first.name }) { (pName, enabled) ->
-                                FilterChip(
-                                    selected = enabled,
-                                    onClick = { viewModel.setPrayerAdhanEnabled(pName, !enabled) },
-                                    label = { Text(prayerDisplayName(pName, s)) }
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        "${s.preReminder} : ${
-                            if (settings.preReminderMinutes == 0) pickLang(settings.language, "متوقف", "Désactivé", "Off", "Desactivado")
-                            else pickLang(
-                                settings.language,
-                                "قبل ${settings.preReminderMinutes.formatLocalized(useArabicDigits)} دقيقة",
-                                "${settings.preReminderMinutes} min avant",
-                                "${settings.preReminderMinutes} min before",
-                                "${settings.preReminderMinutes} min antes"
-                            )
-                        }",
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(listOf(0, 5, 10, 15, 30, 45)) { min ->
-                            FilterChip(
-                                selected = settings.preReminderMinutes == min,
-                                onClick = { viewModel.setPreReminderMinutes(min) },
-                                label = {
-                                    Text(
-                                        if (min == 0) pickLang(settings.language, "إيقاف", "Off", "Off", "No")
-                                        else "${min.formatLocalized(useArabicDigits)} ${pickLang(settings.language, "د", "min", "m", "min")}"
-                                    )
-                                }
-                            )
-                        }
-                    }
-                    if (settings.preReminderMinutes > 0) {
-                        androidx.compose.material3.Slider(
-                            value = settings.preReminderMinutes.toFloat(),
-                            onValueChange = { viewModel.setPreReminderMinutes(it.toInt()) },
-                            valueRange = 1f..120f,
-                            modifier = Modifier.testTag("pre_reminder_slider")
-                        )
-                        Text(
-                            pickLang(settings.language, "تذكير مسبق لكل صلاة:", "Rappel préalable par prière :", "Pre-reminder per prayer:", "Recordatorio previo por oración:"),
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val prePerPrayer = listOf(
-                                PrayerName.FAJR to settings.preRemindFajr,
-                                PrayerName.DHUHR to settings.preRemindDhuhr,
-                                PrayerName.ASR to settings.preRemindAsr,
-                                PrayerName.MAGHRIB to settings.preRemindMaghrib,
-                                PrayerName.ISHA to settings.preRemindIsha,
-                            )
-                            items(prePerPrayer, key = { "pre_${it.first.name}" }) { (pName, enabled) ->
-                                FilterChip(
-                                    selected = enabled,
-                                    onClick = { viewModel.setPrayerPreReminderEnabled(pName, !enabled) },
-                                    label = { Text(prayerDisplayName(pName, s)) },
-                                    modifier = Modifier.testTag("pre_remind_${pName.name.lowercase()}")
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        pickLang(settings.language, "صوت التنبيهات:", "Son des alertes :", "Alert sound:", "Sonido de alerta:"),
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
-                            "default" to pickLang(settings.language, "افتراضي", "Défaut", "Default", "Predeterm."),
-                            "alarm" to pickLang(settings.language, "منبه", "Alarme", "Alarm", "Alarma"),
-                            "silent" to pickLang(settings.language, "صامت", "Silencieux", "Silent", "Silencio")
-                        ).forEach { (mode, lbl) ->
-                            FilterChip(
-                                selected = settings.prayerSoundMode == mode,
-                                onClick = { viewModel.setPrayerSoundMode(mode) },
-                                label = { Text(lbl) }
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            pickLang(settings.language, "اهتزاز التذكيرات والأذان", "Vibration des rappels & Adhan", "Vibrate for reminders & Adhan", "Vibrar en recordatorios y Adhan"),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Switch(checked = settings.prayerVibrate, onCheckedChange = { viewModel.setPrayerVibrate(it) })
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                            ) {
-                                onRequestNotifPermission()
-                            } else {
-                                viewModel.testAdhanAlert()
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().testTag("test_adhan_btn"),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(s.testAdhan)
-                    }
-                    Text(
-                        pickLang(
-                            settings.language,
-                            "تُحسب المواقيت محليًا دون إنترنت حسب المدينة المختارة. تستخدم التنبيهات نظام الجدولة المتوافق مع النظام.",
-                            "Horaires calculés localement (hors ligne) selon la ville choisie. Les alertes utilisent AlarmManager compatible Google Play.",
-                            "Times are computed locally offline for your selected city using Android AlarmManager.",
-                            "Horarios calculados localmente sin conexión según la ciudad elegida."
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+            Spacer(Modifier.height(10.dp))
+            Text(
+                pickLang(settings.language, "قاعدة خطوط العرض العليا", "Règle hautes latitudes", "High-Latitude Rule", "Regla de altas latitudes"),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(6.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(HighLatitudeRule.entries, key = { it.id }) { rule ->
+                    FilterChip(
+                        selected = settings.highLatitudeRule.equals(rule.id, ignoreCase = true),
+                        onClick = { viewModel.setHighLatitudeRule(rule.id) },
+                        label = { Text(rule.label(settings.language.code), maxLines = 1) },
+                        modifier = Modifier.testTag("prayer_highlat_${rule.id.lowercase()}")
                     )
                 }
             }
+        }
+
+        // LOT 5: Adhan Modes, International Muezzins, SAF Audio Import/Preview, Reminders, Post-Adhan Notice & Diagnostic
+        item {
+            AdhanAndRemindersPanel(
+                viewModel = viewModel,
+                settings = settings,
+                useArabicDigits = useArabicDigits,
+                onRequestNotifPermission = onRequestNotifPermission,
+            )
         }
 
         // Widget Studio Card
@@ -1255,6 +1113,7 @@ private fun MonthlyPrayerCalendarTab(
     val tz = remember(city.timeZoneId) { TimeZone.getTimeZone(city.timeZoneId) }
     var monthOffset by remember { mutableIntStateOf(0) }
     var primaryHijri by remember { mutableStateOf(true) }
+    var showFullTable by remember { mutableStateOf(false) }
     var selectedEpochDay by remember {
         mutableStateOf(
             Calendar.getInstance(tz).let {
@@ -1373,6 +1232,33 @@ private fun MonthlyPrayerCalendarTab(
         }
     }
 
+    val secondaryMonthTitle = remember(firstCell, primaryHijri, gregMonthSub, settings.language, useArabicDigits) {
+        if (primaryHijri) gregMonthSub else formatLocalizedDigits(
+            "${firstCell?.hijri?.monthName(settings.language.code).orEmpty()} ${firstCell?.hijri?.year ?: ""}",
+            useArabicDigits
+        )
+    }
+
+    val monthlyRows = remember(monthCells, settings, city, todayKey, useArabicDigits) {
+        com.example.util.MonthlyPrayerExporter.buildMonthlyRows(
+            settings = settings,
+            city = city,
+            days = monthCells.map { it.gregorianCal },
+            todayKey = todayKey,
+            useArabicDigits = useArabicDigits,
+        )
+    }
+
+    val monthlyMeta = remember(settings, city, headerPrimaryTitle, secondaryMonthTitle, useArabicDigits) {
+        com.example.util.MonthlyPrayerExporter.buildMonthlyMeta(
+            settings = settings,
+            city = city,
+            monthTitle = headerPrimaryTitle,
+            secondaryMonthTitle = secondaryMonthTitle,
+            useArabicDigits = useArabicDigits,
+        )
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 104.dp),
@@ -1411,10 +1297,7 @@ private fun MonthlyPrayerCalendarTab(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = if (primaryHijri) gregMonthSub else formatLocalizedDigits(
-                                "${firstCell?.hijri?.monthName(settings.language.code).orEmpty()} ${firstCell?.hijri?.year ?: ""}",
-                                useArabicDigits
-                            ),
+                            text = secondaryMonthTitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1449,77 +1332,106 @@ private fun MonthlyPrayerCalendarTab(
             }
         }
 
-        // Weekday column headers + 7-column calendar cells
+        // LOT 5: Metadata banner (city, method, Asr, High-Lat, offsets, Hijri offset) + Grid/Table + Share/PDF
         item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        weekdays.forEach { dayLbl ->
-                            Text(
-                                text = dayLbl,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = SalaatGold,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.weight(1f)
-                            )
+            MonthlyMetaAndActionsCard(
+                meta = monthlyMeta,
+                rows = monthlyRows,
+                lang = settings.language,
+                showFullTable = showFullTable,
+                onToggleTable = { showFullTable = it },
+            )
+        }
+
+        if (showFullTable) {
+            item {
+                MonthlyFullTimetableCard(
+                    rows = monthlyRows,
+                    lang = settings.language,
+                    onSelectRow = { row ->
+                        val matched = monthCells.firstOrNull {
+                            it.gregorianCal.get(Calendar.DAY_OF_MONTH) == row.gregorianDay &&
+                                it.hijri.day == row.hijri.day
                         }
-                    }
+                        if (matched != null) {
+                            selectedEpochDay = "${matched.gregorianCal.get(Calendar.YEAR)}-${matched.gregorianCal.get(Calendar.MONTH) + 1}-${matched.gregorianCal.get(Calendar.DAY_OF_MONTH)}"
+                        }
+                    },
+                )
+            }
+        } else {
+            // Weekday column headers + 7-column calendar cells
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            weekdays.forEach { dayLbl ->
+                                Text(
+                                    text = dayLbl,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = SalaatGold,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
 
-                    val padded = List<MonthlyCalendarCell?>(leadingBlanks) { null } + monthCells
-                    val rows = padded.chunked(7)
-                    rows.forEach { week ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            for (i in 0 until 7) {
-                                val cell = week.getOrNull(i)
-                                if (cell == null) {
-                                    Spacer(modifier = Modifier.weight(1f).height(50.dp))
-                                } else {
-                                    val cellKey = "${cell.gregorianCal.get(Calendar.YEAR)}-${cell.gregorianCal.get(Calendar.MONTH) + 1}-${cell.gregorianCal.get(Calendar.DAY_OF_MONTH)}"
-                                    val isSelected = selectedCell == cell
-                                    val primaryNum = if (primaryHijri) cell.hijri.day else cell.gregorianCal.get(Calendar.DAY_OF_MONTH)
-                                    val secondaryNum = if (primaryHijri) cell.gregorianCal.get(Calendar.DAY_OF_MONTH) else cell.hijri.day
+                        val padded = List<MonthlyCalendarCell?>(leadingBlanks) { null } + monthCells
+                        val rows = padded.chunked(7)
+                        rows.forEach { week ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                for (i in 0 until 7) {
+                                    val cell = week.getOrNull(i)
+                                    if (cell == null) {
+                                        Spacer(modifier = Modifier.weight(1f).height(50.dp))
+                                    } else {
+                                        val cellKey = "${cell.gregorianCal.get(Calendar.YEAR)}-${cell.gregorianCal.get(Calendar.MONTH) + 1}-${cell.gregorianCal.get(Calendar.DAY_OF_MONTH)}"
+                                        val isSelected = selectedCell == cell
+                                        val primaryNum = if (primaryHijri) cell.hijri.day else cell.gregorianCal.get(Calendar.DAY_OF_MONTH)
+                                        val secondaryNum = if (primaryHijri) cell.gregorianCal.get(Calendar.DAY_OF_MONTH) else cell.hijri.day
 
-                                    Surface(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(50.dp)
-                                            .clickable { selectedEpochDay = cellKey },
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = when {
-                                            cell.isToday -> SalaatGold
-                                            isSelected -> SalaatGold.copy(alpha = 0.22f)
-                                            else -> Color.Transparent
-                                        },
-                                        border = if (isSelected && !cell.isToday) {
-                                            BorderStroke(1.2.dp, SalaatGold)
-                                        } else null
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.fillMaxSize(),
-                                            verticalArrangement = Arrangement.Center,
-                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        Surface(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(50.dp)
+                                                .clickable { selectedEpochDay = cellKey },
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = when {
+                                                cell.isToday -> SalaatGold
+                                                isSelected -> SalaatGold.copy(alpha = 0.22f)
+                                                else -> Color.Transparent
+                                            },
+                                            border = if (isSelected && !cell.isToday) {
+                                                BorderStroke(1.2.dp, SalaatGold)
+                                            } else null
                                         ) {
-                                            Text(
-                                                text = primaryNum.formatLocalized(useArabicDigits),
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (cell.isToday) Color(0xFF191202) else MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = secondaryNum.formatLocalized(useArabicDigits),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontSize = 10.sp,
-                                                color = if (cell.isToday) Color(0xFF191202).copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
+                                            Column(
+                                                modifier = Modifier.fillMaxSize(),
+                                                verticalArrangement = Arrangement.Center,
+                                                horizontalAlignment = Alignment.CenterHorizontally
+                                            ) {
+                                                Text(
+                                                    text = primaryNum.formatLocalized(useArabicDigits),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (cell.isToday) Color(0xFF191202) else MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = secondaryNum.formatLocalized(useArabicDigits),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontSize = 10.sp,
+                                                    color = if (cell.isToday) Color(0xFF191202).copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                         }
                                     }
                                 }

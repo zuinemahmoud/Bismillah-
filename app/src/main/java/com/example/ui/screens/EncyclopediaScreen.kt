@@ -68,8 +68,11 @@ import com.example.data.catalog.HistoricalBattleEvent
 import com.example.data.catalog.HistoryTimelineEvent
 import com.example.data.catalog.ProphetProfile
 import com.example.data.catalog.ProviderStatus
+import com.example.data.catalog.SourceCoverageStatus
 import com.example.data.catalog.SourceLicenseRegistry
 import com.example.data.catalog.UniversalLibrarySearch
+import com.example.data.catalog.WorldHeritageCatalog
+import com.example.data.catalog.WorldHeritageRegion
 import com.example.data.preferences.UserSettings
 import com.example.i18n.AppLanguage
 import com.example.i18n.pickLang
@@ -85,6 +88,7 @@ private sealed interface SelectedEncyclopediaItem {
     data class Companion(val c: CompanionProfile) : SelectedEncyclopediaItem
     data class History(val h: HistoryTimelineEvent) : SelectedEncyclopediaItem
     data class Battle(val b: HistoricalBattleEvent) : SelectedEncyclopediaItem
+    data class Heritage(val r: WorldHeritageRegion) : SelectedEncyclopediaItem
 }
 
 private fun localizeCountNote(note: String, lang: AppLanguage, arabicDigits: Boolean): String {
@@ -190,6 +194,7 @@ fun EncyclopediaScreen(
     var parallelTrilingual by remember { mutableStateOf(false) }
     var kidsMode by remember { mutableStateOf(false) }
     var selectedPeriod by remember { mutableStateOf("all") }
+    var selectedContinent by remember { mutableStateOf("all") }
     var selectedItem by remember { mutableStateOf<SelectedEncyclopediaItem?>(null) }
     var showUniversalSheet by remember { mutableStateOf(false) }
 
@@ -197,11 +202,13 @@ fun EncyclopediaScreen(
     val lang = appLang.code
     val arabicDigits = settings.useArabicIndicNumerals
     val prophetCount = 25.formatLocalized(arabicDigits)
+    val regionCount = WorldHeritageCatalog.regions.size.formatLocalized(arabicDigits)
     val tabs = listOf(
         pickLang(appLang, "الصحابة والصحابيات", "Compagnons", "Companions", "Compañeros"),
         pickLang(appLang, "الأنبياء ($prophetCount)", "Prophètes ($prophetCount)", "Prophets ($prophetCount)", "Profetas ($prophetCount)"),
         pickLang(appLang, "تاريخ الإسلام", "Histoire", "History", "Historia"),
         pickLang(appLang, "المعارك والأحداث", "Batailles & Événements", "Battles & Events", "Batallas y Eventos"),
+        pickLang(appLang, "التراث الإسلامي ($regionCount)", "Patrimoine mondial ($regionCount)", "World Heritage ($regionCount)", "Patrimonio mundial ($regionCount)"),
     )
 
     val dayOfYear = remember { Calendar.getInstance().get(Calendar.DAY_OF_YEAR) }
@@ -246,6 +253,19 @@ fun EncyclopediaScreen(
             search.isBlank() ||
                 b.name.ar.contains(search) || b.name.fr.contains(search, true) || b.name.en.contains(search, true) ||
                 b.location.ar.contains(search) || b.location.fr.contains(search, true) || b.location.en.contains(search, true)
+        }
+    }
+    val filteredHeritage = remember(search, selectedContinent) {
+        WorldHeritageCatalog.regions.filter { r ->
+            (selectedContinent == "all" || r.continentGroup == selectedContinent) && (
+                search.isBlank() ||
+                    r.name.ar.contains(search) || r.name.fr.contains(search, true) ||
+                    r.name.en.contains(search, true) || r.name.es.contains(search, true) ||
+                    r.scholarlyCenters.ar.contains(search) || r.scholarlyCenters.fr.contains(search, true) ||
+                    r.scholarlyCenters.en.contains(search, true) ||
+                    r.notableScholarsAndWorks.ar.contains(search) || r.notableScholarsAndWorks.fr.contains(search, true) ||
+                    r.notableScholarsAndWorks.en.contains(search, true)
+                )
         }
     }
 
@@ -577,6 +597,97 @@ fun EncyclopediaScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 b.statistics?.let { stats -> BattleForcesChart(stats = stats, appLang = appLang, arabicDigits = arabicDigits) }
+                            }
+                        }
+                    }
+                }
+                4 -> {
+                    item {
+                        Text(
+                            pickLang(
+                                appLang,
+                                "التراث الإسلامي العالمي عبر ٢٠ إقليماً ببنية موحّدة ودون تفضيل بلد على آخر، مع التصريح بوضوح عندما تكون المصادر الأولية جزئية.",
+                                "Patrimoine islamique mondial à travers 20 régions selon la même structure, sans pays privilégié, avec mention transparente lorsque les sources locales restent partielles.",
+                                "World Islamic Heritage across 20 regions with identical structure and zero regional bias, transparently flagging where local primary archives remain partial.",
+                                "Patrimonio islámico mundial en 20 regiones con estructura idéntica y sin sesgo nacional, indicando con transparencia cuando las fuentes locales son parciales."
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    item {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(WorldHeritageCatalog.continentFilters, key = { it.first }) { (cid, label) ->
+                                FilterChip(
+                                    selected = selectedContinent == cid,
+                                    onClick = { selectedContinent = cid },
+                                    label = { Text(formatLocalizedDigits(label.get(appLang), arabicDigits)) },
+                                    modifier = Modifier.testTag("heritage_filter_$cid")
+                                )
+                            }
+                        }
+                    }
+                    items(filteredHeritage, key = { it.id }) { region ->
+                        val isFav = favIds.contains("heritage_${region.id}")
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    selectedItem = SelectedEncyclopediaItem.Heritage(region)
+                                    viewModel.recordEncyclopediaProgress("heritage_${region.id}", "heritage", 0)
+                                }
+                                .testTag("heritage_card_${region.id}"),
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            region.name.ar,
+                                            fontFamily = AmiriFontFamily,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        if (appLang != AppLanguage.AR || parallelTrilingual) {
+                                            Text(
+                                                if (parallelTrilingual) "${region.name.fr} · ${region.name.en}"
+                                                else region.name.get(appLang),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                    IconButton(onClick = {
+                                        viewModel.toggleEncyclopediaFavorite("heritage_${region.id}", "heritage", region.name.get(appLang))
+                                    }) {
+                                        Icon(
+                                            if (isFav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                            contentDescription = pickLang(appLang, "مفضلة", "Favori", "Favorite", "Favorito")
+                                        )
+                                    }
+                                }
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    ProvenancePill(text = region.sourceCoverageStatus.label(appLang))
+                                }
+                                Text(
+                                    formatLocalizedDigits(region.historicalAnchor.get(appLang), arabicDigits),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    pickLang(
+                                        appLang,
+                                        "المراكز العلمية: ${formatLocalizedDigits(region.scholarlyCenters.ar, arabicDigits)}",
+                                        "Centres : ${formatLocalizedDigits(region.scholarlyCenters.fr, arabicDigits)}",
+                                        "Centers: ${formatLocalizedDigits(region.scholarlyCenters.en, arabicDigits)}",
+                                        "Centros: ${formatLocalizedDigits(region.scholarlyCenters.es, arabicDigits)}"
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
                             }
                         }
                     }
@@ -930,6 +1041,105 @@ private fun EncyclopediaDetailSheet(
                                     "Synthétise le contexte et les conséquences documentées sans ajouter de chiffres non sourcés.",
                                     "Summarize the documented context and outcomes without adding unsourced numbers.",
                                     "Resume el contexto y las consecuencias documentadas sin añadir cifras sin fuente."
+                                )
+                            )
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(deepAiLabel)
+                    }
+                }
+            }
+            is SelectedEncyclopediaItem.Heritage -> {
+                val r = item.r
+                item {
+                    ProvenancePill(text = r.sourceCoverageStatus.label(appLang))
+                    Text(r.name.ar, fontFamily = AmiriFontFamily, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    if (showSecondary) {
+                        Text(
+                            if (parallelTrilingual) "${r.name.fr} · ${r.name.en}" else r.name.get(appLang),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                item {
+                    val blocks = listOf(
+                        Triple(
+                            pickLang(appLang, "التجذر التاريخي", "Ancrage historique", "Historical anchor", "Raíces históricas"),
+                            r.historicalAnchor,
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        ),
+                        Triple(
+                            pickLang(appLang, "الحواضر والمراكز العلمية", "Foyers scientifiques et cités", "Scholarly centers", "Centros de erudición"),
+                            r.scholarlyCenters,
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        ),
+                        Triple(
+                            pickLang(appLang, "أبرز العلماء والمصنفات", "Savants et œuvres marquantes", "Notable scholars & works", "Eruditos y obras"),
+                            r.notableScholarsAndWorks,
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        ),
+                        Triple(
+                            pickLang(appLang, "المخطوطات والعمارة والخط", "Manuscrits, calligraphie & architecture", "Manuscripts & architecture", "Manuscritos y arquitectura"),
+                            r.manuscriptAndArchitecture,
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        ),
+                        Triple(
+                            pickLang(appLang, "تنبيه توثيقي للمصادر", "État des sources & lacunes éventuelles", "Source coverage & gaps", "Estado de las fuentes"),
+                            r.sourceGapNote,
+                            if (r.sourceCoverageStatus == SourceCoverageStatus.PARTIAL_SOURCES) {
+                                MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f)
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                            }
+                        )
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        blocks.forEach { (heading, content, bg) ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                color = bg
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(heading, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        formatLocalizedDigits(content.ar, arabicDigits),
+                                        fontFamily = AmiriFontFamily,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    if (showSecondary) {
+                                        Text(formatLocalizedDigits(content.get(appLang), arabicDigits), style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    val src = formatLocalizedDigits(r.sources.get(appLang), arabicDigits)
+                    Text(
+                        pickLang(appLang, "المصادر: $src", "Sources : $src", "Sources: $src", "Fuentes: $src"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = {
+                            onExplainWithAi(
+                                if (appLang == AppLanguage.AR) r.name.ar else "Patrimoine : ${r.name.get(appLang)}",
+                                "${r.historicalAnchor.get(appLang)} | ${r.notableScholarsAndWorks.get(appLang)} | $src",
+                                pickLang(
+                                    appLang,
+                                    "اذكر أبرز المراكز العلمية والمخطوطات التاريخية في ${r.name.ar} استناداً إلى المصادر التاريخية الموثقة فقط.",
+                                    "Présente les grands foyers scientifiques et manuscrits historiques de la région « ${r.name.fr} » en précisant les limites des sources.",
+                                    "Present the major scholarly centers and historical manuscripts of ${r.name.en}, citing verified historiography and noting any archival gaps.",
+                                    "Presenta los centros científicos y manuscritos históricos de ${r.name.es}, citando historiografía verificada."
                                 )
                             )
                         },

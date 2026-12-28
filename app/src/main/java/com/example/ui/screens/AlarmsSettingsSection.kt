@@ -57,6 +57,7 @@ import com.example.data.preferences.UserSettings
 import com.example.domain.AsrJuristic
 import com.example.domain.CustomAlarmEntry
 import com.example.domain.CustomAlarmsCodec
+import com.example.domain.HighLatitudeRule
 import com.example.domain.PrayerMethod
 import com.example.domain.PrayerTimeCalculator
 import com.example.i18n.AppLanguage
@@ -118,7 +119,17 @@ fun AlarmsSettingsSection(
         settings.customLat, settings.customLng, settings.customTimeZoneId,
     ) { WorldRegionsCatalog.resolveActiveLocation(settings) }
 
-    val todayTimes = remember(activeLoc, settings.calculationMethodId, settings.asrJuristic, settings.fajrOffsetMin) {
+    val todayTimes = remember(
+        activeLoc,
+        settings.calculationMethodId,
+        settings.asrJuristic,
+        settings.highLatitudeRule,
+        settings.fajrOffsetMin,
+        settings.dhuhrOffsetMin,
+        settings.asrOffsetMin,
+        settings.maghribOffsetMin,
+        settings.ishaOffsetMin,
+    ) {
         PrayerTimeCalculator.calculate(
             latitude = activeLoc.latitude,
             longitude = activeLoc.longitude,
@@ -130,6 +141,7 @@ fun AlarmsSettingsSection(
             maghribOffsetMin = settings.maghribOffsetMin,
             ishaOffsetMin = settings.ishaOffsetMin,
             asrJuristic = AsrJuristic.fromId(settings.asrJuristic),
+            highLatitudeRule = HighLatitudeRule.fromId(settings.highLatitudeRule),
         )
     }
     val lastThirdLabel = remember(todayTimes, settings.use24HourFormat, lang) {

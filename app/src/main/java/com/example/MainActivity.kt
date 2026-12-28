@@ -77,6 +77,7 @@ import com.example.ui.screens.DownloadsScreen
 import com.example.ui.screens.EncyclopediaScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.IslamicCalendarScreen
+import com.example.ui.screens.IstighfarScreen
 import com.example.ui.screens.LearningScreen
 import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.MemorizationScreen
@@ -107,6 +108,7 @@ private sealed class ActiveScreen {
     data class Prayer(val startOnQibla: Boolean = false) : ActiveScreen()
     data object Settings : ActiveScreen()
     data object Tasbih : ActiveScreen()
+    data object Istighfar : ActiveScreen()
     data object Asma : ActiveScreen()
     data object Zakat : ActiveScreen()
     data object Tajwid : ActiveScreen()
@@ -207,7 +209,7 @@ fun RafiqAppRoot(
     val layoutDir = if (settings.language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     val prayerTimes = remember(
         settings.selectedCityId, settings.useCustomLocation, settings.customLat, settings.customLng, settings.customTimeZoneId,
-        settings.calculationMethodId, settings.asrJuristic, settings.prayerSource, settings.alAdhanCachedJson,
+        settings.calculationMethodId, settings.asrJuristic, settings.highLatitudeRule, settings.prayerSource, settings.alAdhanCachedJson,
         settings.fajrOffsetMin, settings.dhuhrOffsetMin, settings.asrOffsetMin, settings.maghribOffsetMin, settings.ishaOffsetMin
     ) {
         viewModel.computeTodayPrayers(settings)
@@ -239,6 +241,24 @@ fun RafiqAppRoot(
                 activeScreen = ActiveScreen.Onboarding
             }
         }
+    }
+
+    LaunchedEffect(settingsLoaded) {
+        if (settingsLoaded) {
+            viewModel.republishPersistentPrayerNotification()
+        }
+    }
+
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, settingsLoaded) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && settingsLoaded) {
+                viewModel.republishPersistentPrayerNotification()
+                viewModel.refreshWidgetsNow()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     fun navigateToRootTab(tabIdx: Int, libraryInitialTab: Int = 0) {
@@ -279,6 +299,7 @@ fun RafiqAppRoot(
             "podcasts" -> activeScreen = ActiveScreen.AudioHub(initialTab = 2)
             "audio_downloads" -> activeScreen = ActiveScreen.AudioHub(initialTab = 3)
             "tasbih" -> activeScreen = ActiveScreen.Tasbih
+            "istighfar" -> activeScreen = ActiveScreen.Istighfar
             "asma" -> activeScreen = ActiveScreen.Asma
             "zakat" -> activeScreen = ActiveScreen.Zakat
             "calendar" -> activeScreen = ActiveScreen.IslamicCalendar
@@ -291,6 +312,7 @@ fun RafiqAppRoot(
             "quran" -> navigateToRootTab(1)
             "search" -> navigateToRootTab(1)
             "adhkar" -> navigateToRootTab(3)
+            "hisn" -> navigateToRootTab(2, libraryInitialTab = 4)
             "prayers" -> activeScreen = ActiveScreen.Prayer(startOnQibla = false)
             "audio" -> activeScreen = if (audioState.isPodcast) {
                 ActiveScreen.AudioHub(initialTab = 2, openPodcastPlayer = true)
@@ -716,6 +738,9 @@ fun RafiqAppRoot(
                             onSelectMushafDarkInk = { viewModel.setMushafDarkInkStyle(it) },
                             onSelectCity = { viewModel.setCity(it) },
                             onSelectMethod = { viewModel.setCalculationMethod(it) },
+                            onSelectAsrJuristic = { viewModel.setAsrJuristic(it) },
+                            onSelectHighLatitudeRule = { viewModel.setHighLatitudeRule(it) },
+                            onSelectMadhhab = { viewModel.setSelectedMadhhab(it) },
                             onApplyWorldLocation = { selected, autoApply -> viewModel.setCustomWorldLocation(selected, autoApply) },
                             onSelectUse24Hour = { viewModel.setUse24HourFormat(it) },
                             onSelectKhatmaWird = { viewModel.setKhatmaConfig(wirdPages = it) },
@@ -730,7 +755,18 @@ fun RafiqAppRoot(
                             }
                         )
 
-                        is ActiveScreen.Tasbih -> TasbihScreen(viewModel, settings) { navigateToRootTab(activeTab) }
+                        is ActiveScreen.Tasbih -> TasbihScreen(
+                            viewModel = viewModel,
+                            settings = settings,
+                            onOpenIstighfar = { activeScreen = ActiveScreen.Istighfar },
+                            onBack = { navigateToRootTab(activeTab) }
+                        )
+                        is ActiveScreen.Istighfar -> IstighfarScreen(
+                            viewModel = viewModel,
+                            settings = settings,
+                            onOpenQuranRef = { s, a -> activeScreen = ActiveScreen.QuranReader(s, a) },
+                            onBack = { navigateToRootTab(activeTab) }
+                        )
                         is ActiveScreen.Asma -> AsmaUlHusnaScreen(settings) { navigateToRootTab(activeTab) }
                         is ActiveScreen.Zakat -> ZakatCalculatorScreen(viewModel = viewModel, settings = settings) { navigateToRootTab(activeTab) }
                         is ActiveScreen.Tajwid -> TajwidGuideScreen(settings) { navigateToRootTab(activeTab) }
@@ -788,6 +824,7 @@ fun RafiqAppRoot(
                             is ActiveScreen.Downloads -> "downloads"
                             is ActiveScreen.Prayer -> "prayer"
                             is ActiveScreen.Tasbih -> "tasbih"
+                            is ActiveScreen.Istighfar -> "istighfar"
                             is ActiveScreen.Memorization -> "memorization"
                             is ActiveScreen.Tajwid -> "tajwid"
                             is ActiveScreen.IslamicCalendar -> "calendar"

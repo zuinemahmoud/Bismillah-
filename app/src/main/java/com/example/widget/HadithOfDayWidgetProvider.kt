@@ -131,6 +131,7 @@ class HadithOfDayWidgetProvider : AppWidgetProvider() {
         ids.forEach { id ->
             val views = RemoteViews(ctx.packageName, R.layout.widget_hadith_day).apply {
                 val palette = WidgetStyleHelper.applyGlassBackground(this, settings)
+                WidgetStyleHelper.applyDirection(this, R.id.widget_hadith_root, lang)
                 setTextViewText(R.id.widget_hadith_badge, badgeLabel)
                 setTextColor(R.id.widget_hadith_badge, palette.accentTextColor)
                 setTextViewText(R.id.widget_hadith_hijri, hijri)

@@ -47,8 +47,8 @@ enum class ThemePalette(
         0xFF7B5B29, 0xFFB8924A, 0xFFFBF5E6
     ),
     SAGE_GREEN(
-        "sage_green", "Vert Marocain", "Moroccan Green", "أخضر مغربي",
-        "Zellige émeraude, sauge & crème", "Emerald zellige, sage & cream", "أخضر زليج ومريمية وكريمي",
+        "sage_green", "Vert Sauge", "Sage Green", "أخضر مريمي",
+        "Émeraude douce, sauge & crème", "Soft emerald, sage & cream", "أخضر هادئ ومريمية وكريمي",
         0xFF2D604E, 0xFFB59652, 0xFFFCF8ED
     ),
     OLIVE(
@@ -57,8 +57,8 @@ enum class ThemePalette(
         0xFF4E5D2F, 0xFF9C8B4F, 0xFFF8F6EC
     ),
     SOFT_BLUE(
-        "soft_blue", "Bleu Andalous", "Andalusian Blue", "أزرق أندلسي",
-        "Bleu de Fès, ardoise douce & parchemin", "Fez blue, soft slate & parchment", "أزرق فاسي ورمادي ناعم",
+        "soft_blue", "Bleu Ardoise", "Slate Blue", "أزرق أردوازي",
+        "Bleu ardoise doux & parchemin", "Soft slate blue & parchment", "أزرق هادئ ورمادي ناعم",
         0xFF345E7D, 0xFF7B9AB0, 0xFFF9F8F3
     ),
     CHEFCHAOUEN(
@@ -73,7 +73,7 @@ enum class ThemePalette(
     ),
     SOFT_BROWN(
         "soft_brown", "Marron Doux", "Warm Brown", "بني دافئ",
-        "Noisette, cèdre de l'Atlas & beige", "Hazelnut, Atlas cedar & beige", "بندق وأرز الأطلس وبيج",
+        "Noisette, cèdre & beige", "Hazelnut, cedar & beige", "بندق وخشب الأرز وبيج",
         0xFF6B4C35, 0xFFAD8A62, 0xFFFBF6EC
     ),
     SOFT_ORANGE(
@@ -289,9 +289,9 @@ enum class ThemePalette(
         "en" -> labelEn
         "es" -> when (this) {
             MUSHAF_CREAM -> "Crema Mushaf"
-            SAGE_GREEN -> "Verde Marroquí"
+            SAGE_GREEN -> "Verde Salvia"
             OLIVE -> "Olivo"
-            SOFT_BLUE -> "Azul Andalusí"
+            SOFT_BLUE -> "Azul Pizarra"
             CHEFCHAOUEN -> "Azul Chauen"
             SAHARA_SAND -> "Arena del Sáhara"
             SOFT_BROWN -> "Marrón Cálido"
@@ -339,12 +339,12 @@ enum class ThemePalette(
         "en" -> descriptionEn
         "es" -> when (this) {
             MUSHAF_CREAM -> "Papel marfil clásico y oro antiguo"
-            SAGE_GREEN -> "Zellige esmeralda, salvia y crema"
+            SAGE_GREEN -> "Esmeralda suave, salvia y crema"
             OLIVE -> "Hoja de olivo, musgo y lino"
-            SOFT_BLUE -> "Azul de Fez, pizarra suave y pergamino"
+            SOFT_BLUE -> "Azul pizarra suave y pergamino"
             CHEFCHAOUEN -> "Azul brillante y blanco cal"
             SAHARA_SAND -> "Duna dorada, ocre suave y marfil"
-            SOFT_BROWN -> "Avellana, cedro del Atlas y beige"
+            SOFT_BROWN -> "Avellana, cedro y beige"
             SOFT_ORANGE -> "Terracota suave, albaricoque y marfil"
             SEPIA -> "Pergamino antiguo y tinta sepia"
             LAVENDER -> "Lavanda relajante, ciruela y perla"

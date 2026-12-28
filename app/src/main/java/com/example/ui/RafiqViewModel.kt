@@ -43,6 +43,7 @@ import com.example.data.remote.ShamelaHit
 import com.example.data.remote.ShamelaPage
 import com.example.domain.AsrJuristic
 import com.example.domain.DailyPrayerTimes
+import com.example.domain.HighLatitudeRule
 import com.example.domain.PrayerMethod
 import com.example.domain.PrayerTimeCalculator
 import com.example.i18n.AppLanguage
@@ -1014,6 +1015,7 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
         val loc = com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(s)
         val method = PrayerMethod.fromId(s.calculationMethodId)
         val juristic = AsrJuristic.fromId(s.asrJuristic)
+        val highLatRule = HighLatitudeRule.fromId(s.highLatitudeRule)
         val effectiveCal = dateCal ?: java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone(loc.timeZoneId))
         if (s.prayerSource == "aladhan" && dateCal == null && s.alAdhanCachedJson.isNotBlank()) {
             val todayIso = com.example.data.remote.AlAdhanClient.currentIsoDate(loc.timeZoneId)
@@ -1033,6 +1035,7 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                     maghribOffsetMin = s.maghribOffsetMin,
                     ishaOffsetMin = s.ishaOffsetMin,
                     dateCalendar = effectiveCal,
+                    highLatitudeRule = highLatRule,
                 )
             }
         }
@@ -1049,11 +1052,35 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
             dateCalendar = effectiveCal,
             computeTomorrow = dateCal == null,
             asrJuristic = juristic,
+            highLatitudeRule = highLatRule,
         )
     }
 
     fun scheduleAdhanNotifications() {
-        runCatching { PrayerAlarmScheduler.scheduleDailyPrayers(app) }
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { PrayerAlarmScheduler.scheduleDailyPrayers(app) }
+        }
+    }
+
+    fun republishPersistentPrayerNotification() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.example.service.PersistentPrayerNotificationManager.syncNotificationAndSchedule(app) }
+        }
+    }
+
+    fun setPersistentPrayerNotifConfig(
+        enabled: Boolean? = null,
+        showFollowing: Boolean? = null,
+        showCity: Boolean? = null,
+        useChronometer: Boolean? = null,
+    ) = viewModelScope.launch {
+        prefs.setPersistentPrayerNotifConfig(
+            enabled = enabled,
+            showFollowing = showFollowing,
+            showCity = showCity,
+            useChronometer = useChronometer,
+        )
+        republishPersistentPrayerNotification()
     }
 
     fun testAdhanAlert() {
@@ -1621,6 +1648,7 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setLanguage(lang: AppLanguage) = viewModelScope.launch {
         prefs.setLanguage(lang)
+        republishPersistentPrayerNotification()
         com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
     }
     fun setWidgetOpacityPercent(percent: Int) = viewModelScope.launch {
@@ -1644,6 +1672,7 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun setUseArabicIndicNumerals(useArabicIndic: Boolean) = viewModelScope.launch {
         prefs.setUseArabicIndicNumerals(useArabicIndic)
+        republishPersistentPrayerNotification()
         com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
     }
     fun setMuteAllNotifications(muted: Boolean) = viewModelScope.launch {
@@ -1660,6 +1689,17 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     fun setAsrJuristic(juristicId: String) = viewModelScope.launch {
         prefs.setAsrJuristic(juristicId)
         scheduleAdhanNotifications()
+        republishPersistentPrayerNotification()
+        com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
+    }
+    fun setHighLatitudeRule(ruleId: String) = viewModelScope.launch {
+        prefs.setHighLatitudeRule(ruleId)
+        scheduleAdhanNotifications()
+        republishPersistentPrayerNotification()
+        com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
+    }
+    fun setSelectedMadhhab(madhhabId: String) = viewModelScope.launch {
+        prefs.setSelectedMadhhab(madhhabId)
     }
     fun setMushafModeEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setMushafModeEnabled(enabled) }
     fun resetThemeToSystem() = viewModelScope.launch {
@@ -1717,6 +1757,7 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun setUse24HourFormat(use24h: Boolean) = viewModelScope.launch {
         prefs.setUse24HourFormat(use24h)
+        republishPersistentPrayerNotification()
         com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
     }
     fun setPrayerSource(source: String) = viewModelScope.launch {
@@ -1785,6 +1826,68 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
         prefs.setPrayerAdhanEnabled(prayer, enabled)
         scheduleAdhanNotifications()
     }
+    fun setPrayerAdhanMode(prayer: com.example.domain.PrayerName, mode: String) = viewModelScope.launch {
+        prefs.setPrayerAdhanMode(prayer, mode)
+        scheduleAdhanNotifications()
+    }
+    fun setMuezzin(id: String) = viewModelScope.launch {
+        prefs.setMuezzin(id)
+        scheduleAdhanNotifications()
+    }
+    fun importCustomAdhanAudio(uri: android.net.Uri) = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        val lang = settings.value.language
+        val result = com.example.service.AdhanAudioPlayer.importFromUri(app, uri)
+        result.onSuccess { imported ->
+            prefs.setCustomAdhanAudio(imported.filePath, imported.displayName)
+            scheduleAdhanNotifications()
+            _toastMessage.value = pickLang(
+                lang,
+                "تم استيراد ملف الأذان: ${imported.displayName}",
+                "Audio d'Adhan importé : ${imported.displayName}",
+                "Adhan audio imported: ${imported.displayName}",
+                "Audio de Adhan importado: ${imported.displayName}",
+            )
+        }.onFailure { err ->
+            val msg = err.message.orEmpty()
+            _toastMessage.value = when {
+                msg.contains("FILE_TOO_LARGE") -> pickLang(
+                    lang,
+                    "حجم الملف يتجاوز 25 ميجابايت.",
+                    "Fichier trop volumineux (max 25 Mo).",
+                    "File too large (max 25 MB).",
+                    "Archivo demasiado grande (máx. 25 MB).",
+                )
+                msg.contains("INVALID_MIME") -> pickLang(
+                    lang,
+                    "يرجى اختيار ملف صوتي صالح.",
+                    "Veuillez choisir un fichier audio valide.",
+                    "Please select a valid audio file.",
+                    "Por favor, elige un archivo de audio válido.",
+                )
+                else -> pickLang(
+                    lang,
+                    "تعذر استيراد الملف الصوتي.",
+                    "Impossible d'importer le fichier audio.",
+                    "Could not import audio file.",
+                    "No se pudo importar el archivo de audio.",
+                )
+            }
+        }
+    }
+    fun clearCustomAdhanAudio() = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        val currentPath = settings.value.customAdhanFilePath
+        com.example.service.AdhanAudioPlayer.deleteCustomAudio(app, currentPath)
+        prefs.setCustomAdhanAudio("", "")
+        scheduleAdhanNotifications()
+        val lang = settings.value.language
+        _toastMessage.value = pickLang(
+            lang,
+            "تم حذف ملف الأذان المستورد والعودة لنغمة النظام.",
+            "Audio importé supprimé — retour à la sonnerie système.",
+            "Imported audio removed — reverted to system tone.",
+            "Audio importado eliminado — se volvió al tono del sistema.",
+        )
+    }
     fun setFajrAdhanSpecial(enabled: Boolean) = viewModelScope.launch {
         prefs.setFajrAdhanSpecial(enabled)
         scheduleAdhanNotifications()
@@ -1806,6 +1909,26 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     fun saveTasbih(count: Int, target: Int, phraseIndex: Int) = viewModelScope.launch {
         prefs.saveTasbih(count, target, phraseIndex)
     }
+    fun saveIstighfar(count: Int, target: Int, phraseIndex: Int) = viewModelScope.launch {
+        prefs.saveIstighfar(count, target, phraseIndex)
+        com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
+    }
+    fun toggleFavoriteDhikr(id: String) = viewModelScope.launch {
+        prefs.toggleFavoriteDhikr(id)
+    }
+    fun setShowTransliterationInDhikr(show: Boolean) = viewModelScope.launch {
+        prefs.setShowTransliterationInDhikr(show)
+    }
+    fun clearIstighfarHistory() = viewModelScope.launch {
+        prefs.clearIstighfarHistory()
+    }
+    suspend fun loadAyahsByRefs(refs: List<Pair<Int, Int>>): Map<String, AyahEntity> {
+        val result = mutableMapOf<String, AyahEntity>()
+        refs.forEach { (s, a) ->
+            repo.getAyah(s, a)?.let { result["quran_${s}_$a"] = it }
+        }
+        return result
+    }
     fun clearPersonalData() = viewModelScope.launch {
         repo.clearPersonalData()
         _toastMessage.value = "Local notes and bookmarks cleared."
@@ -1824,7 +1947,11 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun setReaderOrientation(mode: String) = viewModelScope.launch { prefs.setReaderOrientation(mode) }
     fun setHadithIncludeTranslations(include: Boolean) = viewModelScope.launch { prefs.setHadithIncludeTranslations(include) }
-    fun setHijriOffsetDays(days: Int) = viewModelScope.launch { prefs.setHijriOffsetDays(days) }
+    fun setHijriOffsetDays(days: Int) = viewModelScope.launch {
+        prefs.setHijriOffsetDays(days)
+        republishPersistentPrayerNotification()
+        com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
+    }
     fun setAiSourceFilters(quran: Boolean, hadith: Boolean, library: Boolean) = viewModelScope.launch {
         prefs.setAiSourceFilters(quran, hadith, library)
     }

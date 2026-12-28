@@ -87,7 +87,12 @@ import com.example.ui.theme.LocalReadingVisuals
 import java.util.Calendar
 
 @Composable
-fun TasbihScreen(viewModel: RafiqViewModel, settings: UserSettings, onBack: () -> Unit) {
+fun TasbihScreen(
+    viewModel: RafiqViewModel,
+    settings: UserSettings,
+    onOpenIstighfar: () -> Unit = {},
+    onBack: () -> Unit,
+) {
     BackHandler { onBack() }
     val s = LocalStrings.current
     val lang = settings.language
@@ -200,6 +205,14 @@ fun TasbihScreen(viewModel: RafiqViewModel, settings: UserSettings, onBack: () -
                             )
                         },
                         modifier = Modifier.testTag("tasbih_vibrate_toggle")
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = false,
+                        onClick = onOpenIstighfar,
+                        label = { Text(pickLang(lang, "الاستغفار", "Istighfar", "Istighfar", "Istighfar")) },
+                        modifier = Modifier.testTag("tasbih_open_istighfar_btn")
                     )
                 }
             }

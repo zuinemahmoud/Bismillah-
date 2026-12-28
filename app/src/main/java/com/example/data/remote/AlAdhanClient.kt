@@ -2,6 +2,7 @@ package com.example.data.remote
 
 import com.example.domain.AsrJuristic
 import com.example.domain.DailyPrayerTimes
+import com.example.domain.HighLatitudeRule
 import com.example.domain.PrayerMethod
 import com.example.domain.PrayerTimeCalculator
 import kotlinx.coroutines.CancellationException
@@ -202,6 +203,7 @@ object AlAdhanClient {
         maghribOffsetMin: Int = 0,
         ishaOffsetMin: Int = 0,
         dateCalendar: Calendar? = null,
+        highLatitudeRule: HighLatitudeRule = HighLatitudeRule.ANGLE_BASED,
     ): DailyPrayerTimes {
         val tz = TimeZone.getTimeZone(cached.timeZoneId)
         val baseCal = (dateCalendar?.clone() as? Calendar) ?: Calendar.getInstance(tz)
@@ -240,6 +242,7 @@ object AlAdhanClient {
             dateCalendar = tomorrowCal,
             computeTomorrow = false,
             asrJuristic = AsrJuristic.fromId(cached.asrJuristicId),
+            highLatitudeRule = highLatitudeRule,
         ).fajrMillis
         return DailyPrayerTimes(
             imsakMillis = parseMs(cached.imsak, fajrOffsetMin),

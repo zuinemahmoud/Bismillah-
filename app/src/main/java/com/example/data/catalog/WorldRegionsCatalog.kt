@@ -456,7 +456,7 @@ object WorldRegionsCatalog {
             "ZM" to Triple("Africa/Lusaka", -15.3875 to 28.3228, "africa"),
             "ZW" to Triple("Africa/Harare", -17.8252 to 31.0335, "africa"),
         )
-        return regionTzMap[code] ?: Triple(java.util.TimeZone.getDefault().id, 21.4225 to 39.8262, "world")
+        return regionTzMap[code] ?: Triple(java.util.TimeZone.getDefault().id, 0.0 to 0.0, "world")
     }
 
     private fun stripLatinForPureArabic(input: String): String {
@@ -521,19 +521,22 @@ object WorldRegionsCatalog {
                 )
             }
         }
-        // Keep popular Islamic & diaspora countries first, then alphabetical by French name
-        val priorityOrder = listOf("MA", "DZ", "TN", "FR", "BE", "CA", "US", "GB", "ES", "DE", "NL", "CH", "IT", "SA", "AE", "EG", "TR", "PK", "ID", "MY")
-        merged.sortedWith(compareBy<WorldCountryPreset> {
-            val idx = priorityOrder.indexOf(it.isoCode)
-            if (idx >= 0) idx else 1000
-        }.thenBy { it.nameFr })
+        // Neutral international alphabetical sorting (no single country prioritized over others)
+        merged.sortedBy { it.nameFr }
     }
 
     fun findCountry(isoCode: String): WorldCountryPreset? =
         allCountries.find { it.isoCode.equals(isoCode, ignoreCase = true) }
 
     fun autoConfigForCountry(isoCode: String): RegionAutoConfig {
-        val c = findCountry(isoCode) ?: findCountry("MA")!!
+        val c = findCountry(isoCode) ?: return RegionAutoConfig(
+            countryCode = isoCode.trim().uppercase(Locale.ROOT).ifBlank { "SA" },
+            timeZoneId = java.util.TimeZone.getDefault().id,
+            defaultMethodId = "MWL",
+            defaultAsrJuristic = "STANDARD",
+            defaultLangCode = "en",
+            defaultUse24Hour = true,
+        )
         return RegionAutoConfig(
             countryCode = c.isoCode,
             timeZoneId = c.timeZoneId,
@@ -570,7 +573,9 @@ object WorldRegionsCatalog {
             bestCountry.defaultLat, bestCountry.defaultLng, bestCountry.timeZoneId,
         )
         var bestDist = Double.MAX_VALUE
+        var bestIsCurated = false
         for (country in allCountries) {
+            val isCurated = curatedByIso.containsKey(country.isoCode)
             val candidates = if (country.cities.isNotEmpty()) country.cities else listOf(
                 WorldCityPreset(
                     "iso_${country.isoCode.lowercase(Locale.ROOT)}",
@@ -580,10 +585,12 @@ object WorldRegionsCatalog {
             )
             for (city in candidates) {
                 val d = haversineKm(lat, lng, city.lat, city.lng)
-                if (d < bestDist) {
+                val isBetter = d < bestDist - 1e-6 || (kotlin.math.abs(d - bestDist) <= 1e-6 && isCurated && !bestIsCurated)
+                if (isBetter) {
                     bestDist = d
                     bestCountry = country
                     bestCity = city
+                    bestIsCurated = isCurated
                 }
             }
         }
@@ -596,7 +603,7 @@ object WorldRegionsCatalog {
      */
     fun resolveActiveLocation(settings: UserSettings): ActiveLocation {
         if (settings.useCustomLocation && settings.customTimeZoneId.isNotBlank()) {
-            val country = findCountry(settings.customCountryCode) ?: findCountry("MA")
+            val country = findCountry(settings.customCountryCode)
             val cAr = country?.nameAr ?: "الموقع المختار"
             val cLat = country?.nameFr ?: settings.customCountryCode
             val cityAr = settings.customCityNameAr
@@ -606,7 +613,7 @@ object WorldRegionsCatalog {
                 ?: cAr
             val cityLatin = settings.customCityName.ifBlank { country?.cities?.firstOrNull()?.nameLatin ?: cLat }
             return ActiveLocation(
-                countryCode = settings.customCountryCode.ifBlank { "MA" },
+                countryCode = settings.customCountryCode.ifBlank { country?.isoCode ?: "" },
                 countryNameAr = cAr,
                 countryNameLatin = cLat,
                 regionName = settings.customRegionName,
@@ -618,13 +625,14 @@ object WorldRegionsCatalog {
             )
         }
         val legacyCity = IslamicCatalogExtras.allCities.find { it.id == settings.selectedCityId }
+            ?: IslamicCatalogExtras.allCities.find { it.id == "makkah" }
             ?: IslamicCatalogExtras.allCities.first()
         val matchedCountry = allCountries.find {
             it.nameEn.equals(legacyCity.country, ignoreCase = true) ||
                 it.nameFr.equals(legacyCity.country, ignoreCase = true)
         }
         return ActiveLocation(
-            countryCode = matchedCountry?.isoCode ?: "MA",
+            countryCode = matchedCountry?.isoCode ?: "",
             countryNameAr = matchedCountry?.nameAr ?: legacyCity.countryLabel(AppLanguage.AR),
             countryNameLatin = matchedCountry?.nameFr ?: legacyCity.countryLabel(AppLanguage.FR),
             regionName = "",

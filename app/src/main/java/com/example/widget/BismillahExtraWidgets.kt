@@ -61,6 +61,7 @@ class QuranResumeWidgetProvider : AppWidgetProvider() {
                     appWidgetIds.forEach { id ->
                         val views = RemoteViews(appCtx.packageName, R.layout.widget_quran_resume).apply {
                             val palette = WidgetStyleHelper.applyGlassBackground(this, s)
+                            WidgetStyleHelper.applyDirection(this, R.id.widget_quran_root, s.language)
                             setTextViewText(R.id.widget_quran_title, title)
                             setTextColor(R.id.widget_quran_title, palette.accentTextColor)
                             setTextViewText(R.id.widget_quran_position, pos)
@@ -169,6 +170,7 @@ class TasbihWidgetProvider : AppWidgetProvider() {
         ids.forEach { id ->
             val views = RemoteViews(ctx.packageName, R.layout.widget_tasbih).apply {
                 val palette = WidgetStyleHelper.applyGlassBackground(this, s)
+                WidgetStyleHelper.applyDirection(this, R.id.widget_tasbih_root, s.language)
                 setTextViewText(R.id.widget_tasbih_phrase, phrase)
                 setTextColor(R.id.widget_tasbih_phrase, palette.accentTextColor)
                 setTextViewText(
@@ -190,65 +192,127 @@ class TasbihWidgetProvider : AppWidgetProvider() {
 }
 
 /**
- * Widget 4: Glassmorphic Animated Verified Adhkar of the moment (Morning / Evening / Sleep).
+ * Widget 4: Glassmorphic Animated Hisn al-Muslim / Adhkar of the moment (Morning / Evening / Sleep / All).
+ * Supports offline cycling (⇄) through verified entries with exact source citations.
  */
 class AdhkarWidgetProvider : AppWidgetProvider() {
+
+    companion object {
+        const val ACTION_NEXT_DHIKR = "com.example.bismillah.WIDGET_ADHKAR_NEXT"
+        private const val PREFS_NAME = "bismillah_widget_prefs"
+        private const val KEY_OFFSET = "adhkar_widget_offset"
+
+        fun selectDailyDhikr(
+            dayOfYear: Int,
+            category: String,
+            manualOffset: Int = 0,
+            pool: List<com.example.data.catalog.DhikrEntry> = IslamicCatalogExtras.allAdhkar,
+        ): com.example.data.catalog.DhikrEntry? {
+            if (pool.isEmpty()) return null
+            val filtered = pool.filter { it.category == category }.ifEmpty { pool }
+            val sourcePool = if (manualOffset == 0) filtered else pool
+            val idx = ((dayOfYear + manualOffset) % sourcePool.size + sourcePool.size) % sourcePool.size
+            return sourcePool[idx]
+        }
+
+        fun formatCategoryLabel(category: String, lang: AppLanguage): String = when (category) {
+            "morning" -> pickLang(lang, "حصن المسلم · أذكار الصباح", "Hisn · Matin", "Hisn · Morning", "Hisn · Mañana")
+            "evening" -> pickLang(lang, "حصن المسلم · أذكار المساء", "Hisn · Soir", "Hisn · Evening", "Hisn · Tarde")
+            "sleep" -> pickLang(lang, "حصن المسلم · أذكار النوم", "Hisn · Sommeil", "Hisn · Sleep", "Hisn · Sueño")
+            "after_prayer" -> pickLang(lang, "حصن المسلم · بعد الصلاة", "Hisn · Après la prière", "Hisn · After prayer", "Hisn · Tras orar")
+            "ruqya" -> pickLang(lang, "حصن المسلم · الرقية", "Hisn · Ruqya", "Hisn · Ruqya", "Hisn · Ruqya")
+            else -> pickLang(lang, "حصن المسلم · دعاء اليوم", "Hisn · Invocation du jour", "Hisn · Dua of the day", "Hisn · Súplica del día")
+        }
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == ACTION_NEXT_DHIKR) {
+            val pending = goAsync()
+            val appCtx = context.applicationContext
+            Thread {
+                try {
+                    runCatching {
+                        val sp = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        val nextOffset = sp.getInt(KEY_OFFSET, 0) + 1
+                        sp.edit().putInt(KEY_OFFSET, nextOffset).apply()
+                        val mgr = AppWidgetManager.getInstance(appCtx)
+                        val ids = mgr.getAppWidgetIds(ComponentName(appCtx, AdhkarWidgetProvider::class.java))
+                        renderAll(appCtx, mgr, ids)
+                    }
+                } finally {
+                    pending.finish()
+                }
+            }.start()
+        }
+    }
+
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         val pending = goAsync()
         val appCtx = context.applicationContext
         Thread {
             try {
-                runCatching {
-                    val s = runBlocking { UserPreferencesRepository(appCtx).settingsFlow.first() }
-                    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-                    val category = when {
-                        hour in 4..11 -> "morning"
-                        hour in 12..20 -> "evening"
-                        else -> "sleep"
-                    }
-                    val list = IslamicCatalogExtras.allAdhkar.filter { it.category == category }
-                        .ifEmpty { IslamicCatalogExtras.allAdhkar }
-                    val dayIndex = Calendar.getInstance().get(Calendar.DAY_OF_YEAR) % list.size
-                    val entry = list[dayIndex]
-                    val label = when (category) {
-                        "morning" -> when (s.language) {
-                            AppLanguage.AR -> "أذكار الصباح"
-                            AppLanguage.EN -> "Morning Adhkar"
-                            AppLanguage.FR -> "Adhkar du matin"
-                            AppLanguage.ES -> "Adhkar de la mañana"
-                        }
-                        "evening" -> when (s.language) {
-                            AppLanguage.AR -> "أذكار المساء"
-                            AppLanguage.EN -> "Evening Adhkar"
-                            AppLanguage.FR -> "Adhkar du soir"
-                            AppLanguage.ES -> "Adhkar de la tarde"
-                        }
-                        else -> when (s.language) {
-                            AppLanguage.AR -> "أذكار النوم"
-                            AppLanguage.EN -> "Sleep Adhkar"
-                            AppLanguage.FR -> "Adhkar du sommeil"
-                            AppLanguage.ES -> "Adhkar del sueño"
-                        }
-                    }
-                    val pi = WidgetStyleHelper.openRouteIntent(appCtx, 8301, "adhkar")
-                    appWidgetIds.forEach { id ->
-                        val views = RemoteViews(appCtx.packageName, R.layout.widget_adhkar).apply {
-                            val palette = WidgetStyleHelper.applyGlassBackground(this, s)
-                            setTextViewText(R.id.widget_adhkar_label, label)
-                            setTextColor(R.id.widget_adhkar_label, palette.accentTextColor)
-                            setTextViewText(R.id.widget_adhkar_text, entry.arabic)
-                            setTextColor(R.id.widget_adhkar_text, palette.primaryTextColor)
-                            setTextViewText(R.id.widget_adhkar_source, entry.sourceLabel(s.language, s.useArabicIndicNumerals))
-                            setTextColor(R.id.widget_adhkar_source, palette.secondaryTextColor)
-                            setOnClickPendingIntent(R.id.widget_adhkar_root, pi)
-                        }
-                        appWidgetManager.updateAppWidget(id, views)
-                    }
-                }
+                runCatching { renderAll(appCtx, appWidgetManager, appWidgetIds) }
             } finally {
                 pending.finish()
             }
         }.start()
+    }
+
+    private fun renderAll(appCtx: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        val s = runBlocking { UserPreferencesRepository(appCtx).settingsFlow.first() }
+        val lang = s.language
+        val cal = Calendar.getInstance()
+        val hour = cal.get(Calendar.HOUR_OF_DAY)
+        val defaultCategory = when {
+            hour in 4..11 -> "morning"
+            hour in 12..20 -> "evening"
+            else -> "sleep"
+        }
+        val offset = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getInt(KEY_OFFSET, 0)
+        val entry = selectDailyDhikr(cal.get(Calendar.DAY_OF_YEAR), defaultCategory, offset) ?: return
+        val label = formatCategoryLabel(entry.category, lang)
+        val repeatSuffix = if (entry.repeatCount > 1) {
+            formatLocalizedDigits(
+                if (lang == AppLanguage.AR) " · ${entry.repeatCount} مرات" else " · ${entry.repeatCount}×",
+                s.useArabicIndicNumerals
+            )
+        } else ""
+        val sourceText = entry.sourceLabel(lang, s.useArabicIndicNumerals) + repeatSuffix
+        val translationText = when (lang) {
+            AppLanguage.AR -> ""
+            AppLanguage.FR -> entry.fr
+            AppLanguage.EN, AppLanguage.ES -> entry.en
+        }
+        val nextPi = PendingIntent.getBroadcast(
+            appCtx, 8302,
+            Intent(appCtx, AdhkarWidgetProvider::class.java).apply { action = ACTION_NEXT_DHIKR },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val pi = WidgetStyleHelper.openRouteIntent(appCtx, 8301, "hisn")
+        appWidgetIds.forEach { id ->
+            val views = RemoteViews(appCtx.packageName, R.layout.widget_adhkar).apply {
+                val palette = WidgetStyleHelper.applyGlassBackground(this, s)
+                WidgetStyleHelper.applyDirection(this, R.id.widget_adhkar_root, lang)
+                setTextViewText(R.id.widget_adhkar_label, label)
+                setTextColor(R.id.widget_adhkar_label, palette.accentTextColor)
+                setTextViewText(R.id.widget_adhkar_text, entry.arabic)
+                setTextColor(R.id.widget_adhkar_text, palette.primaryTextColor)
+                if (translationText.isNotBlank()) {
+                    setViewVisibility(R.id.widget_adhkar_translation, android.view.View.VISIBLE)
+                    setTextViewText(R.id.widget_adhkar_translation, translationText)
+                    setTextColor(R.id.widget_adhkar_translation, palette.secondaryTextColor)
+                } else {
+                    setViewVisibility(R.id.widget_adhkar_translation, android.view.View.GONE)
+                }
+                setTextViewText(R.id.widget_adhkar_source, sourceText)
+                setTextColor(R.id.widget_adhkar_source, palette.accentTextColor)
+                setTextColor(R.id.widget_adhkar_next, palette.accentTextColor)
+                setOnClickPendingIntent(R.id.widget_adhkar_next, nextPi)
+                setOnClickPendingIntent(R.id.widget_adhkar_root, pi)
+            }
+            appWidgetManager.updateAppWidget(id, views)
+        }
     }
 }
 
@@ -279,6 +343,7 @@ class AlFaqihWidgetProvider : AppWidgetProvider() {
                     appWidgetIds.forEach { id ->
                         val views = RemoteViews(appCtx.packageName, R.layout.widget_al_faqih).apply {
                             val palette = WidgetStyleHelper.applyGlassBackground(this, s)
+                            WidgetStyleHelper.applyDirection(this, R.id.widget_faqih_root, s.language)
                             setTextViewText(R.id.widget_faqih_title, title)
                             setTextColor(R.id.widget_faqih_title, palette.accentTextColor)
                             setTextViewText(R.id.widget_faqih_sub, sub)
@@ -307,44 +372,25 @@ class PrayerCompactWidgetProvider : AppWidgetProvider() {
                 runCatching {
                     val s = runBlocking { UserPreferencesRepository(appCtx).settingsFlow.first() }
                     val lang = s.language
-                    val loc = com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(s)
-                    val times = com.example.domain.PrayerTimeCalculator.calculate(
-                        latitude = loc.latitude,
-                        longitude = loc.longitude,
-                        timeZoneId = loc.timeZoneId,
-                        method = com.example.domain.PrayerMethod.fromId(s.calculationMethodId),
-                        fajrOffsetMin = s.fajrOffsetMin,
-                        dhuhrOffsetMin = s.dhuhrOffsetMin,
-                        asrOffsetMin = s.asrOffsetMin,
-                        maghribOffsetMin = s.maghribOffsetMin,
-                        ishaOffsetMin = s.ishaOffsetMin,
-                        asrJuristic = com.example.domain.AsrJuristic.fromId(s.asrJuristic),
-                    )
                     val now = System.currentTimeMillis()
-                    val (nextName, nextMs) = times.nextPrayer(now)
-                    val remainingMs = (nextMs - now).coerceAtLeast(0L)
-                    val diffMin = remainingMs / 60_000L
-                    val staticCountdown = if (lang == AppLanguage.AR) "${diffMin / 60}س ${diffMin % 60}د" else "${diffMin / 60}h ${diffMin % 60}m"
-                    val cal = Calendar.getInstance(java.util.TimeZone.getTimeZone(loc.timeZoneId))
-                        .apply { add(Calendar.DAY_OF_MONTH, s.hijriOffsetDays) }
-                    val hijri = com.example.domain.PrayerTimeCalculator.gregorianToHijri(cal)
-                    val nextLbl = when (nextName) {
-                        com.example.domain.PrayerName.FAJR -> pickLang(lang, "الفجر", "Fajr", "Fajr", "Fajr")
-                        com.example.domain.PrayerName.SUNRISE -> pickLang(lang, "الشروق", "Chorouq", "Sunrise", "Amanecer")
-                        com.example.domain.PrayerName.DHUHR -> pickLang(lang, "الظهر", "Dhuhr", "Dhuhr", "Dhuhr")
-                        com.example.domain.PrayerName.ASR -> pickLang(lang, "العصر", "Asr", "Asr", "Asr")
-                        com.example.domain.PrayerName.MAGHRIB -> pickLang(lang, "المغرب", "Maghrib", "Maghrib", "Maghrib")
-                        com.example.domain.PrayerName.ISHA -> pickLang(lang, "العشاء", "Isha", "Isha", "Isha")
-                    }
-                    val progressPct = WidgetStyleHelper.computeElapsedProgressPercent(times, now)
+                    val snap = WidgetStyleHelper.resolvePrayerSnapshot(s, now)
+                    val times = snap.times
+                    val nextName = snap.nextName
+                    val nextMs = snap.nextMillis
+                    val remainingMs = snap.remainingMillis
+                    val staticCountdown = snap.staticCountdown
+                    val hijri = snap.hijriDate
+                    val nextLbl = WidgetStyleHelper.prayerLabel(nextName, lang)
+                    val progressPct = snap.progressPercent
                     val chronoBase = android.os.SystemClock.elapsedRealtime() + remainingMs
                     val openPi = WidgetStyleHelper.openRouteIntent(appCtx, 8501, "prayer")
                     val fmt = { raw: String -> formatLocalizedDigits(raw, s.useArabicIndicNumerals) }
-                    val cityLbl = loc.cityLabel(lang)
+                    val cityLbl = snap.locationLabel
 
                     appWidgetIds.forEach { id ->
                         val views = RemoteViews(appCtx.packageName, R.layout.widget_prayer_compact).apply {
                             val palette = WidgetStyleHelper.applyGlassBackground(this, s)
+                            WidgetStyleHelper.applyDirection(this, R.id.widget_compact_root, lang)
                             setTextViewText(R.id.widget_compact_next_prayer, fmt("$nextLbl · ${times.formatTimeLocalized(nextMs, s.use24HourFormat, lang.code)}"))
                             setTextColor(R.id.widget_compact_next_prayer, palette.primaryTextColor)
                             setProgressBar(R.id.widget_compact_progress, 100, progressPct, false)
@@ -364,7 +410,7 @@ class PrayerCompactWidgetProvider : AppWidgetProvider() {
                             } else {
                                 setViewVisibility(R.id.widget_chronometer, android.view.View.GONE)
                                 setViewVisibility(R.id.widget_compact_countdown, android.view.View.VISIBLE)
-                                setTextViewText(R.id.widget_compact_countdown, fmt(staticCountdown))
+                                setTextViewText(R.id.widget_compact_countdown, staticCountdown)
                                 setTextColor(R.id.widget_compact_countdown, palette.accentTextColor)
                             }
                             setOnClickPendingIntent(R.id.widget_compact_root, openPi)
@@ -391,36 +437,16 @@ class PrayerCircleWidgetProvider : AppWidgetProvider() {
                 runCatching {
                     val s = runBlocking { UserPreferencesRepository(appCtx).settingsFlow.first() }
                     val lang = s.language
-                    val loc = com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(s)
-                    val times = com.example.domain.PrayerTimeCalculator.calculate(
-                        latitude = loc.latitude,
-                        longitude = loc.longitude,
-                        timeZoneId = loc.timeZoneId,
-                        method = com.example.domain.PrayerMethod.fromId(s.calculationMethodId),
-                        fajrOffsetMin = s.fajrOffsetMin,
-                        dhuhrOffsetMin = s.dhuhrOffsetMin,
-                        asrOffsetMin = s.asrOffsetMin,
-                        maghribOffsetMin = s.maghribOffsetMin,
-                        ishaOffsetMin = s.ishaOffsetMin,
-                        asrJuristic = com.example.domain.AsrJuristic.fromId(s.asrJuristic),
-                    )
                     val now = System.currentTimeMillis()
-                    val (nextName, nextMs) = times.nextPrayer(now)
-                    val remainingMs = (nextMs - now).coerceAtLeast(0L)
-                    val diffMin = remainingMs / 60_000L
-                    val staticCountdown = if (lang == AppLanguage.AR) "${diffMin / 60}س ${diffMin % 60}د" else "${diffMin / 60}h ${diffMin % 60}m"
-                    val cal = Calendar.getInstance(java.util.TimeZone.getTimeZone(loc.timeZoneId))
-                        .apply { add(Calendar.DAY_OF_MONTH, s.hijriOffsetDays) }
-                    val hijri = com.example.domain.PrayerTimeCalculator.gregorianToHijri(cal).format(lang.code, s.useArabicIndicNumerals)
-                    val nextLbl = when (nextName) {
-                        com.example.domain.PrayerName.FAJR -> pickLang(lang, "الفجر", "Fajr", "Fajr", "Fajr")
-                        com.example.domain.PrayerName.SUNRISE -> pickLang(lang, "الشروق", "Chorouq", "Sunrise", "Amanecer")
-                        com.example.domain.PrayerName.DHUHR -> pickLang(lang, "الظهر", "Dhuhr", "Dhuhr", "Dhuhr")
-                        com.example.domain.PrayerName.ASR -> pickLang(lang, "العصر", "Asr", "Asr", "Asr")
-                        com.example.domain.PrayerName.MAGHRIB -> pickLang(lang, "المغرب", "Maghrib", "Maghrib", "Maghrib")
-                        com.example.domain.PrayerName.ISHA -> pickLang(lang, "العشاء", "Isha", "Isha", "Isha")
-                    }
-                    val progressPct = WidgetStyleHelper.computeElapsedProgressPercent(times, now)
+                    val snap = WidgetStyleHelper.resolvePrayerSnapshot(s, now)
+                    val times = snap.times
+                    val nextName = snap.nextName
+                    val nextMs = snap.nextMillis
+                    val remainingMs = snap.remainingMillis
+                    val staticCountdown = snap.staticCountdown
+                    val hijri = snap.hijriFormatted
+                    val nextLbl = WidgetStyleHelper.prayerLabel(nextName, lang)
+                    val progressPct = snap.progressPercent
                     val chronoBase = android.os.SystemClock.elapsedRealtime() + remainingMs
                     val openPi = WidgetStyleHelper.openRouteIntent(appCtx, 8601, "prayer")
                     val fmt = { raw: String -> formatLocalizedDigits(raw, s.useArabicIndicNumerals) }
@@ -429,6 +455,7 @@ class PrayerCircleWidgetProvider : AppWidgetProvider() {
                     appWidgetIds.forEach { id ->
                         val views = RemoteViews(appCtx.packageName, R.layout.widget_prayer_circle).apply {
                             val palette = WidgetStyleHelper.resolvePalette(s.widgetThemeKey)
+                            WidgetStyleHelper.applyDirection(this, R.id.widget_circle_root, lang)
                             setImageViewResource(R.id.widget_bg_tint, R.drawable.bg_widget_circle_tint)
                             setInt(R.id.widget_bg_tint, "setImageAlpha", alpha255)
                             if (s.widgetAnimatedMotifs) {
@@ -439,7 +466,7 @@ class PrayerCircleWidgetProvider : AppWidgetProvider() {
                                 setViewVisibility(R.id.widget_motif_static, android.view.View.VISIBLE)
                             }
                             setProgressBar(R.id.widget_circle_progress, 100, progressPct, false)
-                            setTextViewText(R.id.widget_circle_hijri, fmt(hijri))
+                            setTextViewText(R.id.widget_circle_hijri, hijri)
                             setTextColor(R.id.widget_circle_hijri, palette.accentTextColor)
                             setTextViewText(R.id.widget_circle_next_prayer, fmt("$nextLbl · ${times.formatTimeLocalized(nextMs, s.use24HourFormat, lang.code)}"))
                             setTextColor(R.id.widget_circle_next_prayer, palette.accentTextColor)
@@ -454,7 +481,7 @@ class PrayerCircleWidgetProvider : AppWidgetProvider() {
                             } else {
                                 setViewVisibility(R.id.widget_chronometer, android.view.View.GONE)
                                 setViewVisibility(R.id.widget_circle_countdown, android.view.View.VISIBLE)
-                                setTextViewText(R.id.widget_circle_countdown, fmt(staticCountdown))
+                                setTextViewText(R.id.widget_circle_countdown, staticCountdown)
                                 setTextColor(R.id.widget_circle_countdown, palette.primaryTextColor)
                             }
                             setOnClickPendingIntent(R.id.widget_circle_root, openPi)

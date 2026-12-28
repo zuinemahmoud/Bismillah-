@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -77,6 +78,7 @@ import com.example.data.catalog.RiwayaCatalog
 import com.example.data.local.CorrectionReportEntity
 import com.example.data.preferences.UserSettings
 import com.example.domain.AsrJuristic
+import com.example.domain.HighLatitudeRule
 import com.example.domain.PrayerMethod
 import com.example.domain.PrayerName
 import com.example.domain.PrayerTimeCalculator
@@ -597,6 +599,48 @@ fun SettingsScreen(
                                 )
                             }
                         }
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                        Text(
+                            text = pickLang(lang, "قاعدة خطوط العرض العليا", "Règle hautes latitudes", "High-Latitude Rule", "Regla de altas latitudes"),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            HighLatitudeRule.entries.forEach { rule ->
+                                FilterChip(
+                                    selected = settings.highLatitudeRule.equals(rule.id, ignoreCase = true),
+                                    onClick = { viewModel.setHighLatitudeRule(rule.id) },
+                                    label = { Text(rule.label(lang.code)) },
+                                    modifier = Modifier.testTag("settings_highlat_${rule.id.lowercase()}")
+                                )
+                            }
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                        Text(
+                            text = pickLang(lang, "المذهب الفقهي (اختياري)", "École juridique (Fiqh, optionnel)", "Jurisprudence School (optional)", "Escuela jurídica (opcional)"),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(
+                                selected = settings.selectedMadhhabId == com.example.data.catalog.FiqhSchoolCatalog.DEFAULT_MADHHAB_ID,
+                                onClick = { viewModel.setSelectedMadhhab(com.example.data.catalog.FiqhSchoolCatalog.DEFAULT_MADHHAB_ID) },
+                                label = { Text(com.example.data.catalog.FiqhSchoolCatalog.unspecifiedLabel.get(lang)) },
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("settings_madhhab_unspecified")
+                            )
+                            com.example.data.catalog.FiqhSchoolCatalog.schools.forEach { school ->
+                                FilterChip(
+                                    selected = settings.selectedMadhhabId == school.id,
+                                    onClick = { viewModel.setSelectedMadhhab(school.id) },
+                                    label = { Text(school.name.get(lang)) },
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("settings_madhhab_${school.id}")
+                                )
+                            }
+                        }
                     }
                 }
                 item {
@@ -618,6 +662,21 @@ fun SettingsScreen(
                             ToggleRow(pLabel, isOn) { viewModel.setPrayerAdhanEnabled(pName, it) }
                         }
                     }
+                }
+                item {
+                    PersistentPrayerNotificationCard(
+                        settings = settings,
+                        onUpdateConfig = { enabled, showFollowing, showCity, useChrono ->
+                            viewModel.setPersistentPrayerNotifConfig(
+                                enabled = enabled,
+                                showFollowing = showFollowing,
+                                showCity = showCity,
+                                useChronometer = useChrono,
+                            )
+                        },
+                        onRefreshNow = { viewModel.republishPersistentPrayerNotification() },
+                        onShowMessage = { viewModel.showMessage(it) },
+                    )
                 }
                 item {
                     AlarmsSettingsSection(
@@ -899,6 +958,16 @@ private fun SystemDiagnosticsPanel(
             }
             HorizontalDivider()
             DiagnosticRow(
+                label = pickLang(lang, "الإشعار الدائم قبل الصلاة", "Notification compte à rebours", "Persistent prayer countdown", "Notificación permanente"),
+                ok = settings.persistentPrayerNotifEnabled && hasNotifPerm && !settings.muteAllNotifications && !settings.silentMode,
+                statusText = if (settings.persistentPrayerNotifEnabled && hasNotifPerm && !settings.muteAllNotifications && !settings.silentMode) {
+                    pickLang(lang, "نشط", "Actif", "Active", "Activo")
+                } else {
+                    pickLang(lang, "متوقف", "Inactif", "Inactive", "Inactivo")
+                }
+            )
+            HorizontalDivider()
+            DiagnosticRow(
                 label = pickLang(lang, "المنطقة الزمنية للجهاز", "Fuseau horaire", "Device Timezone", "Zona horaria"),
                 ok = true,
                 statusText = if (lang == AppLanguage.AR) {
@@ -979,7 +1048,7 @@ private fun SystemDiagnosticsPanel(
                     viewModel.refreshWidgetsNow()
                     viewModel.showMessage(
                         formatLocalizedDigits(
-                            pickLang(lang, "تم تحديث جميع الودجات (7)", "Les 7 widgets ont été actualisés", "All 7 widgets refreshed", "Los 7 widgets actualizados"),
+                            pickLang(lang, "تم تحديث جميع الودجات (10)", "Les 10 widgets ont été actualisés", "All 10 widgets refreshed", "Los 10 widgets actualizados"),
                             arabicDigits
                         )
                     )

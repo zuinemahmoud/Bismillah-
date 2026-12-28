@@ -82,6 +82,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.catalog.IslamicCatalogExtras
 import com.example.data.preferences.UserSettings
+import com.example.domain.AsrJuristic
+import com.example.domain.HighLatitudeRule
 import com.example.domain.PrayerMethod
 import com.example.i18n.AppLanguage
 import com.example.service.SoberBeepKind
@@ -118,6 +120,9 @@ fun OnboardingScreen(
     onSelectMushafDarkInk: (Boolean) -> Unit = {},
     onSelectCity: (String) -> Unit,
     onSelectMethod: (String) -> Unit = {},
+    onSelectAsrJuristic: (String) -> Unit = {},
+    onSelectHighLatitudeRule: (String) -> Unit = {},
+    onSelectMadhhab: (String) -> Unit = {},
     onApplyWorldLocation: (com.example.ui.components.SelectedWorldLocation, Boolean) -> Unit = { _, _ -> },
     onSelectUse24Hour: (Boolean) -> Unit = {},
     onSelectKhatmaWird: (Int) -> Unit = {},
@@ -287,6 +292,9 @@ fun OnboardingScreen(
                             settings = settings,
                             lang = lang,
                             onSelectMethod = onSelectMethod,
+                            onSelectAsrJuristic = onSelectAsrJuristic,
+                            onSelectHighLatitudeRule = onSelectHighLatitudeRule,
+                            onSelectMadhhab = onSelectMadhhab,
                             onApplyWorldLocation = onApplyWorldLocation,
                             onSelectUse24Hour = onSelectUse24Hour,
                         )
@@ -593,6 +601,9 @@ private fun OnboardingStepCity(
     settings: UserSettings,
     lang: AppLanguage,
     onSelectMethod: (String) -> Unit,
+    onSelectAsrJuristic: (String) -> Unit,
+    onSelectHighLatitudeRule: (String) -> Unit,
+    onSelectMadhhab: (String) -> Unit,
     onApplyWorldLocation: (com.example.ui.components.SelectedWorldLocation, Boolean) -> Unit,
     onSelectUse24Hour: (Boolean) -> Unit,
 ) {
@@ -647,12 +658,66 @@ private fun OnboardingStepCity(
         color = MaterialTheme.colorScheme.primary,
     )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        PrayerMethod.entries.take(8).forEach { m ->
+        PrayerMethod.entries.forEach { m ->
             FilterChip(
                 selected = settings.calculationMethodId == m.id,
                 onClick = { onSelectMethod(m.id) },
                 label = { Text(m.label(lang.code), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                modifier = Modifier.heightIn(min = 48.dp),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("onboard_method_${m.id.lowercase()}"),
+            )
+        }
+    }
+    Text(
+        oText(lang, "المذهب الفقهي للعصر", "École juridique (Asr)", "Juristic School (Asr)", "Escuela jurídica (Asr)"),
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        AsrJuristic.entries.forEach { j ->
+            FilterChip(
+                selected = settings.asrJuristic.equals(j.id, ignoreCase = true),
+                onClick = { onSelectAsrJuristic(j.id) },
+                label = { Text(j.label(lang.code), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("onboard_asr_${j.id.lowercase()}"),
+            )
+        }
+    }
+    Text(
+        oText(lang, "قاعدة خطوط العرض العليا", "Règle hautes latitudes", "High-Latitude Rule", "Regla altas latitudes"),
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        HighLatitudeRule.entries.forEach { rule ->
+            FilterChip(
+                selected = settings.highLatitudeRule.equals(rule.id, ignoreCase = true),
+                onClick = { onSelectHighLatitudeRule(rule.id) },
+                label = { Text(rule.label(lang.code), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("onboard_highlat_${rule.id.lowercase()}"),
+            )
+        }
+    }
+    Text(
+        oText(lang, "المذهب الفقهي (اختياري)", "École juridique (Fiqh, optionnel)", "Jurisprudence School (optional)", "Escuela jurídica (opcional)"),
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FilterChip(
+            selected = settings.selectedMadhhabId == com.example.data.catalog.FiqhSchoolCatalog.DEFAULT_MADHHAB_ID,
+            onClick = { onSelectMadhhab(com.example.data.catalog.FiqhSchoolCatalog.DEFAULT_MADHHAB_ID) },
+            label = { Text(com.example.data.catalog.FiqhSchoolCatalog.unspecifiedLabel.get(lang), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            modifier = Modifier.heightIn(min = 48.dp).testTag("onboard_madhhab_unspecified"),
+        )
+        com.example.data.catalog.FiqhSchoolCatalog.schools.forEach { school ->
+            FilterChip(
+                selected = settings.selectedMadhhabId == school.id,
+                onClick = { onSelectMadhhab(school.id) },
+                label = { Text(school.name.get(lang), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("onboard_madhhab_${school.id}"),
             )
         }
     }
@@ -820,9 +885,9 @@ private fun OnboardingStepThemes(
         ThemePalette.MIDNIGHT,
         ThemePalette.SAGE_GREEN,
         ThemePalette.MUSHAF_CREAM,
-        ThemePalette.SOFT_BLUE,
-        ThemePalette.CHEFCHAOUEN,
-        ThemePalette.SAHARA_SAND,
+        ThemePalette.ISTANBUL_BOSPHORUS,
+        ThemePalette.MECCA_MARBLE,
+        ThemePalette.OBSIDIAN_TEAL,
         ThemePalette.SEPIA,
         ThemePalette.PURE_OLED,
     )
@@ -984,7 +1049,7 @@ private fun OnboardingStepAlertsAndFinish(
     )
     OnboardingFeatureTile(
         icon = Icons.Outlined.Widgets,
-        title = formatLocalizedDigits(oText(lang, "7 ودجات شفافة متحركة", "7 widgets transparents animés", "7 Animated Glass Widgets", "7 widgets animados"), arabicDigits),
+        title = formatLocalizedDigits(oText(lang, "8 ودجات شفافة متحركة", "8 widgets transparents animés", "8 Animated Glass Widgets", "8 widgets animados"), arabicDigits),
         desc = oText(lang, "عدّاد تنازلي حي وزخارف إسلامية هادئة على الشاشة الرئيسية.", "Compte à rebours en direct et motifs apaisants.", "Live prayer countdowns with serene geometric motifs.", "Cuenta atrás en vivo y motivos geométricos."),
     )
     Surface(

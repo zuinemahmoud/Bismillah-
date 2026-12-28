@@ -353,6 +353,31 @@ object UniversalLibrarySearch {
             }
         }
 
+        // 4b. Patrimoine islamique mondial (20 régions à égalité)
+        for (r in WorldHeritageCatalog.regions) {
+            val sScore = matchScore(
+                q,
+                r.name.ar, r.name.fr, r.name.en, r.name.es,
+                r.scholarlyCenters.ar, r.scholarlyCenters.fr, r.scholarlyCenters.en,
+                r.notableScholarsAndWorks.ar, r.notableScholarsAndWorks.fr, r.notableScholarsAndWorks.en
+            )
+            if (sScore > 0) {
+                scored.add(
+                    ScoredResult(
+                        sScore,
+                        UniversalSearchResult(
+                            id = "heritage_${r.id}",
+                            type = SearchResultType.HISTORY,
+                            titleAr = r.name.ar,
+                            titleFr = if (isAr) "" else r.name.get(lang),
+                            subtitle = convertDigits(r.scholarlyCenters.get(lang).take(95), useArabicIndic),
+                            reference = convertDigits(r.sources.get(lang), useArabicIndic)
+                        )
+                    )
+                )
+            }
+        }
+
         // 5. Batailles & Traités
         for (b in EncyclopediaHistoryData.battlesAndEvents) {
             val sScore = matchScore(q, b.name.ar, b.name.fr, b.name.en, b.location.ar, b.location.fr, b.actors.fr)
@@ -544,6 +569,31 @@ object UniversalLibrarySearch {
             }
         }
 
+        // 12b. Les 7 écoles juridiques (Madhahib)
+        for (school in FiqhSchoolCatalog.schools) {
+            val sScore = matchScore(
+                q,
+                school.name.ar, school.name.fr, school.name.en, school.name.es,
+                school.usulMethodology.ar, school.usulMethodology.fr, school.usulMethodology.en,
+                school.primarySources.ar, school.primarySources.fr, school.primarySources.en
+            )
+            if (sScore > 0) {
+                scored.add(
+                    ScoredResult(
+                        sScore,
+                        UniversalSearchResult(
+                            id = "madhhab_${school.id}",
+                            type = SearchResultType.LEARNING_PATH,
+                            titleAr = school.name.ar,
+                            titleFr = if (isAr) "" else school.name.get(lang),
+                            subtitle = convertDigits(school.eponymAndEra.get(lang).take(95), useArabicIndic),
+                            reference = convertDigits(school.primarySources.get(lang).take(95), useArabicIndic)
+                        )
+                    )
+                )
+            }
+        }
+
         return scored
             .sortedByDescending { it.score }
             .map { it.result }
@@ -640,15 +690,15 @@ object UniversalLibrarySearch {
         ),
         LearningPath(
             id = "path_history_maghreb",
-            titleAr = "تاريخ الإسلام والمغرب والأندلس",
-            titleFr = "Histoire de l'Islam, Maroc & Al-Andalus",
-            titleEn = "Islamic History, Morocco & Al-Andalus",
-            titleEs = "Historia del Islam, Marruecos y Al-Ándalus",
+            titleAr = "التراث الإسلامي العالمي والحواضر العلمية",
+            titleFr = "Histoire de l'Islam & patrimoine mondial",
+            titleEn = "Global Islamic History & Heritage",
+            titleEs = "Historia del Islam y patrimonio mundial",
             level = "Avancé",
-            steps = listOf("Califats Rashidun, Omeyyade et Abbasside", "Fondation d'Al-Qarawiyyin à Fès (859)", "Sciences et échanges en Al-Andalus", "Patrimoine manuscrit et époque contemporaine"),
-            stepsAr = listOf("الخلافة الراشدة والأموية والعباسية", "تأسيس جامع القرويين بفاس سنة ٨٥٩م", "العلوم والحضارة في الأندلس", "تراث المخطوطات والعصر الحديث"),
-            stepsEn = listOf("Rashidun, Umayyad and Abbasid Caliphates", "Founding of Al-Qarawiyyin in Fes (859)", "Science and culture in Al-Andalus", "Manuscript heritage and modern era"),
-            stepsEs = listOf("Califatos Rashidun, Omeya y Abasí", "Fundación de Al-Qarawiyyin en Fez (859)", "Ciencias y cultura en Al-Ándalus", "Patrimonio manuscrito y era moderna")
+            steps = listOf("Bagdad, Damas, Le Caire et Al-Azhar", "Kairouan, Al-Qarawiyyin à Fès (859) et Cordoue", "Tombouctou, Boukhara, Istanbul, Aceh et Chine", "Diversité des 20 régions et manuscrits du monde"),
+            stepsAr = listOf("بغداد ودمشق والقاهرة والجامع الأزهر", "القيروان وجامع القرويين بفاس (٨٥٩م) والأندلس", "تمبكتو وبخارى وإسطنبول وآتشيه والصين", "تنوع التراث المخطوط والمعماري عبر القارات"),
+            stepsEn = listOf("Baghdad, Damascus, Cairo, and Al-Azhar", "Kairouan, Al-Qarawiyyin in Fes (859), and Cordoba", "Timbuktu, Bukhara, Istanbul, Aceh, and China", "Manuscript and architectural heritage worldwide"),
+            stepsEs = listOf("Bagdad, Damasco, El Cairo y Al-Azhar", "Kairuán, Al-Qarawiyyin en Fez (859) y Córdoba", "Tombuctú, Bujará, Estambul, Aceh y China", "Patrimonio manuscrito y arquitectónico mundial")
         ),
         LearningPath(
             id = "path_kids_family",

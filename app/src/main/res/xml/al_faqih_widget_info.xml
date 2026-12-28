@@ -1,10 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:description="@string/widget_desc_al_faqih"
+    android:initialLayout="@layout/widget_al_faqih"
     android:minWidth="180dp"
     android:minHeight="72dp"
+    android:minResizeWidth="150dp"
+    android:minResizeHeight="60dp"
+    android:previewLayout="@layout/widget_al_faqih"
+    android:resizeMode="horizontal|vertical"
     android:targetCellWidth="3"
     android:targetCellHeight="1"
     android:updatePeriodMillis="3600000"
-    android:initialLayout="@layout/widget_al_faqih"
-    android:resizeMode="horizontal|vertical"
-    android:widgetCategory="home_screen" />
+    android:widgetCategory="home_screen"
+    tools:targetApi="31" />

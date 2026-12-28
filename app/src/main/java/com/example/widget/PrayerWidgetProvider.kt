@@ -17,6 +17,7 @@ import com.example.data.catalog.IslamicCatalogExtras
 import com.example.data.preferences.UserPreferencesRepository
 import com.example.data.preferences.UserSettings
 import com.example.domain.AsrJuristic
+import com.example.domain.HighLatitudeRule
 import com.example.domain.PrayerMethod
 import com.example.domain.PrayerName
 import com.example.domain.PrayerTimeCalculator
@@ -29,8 +30,8 @@ import java.util.Calendar
 import java.util.TimeZone
 
 /**
- * Shared glassmorphic styling, transparency, animated motif control, and refresh helper
- * for all 5 Bismillah home screen widgets.
+ * Shared glassmorphic styling, transparency, animated motif control, directionality,
+ * prayer snapshot calculation, and refresh helper for all 10 Bismillah home screen widgets.
  */
 object WidgetStyleHelper {
 
@@ -133,6 +134,79 @@ object WidgetStyleHelper {
         )
     }
 
+    data class PrayerWidgetSnapshot(
+        val locationLabel: String,
+        val times: com.example.domain.DailyPrayerTimes,
+        val nextName: PrayerName,
+        val nextMillis: Long,
+        val remainingMillis: Long,
+        val hijriDate: com.example.domain.HijriDate,
+        val hijriFormatted: String,
+        val progressPercent: Int,
+        val staticCountdown: String,
+    )
+
+    fun prayerLabel(p: PrayerName, lang: AppLanguage): String = when (p) {
+        PrayerName.FAJR -> pickLang(lang, "الفجر", "Fajr", "Fajr", "Fajr")
+        PrayerName.SUNRISE -> pickLang(lang, "الشروق", "Chorouq", "Sunrise", "Amanecer")
+        PrayerName.DHUHR -> pickLang(lang, "الظهر", "Dhuhr", "Dhuhr", "Dhuhr")
+        PrayerName.ASR -> pickLang(lang, "العصر", "Asr", "Asr", "Asr")
+        PrayerName.MAGHRIB -> pickLang(lang, "المغرب", "Maghrib", "Maghrib", "Maghrib")
+        PrayerName.ISHA -> pickLang(lang, "العشاء", "Isha", "Isha", "Isha")
+    }
+
+    fun resolvePrayerSnapshot(settings: UserSettings, nowMs: Long = System.currentTimeMillis()): PrayerWidgetSnapshot {
+        val lang = settings.language
+        val loc = com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(settings)
+        val tz = TimeZone.getTimeZone(loc.timeZoneId)
+        val dateCal = Calendar.getInstance(tz).apply { timeInMillis = nowMs }
+        val times = PrayerTimeCalculator.calculate(
+            latitude = loc.latitude,
+            longitude = loc.longitude,
+            timeZoneId = loc.timeZoneId,
+            method = PrayerMethod.fromId(settings.calculationMethodId),
+            fajrOffsetMin = settings.fajrOffsetMin,
+            dhuhrOffsetMin = settings.dhuhrOffsetMin,
+            asrOffsetMin = settings.asrOffsetMin,
+            maghribOffsetMin = settings.maghribOffsetMin,
+            ishaOffsetMin = settings.ishaOffsetMin,
+            dateCalendar = dateCal,
+            asrJuristic = AsrJuristic.fromId(settings.asrJuristic),
+            highLatitudeRule = HighLatitudeRule.fromId(settings.highLatitudeRule),
+        )
+        val (nextName, nextMs) = times.nextPrayer(nowMs)
+        val remainingMs = (nextMs - nowMs).coerceAtLeast(0L)
+        val diffMin = remainingMs / 60_000L
+        val useArDigits = settings.useArabicIndicNumerals
+        val staticCountdown = formatLocalizedDigits(
+            if (lang == AppLanguage.AR) "${diffMin / 60} س ${diffMin % 60} د"
+            else "${diffMin / 60}h ${diffMin % 60}m",
+            useArDigits
+        )
+        val cal = Calendar.getInstance(TimeZone.getTimeZone(loc.timeZoneId)).apply {
+            timeInMillis = nowMs
+            add(Calendar.DAY_OF_MONTH, settings.hijriOffsetDays)
+        }
+        val hijriDate = PrayerTimeCalculator.gregorianToHijri(cal)
+        val hijriFormatted = formatLocalizedDigits(hijriDate.format(lang.code, useArDigits), useArDigits)
+        return PrayerWidgetSnapshot(
+            locationLabel = loc.cityLabel(lang),
+            times = times,
+            nextName = nextName,
+            nextMillis = nextMs,
+            remainingMillis = remainingMs,
+            hijriDate = hijriDate,
+            hijriFormatted = hijriFormatted,
+            progressPercent = computeElapsedProgressPercent(times, nowMs),
+            staticCountdown = staticCountdown,
+        )
+    }
+
+    fun applyDirection(views: RemoteViews, rootViewId: Int, lang: AppLanguage) {
+        val dir = if (lang.isRtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        views.setInt(rootViewId, "setLayoutDirection", dir)
+    }
+
     fun nextOpacityPreset(currentPercent: Int): Int {
         return OPACITY_PRESETS.firstOrNull { it > currentPercent } ?: OPACITY_PRESETS.first()
     }
@@ -144,6 +218,8 @@ object WidgetStyleHelper {
             PrayerWidgetProvider::class.java,
             PrayerCompactWidgetProvider::class.java,
             PrayerCircleWidgetProvider::class.java,
+            IstighfarWidgetProvider::class.java,
+            ShortcutsWidgetProvider::class.java,
             QuranResumeWidgetProvider::class.java,
             TasbihWidgetProvider::class.java,
             AdhkarWidgetProvider::class.java,
@@ -226,55 +302,23 @@ class PrayerWidgetProvider : AppWidgetProvider() {
     private fun renderWidgets(appCtx: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         val settings = runBlocking { UserPreferencesRepository(appCtx).settingsFlow.first() }
         val lang = settings.language
-        val loc = com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(settings)
-        val method = PrayerMethod.fromId(settings.calculationMethodId)
-        val juristic = AsrJuristic.fromId(settings.asrJuristic)
-        val times = PrayerTimeCalculator.calculate(
-            latitude = loc.latitude,
-            longitude = loc.longitude,
-            timeZoneId = loc.timeZoneId,
-            method = method,
-            fajrOffsetMin = settings.fajrOffsetMin,
-            dhuhrOffsetMin = settings.dhuhrOffsetMin,
-            asrOffsetMin = settings.asrOffsetMin,
-            maghribOffsetMin = settings.maghribOffsetMin,
-            ishaOffsetMin = settings.ishaOffsetMin,
-            asrJuristic = juristic,
-        )
         val now = System.currentTimeMillis()
-        val (nextName, nextMs) = times.nextPrayer(now)
-        val remainingMs = (nextMs - now).coerceAtLeast(0L)
-        val diffMin = remainingMs / 60_000L
+        val snap = WidgetStyleHelper.resolvePrayerSnapshot(settings, now)
+        val times = snap.times
+        val nextName = snap.nextName
+        val nextMs = snap.nextMillis
+        val remainingMs = snap.remainingMillis
         val useArDigits = settings.useArabicIndicNumerals
         fun fmtDigits(raw: String): String = formatLocalizedDigits(raw, useArDigits)
-        val staticCountdown = fmtDigits(
-            if (lang == AppLanguage.AR) {
-                "${diffMin / 60} س ${diffMin % 60} د"
-            } else {
-                "${diffMin / 60}h ${diffMin % 60}m"
-            }
-        )
-
-        val cal = Calendar.getInstance(TimeZone.getTimeZone(loc.timeZoneId))
-            .apply { add(Calendar.DAY_OF_MONTH, settings.hijriOffsetDays) }
-        val hijri = PrayerTimeCalculator.gregorianToHijri(cal).format(lang.code, useArDigits)
-
-        fun prayerLabel(p: PrayerName): String = when (p) {
-            PrayerName.FAJR -> pickLang(lang, "الفجر", "Fajr", "Fajr", "Fajr")
-            PrayerName.SUNRISE -> pickLang(lang, "الشروق", "Chorouq", "Sunrise", "Amanecer")
-            PrayerName.DHUHR -> pickLang(lang, "الظهر", "Dhuhr", "Dhuhr", "Dhuhr")
-            PrayerName.ASR -> pickLang(lang, "العصر", "Asr", "Asr", "Asr")
-            PrayerName.MAGHRIB -> pickLang(lang, "المغرب", "Maghrib", "Maghrib", "Maghrib")
-            PrayerName.ISHA -> pickLang(lang, "العشاء", "Isha", "Isha", "Isha")
-        }
-
-        val cityLabel = loc.cityLabel(lang)
+        val staticCountdown = snap.staticCountdown
+        val hijri = snap.hijriFormatted
+        val cityLabel = snap.locationLabel
         val brandLabel = pickLang(lang, "بِسْمِ اللَّهِ", "BISMILLAH", "BISMILLAH", "BISMILLAH")
         val remainingLabel = pickLang(lang, "المتبقي", "Reste", "Left", "Restante")
         val quranLabel = pickLang(lang, "القرآن", "Coran", "Quran", "Corán")
         val qiblaLabel = pickLang(lang, "القبلة", "Qibla", "Qibla", "Alquibla")
-        val companionLabel = pickLang(lang, "الرفيق", "Compagnon", "Companion", "Compañero")
-        val tasbihLabel = pickLang(lang, "تسبيح", "Tasbih", "Tasbih", "Tasbih")
+        val companionLabel = pickLang(lang, "الحصن", "Hisn", "Hisn", "Hisn")
+        val tasbihLabel = pickLang(lang, "الاستغفار", "Istighfar", "Istighfar", "Istighfar")
 
         val summary = listOf(
             PrayerName.FAJR to times.fajrMillis,
@@ -282,7 +326,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             PrayerName.ASR to times.asrMillis,
             PrayerName.MAGHRIB to times.maghribMillis,
             PrayerName.ISHA to times.ishaMillis,
-        ).joinToString(" · ") { (p, ms) -> "${prayerLabel(p)} ${times.formatTimeLocalized(ms, settings.use24HourFormat, lang.code)}" }
+        ).joinToString(" · ") { (p, ms) -> "${WidgetStyleHelper.prayerLabel(p, lang)} ${times.formatTimeLocalized(ms, settings.use24HourFormat, lang.code)}" }
 
         val refreshPi = PendingIntent.getBroadcast(
             appCtx, 8001,
@@ -297,15 +341,16 @@ class PrayerWidgetProvider : AppWidgetProvider() {
         val openPrayersPi = WidgetStyleHelper.openRouteIntent(appCtx, 8003, "prayer")
         val openQuranPi = WidgetStyleHelper.openRouteIntent(appCtx, 8004, "quran")
         val openQiblaPi = WidgetStyleHelper.openRouteIntent(appCtx, 8005, "qibla")
-        val openCompanionPi = WidgetStyleHelper.openRouteIntent(appCtx, 8006, "adhkar")
+        val openCompanionPi = WidgetStyleHelper.openRouteIntent(appCtx, 8006, "hisn")
         val openTasbihPi = WidgetStyleHelper.openRouteIntent(appCtx, 8007, "tasbih")
 
         val chronoBase = SystemClock.elapsedRealtime() + remainingMs
-        val progressPct = WidgetStyleHelper.computeElapsedProgressPercent(times, now)
+        val progressPct = snap.progressPercent
 
         appWidgetIds.forEach { widgetId ->
             val views = RemoteViews(appCtx.packageName, R.layout.widget_prayer).apply {
                 val palette = WidgetStyleHelper.applyGlassBackground(this, settings)
+                WidgetStyleHelper.applyDirection(this, R.id.widget_root, lang)
 
                 setTextViewText(R.id.widget_brand, brandLabel)
                 setTextColor(R.id.widget_brand, palette.secondaryTextColor)
@@ -313,10 +358,10 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                 setTextViewText(R.id.widget_city, cityLabel)
                 setTextColor(R.id.widget_city, palette.accentTextColor)
 
-                setTextViewText(R.id.widget_hijri, fmtDigits(hijri))
+                setTextViewText(R.id.widget_hijri, hijri)
                 setTextColor(R.id.widget_hijri, palette.secondaryTextColor)
 
-                setTextViewText(R.id.widget_next_prayer, fmtDigits("${prayerLabel(nextName)} · ${times.formatTimeLocalized(nextMs, settings.use24HourFormat, lang.code)}"))
+                setTextViewText(R.id.widget_next_prayer, fmtDigits("${WidgetStyleHelper.prayerLabel(nextName, lang)} · ${times.formatTimeLocalized(nextMs, settings.use24HourFormat, lang.code)}"))
                 setTextColor(R.id.widget_next_prayer, palette.primaryTextColor)
 
                 setTextViewText(R.id.widget_remaining_label, remainingLabel)

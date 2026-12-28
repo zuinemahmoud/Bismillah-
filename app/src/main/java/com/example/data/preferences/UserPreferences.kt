@@ -42,8 +42,9 @@ data class UserSettings(
     val totalPagesRead: Int = 0,
     val dailyGoalPages: Int = 4,
     val khatmaCount: Int = 0,
-    val selectedCityId: String = "rabat",
-    val calculationMethodId: String = "HABOUS_MOROCCO",
+    val selectedCityId: String = "makkah",
+    val calculationMethodId: String = "MWL",
+    val highLatitudeRule: String = "ANGLE_BASED",
     val fajrOffsetMin: Int = 0,
     val dhuhrOffsetMin: Int = 0,
     val asrOffsetMin: Int = 0,
@@ -60,7 +61,7 @@ data class UserSettings(
     val fajrAdhanSpecial: Boolean = true,
     val preReminderMinutes: Int = 15,
     val silentMode: Boolean = false,
-    val muezzinId: String = "makkah",
+    val muezzinId: String = com.example.data.catalog.MuezzinCatalog.DEFAULT_MUEZZIN_ID,
     val wifiOnlyDownloads: Boolean = true,
     val aiEnabled: Boolean = true,
     val tasbihCount: Int = 0,
@@ -183,13 +184,13 @@ data class UserSettings(
     val recentQuickRoutesCsv: String = "",
     // Phase 1: World regions, custom GPS/Leaflet coordinates, 12h/24h format, optional AlAdhan source
     val useCustomLocation: Boolean = false,
-    val customCountryCode: String = "MA",
+    val customCountryCode: String = "SA",
     val customRegionName: String = "",
     val customCityName: String = "",
     val customCityNameAr: String = "",
-    val customLat: Double = 34.0209,
-    val customLng: Double = -6.8416,
-    val customTimeZoneId: String = "Africa/Casablanca",
+    val customLat: Double = 21.4225,
+    val customLng: Double = 39.8262,
+    val customTimeZoneId: String = "Asia/Riyadh",
     val use24HourFormat: Boolean = true,
     val prayerSource: String = "local", // "local" (Adhan offline) or "aladhan" (optional HTTPS API)
     val alAdhanCachedDate: String = "",
@@ -218,7 +219,40 @@ data class UserSettings(
     val smartFridayKahfEnabled: Boolean = false,
     val smartAlarmSoundMode: String = "alarm", // "alarm", "default", "silent"
     val customAlarmsJson: String = "",
-)
+    // LOT 1: Persistent Pre-Prayer Countdown Notification
+    val persistentPrayerNotifEnabled: Boolean = true,
+    val persistentPrayerNotifShowFollowing: Boolean = true,
+    val persistentPrayerNotifShowCity: Boolean = true,
+    val persistentPrayerNotifUseChronometer: Boolean = true,
+    // LOT 3: Pluralistic Jurisprudence School ("unspecified" neutral default; never imposed)
+    val selectedMadhhabId: String = com.example.data.catalog.FiqhSchoolCatalog.DEFAULT_MADHHAB_ID,
+    // LOT 4: Dedicated offline Istighfar widget state (personal goal resets daily at midnight)
+    val istighfarCount: Int = 0,
+    val istighfarTarget: Int = 100,
+    val istighfarPhraseIndex: Int = 0,
+    // LOT 5: Per-prayer Adhan alert modes ("silent" / "vibrate" / "full") & SAF local audio
+    val adhanModeFajr: String = "full",
+    val adhanModeDhuhr: String = "full",
+    val adhanModeAsr: String = "full",
+    val adhanModeMaghrib: String = "full",
+    val adhanModeIsha: String = "full",
+    val customAdhanFilePath: String = "",
+    val customAdhanDisplayName: String = "",
+    // LOT 6: Istighfar daily history, favorite Hisn/Istighfar IDs, transliteration toggle & reminder
+    val favoriteDhikrIds: Set<String> = emptySet(),
+    val istighfarHistoryJson: String = "",
+    val showTransliterationInDhikr: Boolean = false,
+    val autoIstighfarReminder: Boolean = false,
+) {
+    fun adhanModeFor(prayer: com.example.domain.PrayerName): String = when (prayer) {
+        com.example.domain.PrayerName.FAJR -> adhanModeFajr
+        com.example.domain.PrayerName.DHUHR -> adhanModeDhuhr
+        com.example.domain.PrayerName.ASR -> adhanModeAsr
+        com.example.domain.PrayerName.MAGHRIB -> adhanModeMaghrib
+        com.example.domain.PrayerName.ISHA -> adhanModeIsha
+        else -> "silent"
+    }
+}
 
 class UserPreferencesRepository(private val context: Context) {
 
@@ -247,6 +281,7 @@ class UserPreferencesRepository(private val context: Context) {
         val KHATMA_COUNT = intPreferencesKey("khatma_count")
         val CITY_ID = stringPreferencesKey("city_id")
         val CALC_METHOD = stringPreferencesKey("calc_method")
+        val HIGH_LATITUDE_RULE = stringPreferencesKey("p1_high_latitude_rule")
         val FAJR_OFFSET = intPreferencesKey("fajr_offset")
         val DHUHR_OFFSET = intPreferencesKey("dhuhr_offset")
         val ASR_OFFSET = intPreferencesKey("asr_offset")
@@ -408,6 +443,26 @@ class UserPreferencesRepository(private val context: Context) {
         val SMART_FRIDAY_KAHF = booleanPreferencesKey("p5_smart_friday_kahf")
         val SMART_ALARM_SOUND_MODE = stringPreferencesKey("p5_smart_alarm_sound_mode")
         val CUSTOM_ALARMS_JSON = stringPreferencesKey("p5_custom_alarms_json")
+        val PERSISTENT_PRAYER_NOTIF_ENABLED = booleanPreferencesKey("l1_persistent_prayer_notif_enabled")
+        val PERSISTENT_PRAYER_NOTIF_SHOW_FOLLOWING = booleanPreferencesKey("l1_persistent_prayer_notif_show_following")
+        val PERSISTENT_PRAYER_NOTIF_SHOW_CITY = booleanPreferencesKey("l1_persistent_prayer_notif_show_city")
+        val PERSISTENT_PRAYER_NOTIF_USE_CHRONOMETER = booleanPreferencesKey("l1_persistent_prayer_notif_use_chronometer")
+        val SELECTED_MADHHAB = stringPreferencesKey("l3_selected_madhhab")
+        val ISTIGHFAR_COUNT = intPreferencesKey("l4_istighfar_count")
+        val ISTIGHFAR_TARGET = intPreferencesKey("l4_istighfar_target")
+        val ISTIGHFAR_PHRASE = intPreferencesKey("l4_istighfar_phrase")
+        val ISTIGHFAR_DATE = stringPreferencesKey("l4_istighfar_date")
+        val ADHAN_MODE_FAJR = stringPreferencesKey("l5_adhan_mode_fajr")
+        val ADHAN_MODE_DHUHR = stringPreferencesKey("l5_adhan_mode_dhuhr")
+        val ADHAN_MODE_ASR = stringPreferencesKey("l5_adhan_mode_asr")
+        val ADHAN_MODE_MAGHRIB = stringPreferencesKey("l5_adhan_mode_maghrib")
+        val ADHAN_MODE_ISHA = stringPreferencesKey("l5_adhan_mode_isha")
+        val CUSTOM_ADHAN_FILE_PATH = stringPreferencesKey("l5_custom_adhan_file_path")
+        val CUSTOM_ADHAN_DISPLAY_NAME = stringPreferencesKey("l5_custom_adhan_display_name")
+        val FAVORITE_DHIKR_IDS = stringPreferencesKey("l6_favorite_dhikr_ids")
+        val ISTIGHFAR_HISTORY_JSON = stringPreferencesKey("l6_istighfar_history_json")
+        val SHOW_TRANSLITERATION_DHIKR = booleanPreferencesKey("l6_show_transliteration_dhikr")
+        val AUTO_ISTIGHFAR_REMINDER = booleanPreferencesKey("l6_auto_istighfar_reminder")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { p ->
@@ -434,8 +489,9 @@ class UserPreferencesRepository(private val context: Context) {
             totalPagesRead = p[Keys.TOTAL_PAGES] ?: 0,
             dailyGoalPages = p[Keys.DAILY_GOAL] ?: 4,
             khatmaCount = p[Keys.KHATMA_COUNT] ?: 0,
-            selectedCityId = p[Keys.CITY_ID] ?: "rabat",
-            calculationMethodId = p[Keys.CALC_METHOD] ?: "HABOUS_MOROCCO",
+            selectedCityId = p[Keys.CITY_ID] ?: "makkah",
+            calculationMethodId = p[Keys.CALC_METHOD] ?: "MWL",
+            highLatitudeRule = p[Keys.HIGH_LATITUDE_RULE] ?: "ANGLE_BASED",
             fajrOffsetMin = p[Keys.FAJR_OFFSET] ?: 0,
             dhuhrOffsetMin = p[Keys.DHUHR_OFFSET] ?: 0,
             asrOffsetMin = p[Keys.ASR_OFFSET] ?: 0,
@@ -452,7 +508,7 @@ class UserPreferencesRepository(private val context: Context) {
             fajrAdhanSpecial = p[Keys.FAJR_SPECIAL] ?: true,
             preReminderMinutes = p[Keys.PRE_REMINDER] ?: 15,
             silentMode = p[Keys.SILENT_MODE] ?: false,
-            muezzinId = p[Keys.MUEZZIN_ID] ?: "makkah",
+            muezzinId = p[Keys.MUEZZIN_ID] ?: com.example.data.catalog.MuezzinCatalog.DEFAULT_MUEZZIN_ID,
             wifiOnlyDownloads = p[Keys.WIFI_ONLY] ?: true,
             aiEnabled = p[Keys.AI_ENABLED] ?: true,
             tasbihCount = p[Keys.TASBIH_COUNT] ?: 0,
@@ -578,13 +634,13 @@ class UserPreferencesRepository(private val context: Context) {
             mushafKeepScreenOn = p[Keys.MUSHAF_KEEP_SCREEN_ON] ?: true,
             recentQuickRoutesCsv = p[Keys.RECENT_QUICK_ROUTES_CSV] ?: "",
             useCustomLocation = p[Keys.USE_CUSTOM_LOCATION] ?: false,
-            customCountryCode = p[Keys.CUSTOM_COUNTRY_CODE] ?: "MA",
+            customCountryCode = p[Keys.CUSTOM_COUNTRY_CODE] ?: "SA",
             customRegionName = p[Keys.CUSTOM_REGION_NAME] ?: "",
             customCityName = p[Keys.CUSTOM_CITY_NAME] ?: "",
             customCityNameAr = p[Keys.CUSTOM_CITY_NAME_AR] ?: "",
-            customLat = p[Keys.CUSTOM_LAT]?.toDoubleOrNull() ?: 34.0209,
-            customLng = p[Keys.CUSTOM_LNG]?.toDoubleOrNull() ?: -6.8416,
-            customTimeZoneId = p[Keys.CUSTOM_TZ_ID] ?: "Africa/Casablanca",
+            customLat = p[Keys.CUSTOM_LAT]?.toDoubleOrNull() ?: 21.4225,
+            customLng = p[Keys.CUSTOM_LNG]?.toDoubleOrNull() ?: 39.8262,
+            customTimeZoneId = p[Keys.CUSTOM_TZ_ID] ?: "Asia/Riyadh",
             use24HourFormat = p[Keys.USE_24H_FORMAT] ?: true,
             prayerSource = p[Keys.PRAYER_SOURCE] ?: "local",
             alAdhanCachedDate = p[Keys.ALADHAN_CACHED_DATE] ?: "",
@@ -611,6 +667,32 @@ class UserPreferencesRepository(private val context: Context) {
             smartFridayKahfEnabled = p[Keys.SMART_FRIDAY_KAHF] ?: false,
             smartAlarmSoundMode = p[Keys.SMART_ALARM_SOUND_MODE]?.takeIf { it in setOf("alarm", "default", "silent") } ?: "alarm",
             customAlarmsJson = p[Keys.CUSTOM_ALARMS_JSON] ?: "",
+            persistentPrayerNotifEnabled = p[Keys.PERSISTENT_PRAYER_NOTIF_ENABLED] ?: true,
+            persistentPrayerNotifShowFollowing = p[Keys.PERSISTENT_PRAYER_NOTIF_SHOW_FOLLOWING] ?: true,
+            persistentPrayerNotifShowCity = p[Keys.PERSISTENT_PRAYER_NOTIF_SHOW_CITY] ?: true,
+            persistentPrayerNotifUseChronometer = p[Keys.PERSISTENT_PRAYER_NOTIF_USE_CHRONOMETER] ?: true,
+            selectedMadhhabId = p[Keys.SELECTED_MADHHAB]?.takeIf {
+                it == com.example.data.catalog.FiqhSchoolCatalog.DEFAULT_MADHHAB_ID ||
+                    com.example.data.catalog.FiqhSchoolCatalog.byId(it) != null
+            } ?: com.example.data.catalog.FiqhSchoolCatalog.DEFAULT_MADHHAB_ID,
+            istighfarCount = if (p[Keys.ISTIGHFAR_DATE] == currentIsoDate()) {
+                (p[Keys.ISTIGHFAR_COUNT] ?: 0).coerceAtLeast(0)
+            } else 0,
+            istighfarTarget = (p[Keys.ISTIGHFAR_TARGET] ?: 100).coerceIn(1, 10_000),
+            istighfarPhraseIndex = (p[Keys.ISTIGHFAR_PHRASE] ?: 0).coerceAtLeast(0),
+            adhanModeFajr = sanitizeAdhanMode(p[Keys.ADHAN_MODE_FAJR], p[Keys.ADHAN_FAJR] ?: true),
+            adhanModeDhuhr = sanitizeAdhanMode(p[Keys.ADHAN_MODE_DHUHR], p[Keys.ADHAN_DHUHR] ?: true),
+            adhanModeAsr = sanitizeAdhanMode(p[Keys.ADHAN_MODE_ASR], p[Keys.ADHAN_ASR] ?: true),
+            adhanModeMaghrib = sanitizeAdhanMode(p[Keys.ADHAN_MODE_MAGHRIB], p[Keys.ADHAN_MAGHRIB] ?: true),
+            adhanModeIsha = sanitizeAdhanMode(p[Keys.ADHAN_MODE_ISHA], p[Keys.ADHAN_ISHA] ?: true),
+            customAdhanFilePath = p[Keys.CUSTOM_ADHAN_FILE_PATH] ?: "",
+            customAdhanDisplayName = p[Keys.CUSTOM_ADHAN_DISPLAY_NAME] ?: "",
+            favoriteDhikrIds = p[Keys.FAVORITE_DHIKR_IDS]
+                ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
+                ?: emptySet(),
+            istighfarHistoryJson = p[Keys.ISTIGHFAR_HISTORY_JSON] ?: "",
+            showTransliterationInDhikr = p[Keys.SHOW_TRANSLITERATION_DHIKR] ?: false,
+            autoIstighfarReminder = p[Keys.AUTO_ISTIGHFAR_REMINDER] ?: false,
         )
     }
 
@@ -724,6 +806,7 @@ class UserPreferencesRepository(private val context: Context) {
         when (key) {
             "morning_adhkar" -> p[Keys.AUTO_ADHKAR_MORNING] = enabled
             "evening_adhkar" -> p[Keys.AUTO_ADHKAR_EVENING] = enabled
+            "istighfar_daily" -> p[Keys.AUTO_ISTIGHFAR_REMINDER] = enabled
             "quran_daily" -> p[Keys.AUTO_QURAN_DAILY] = enabled
             "hifz_review" -> p[Keys.AUTO_HIFZ_REMINDER] = enabled
             "friday_kahf" -> p[Keys.AUTO_FRIDAY_KAHF] = enabled
@@ -840,6 +923,17 @@ class UserPreferencesRepository(private val context: Context) {
         it[Keys.ALADHAN_CACHED_JSON] = ""
     }
     suspend fun setCalculationMethod(methodId: String) = context.dataStore.edit { it[Keys.CALC_METHOD] = methodId }
+    suspend fun setHighLatitudeRule(ruleId: String) = context.dataStore.edit {
+        it[Keys.HIGH_LATITUDE_RULE] = com.example.domain.HighLatitudeRule.fromId(ruleId).id
+    }
+    suspend fun setSelectedMadhhab(madhhabId: String) = context.dataStore.edit {
+        val valid = if (com.example.data.catalog.FiqhSchoolCatalog.byId(madhhabId) != null) {
+            madhhabId
+        } else {
+            com.example.data.catalog.FiqhSchoolCatalog.DEFAULT_MADHHAB_ID
+        }
+        it[Keys.SELECTED_MADHHAB] = valid
+    }
     suspend fun setAdhanEnabled(enabled: Boolean) = context.dataStore.edit { it[Keys.ADHAN_ENABLED] = enabled }
     suspend fun setPrayerAdhanEnabled(prayer: com.example.domain.PrayerName, enabled: Boolean) = context.dataStore.edit { p ->
         when (prayer) {
@@ -878,6 +972,41 @@ class UserPreferencesRepository(private val context: Context) {
         arafatAshura?.let { p[Keys.EVT_ARAFAT_ASHURA] = it }
         fastingDays?.let { p[Keys.EVT_FASTING] = it }
     }
+    suspend fun setPrayerAdhanMode(prayer: com.example.domain.PrayerName, mode: String) = context.dataStore.edit { p ->
+        val safe = if (mode in VALID_ADHAN_MODES) mode else "full"
+        when (prayer) {
+            com.example.domain.PrayerName.FAJR -> {
+                p[Keys.ADHAN_MODE_FAJR] = safe
+                p[Keys.ADHAN_FAJR] = true
+            }
+            com.example.domain.PrayerName.DHUHR -> {
+                p[Keys.ADHAN_MODE_DHUHR] = safe
+                p[Keys.ADHAN_DHUHR] = true
+            }
+            com.example.domain.PrayerName.ASR -> {
+                p[Keys.ADHAN_MODE_ASR] = safe
+                p[Keys.ADHAN_ASR] = true
+            }
+            com.example.domain.PrayerName.MAGHRIB -> {
+                p[Keys.ADHAN_MODE_MAGHRIB] = safe
+                p[Keys.ADHAN_MAGHRIB] = true
+            }
+            com.example.domain.PrayerName.ISHA -> {
+                p[Keys.ADHAN_MODE_ISHA] = safe
+                p[Keys.ADHAN_ISHA] = true
+            }
+            else -> Unit
+        }
+    }
+    suspend fun setCustomAdhanAudio(filePath: String, displayName: String) = context.dataStore.edit { p ->
+        p[Keys.CUSTOM_ADHAN_FILE_PATH] = filePath
+        p[Keys.CUSTOM_ADHAN_DISPLAY_NAME] = displayName
+        if (filePath.isNotBlank()) {
+            p[Keys.MUEZZIN_ID] = com.example.data.catalog.MuezzinCatalog.USER_IMPORTED_ID
+        } else if (p[Keys.MUEZZIN_ID] == com.example.data.catalog.MuezzinCatalog.USER_IMPORTED_ID) {
+            p[Keys.MUEZZIN_ID] = com.example.data.catalog.MuezzinCatalog.DEFAULT_MUEZZIN_ID
+        }
+    }
     suspend fun setSilentMode(enabled: Boolean) = context.dataStore.edit { it[Keys.SILENT_MODE] = enabled }
     suspend fun setMuezzin(id: String) = context.dataStore.edit { it[Keys.MUEZZIN_ID] = id }
     suspend fun setWifiOnlyDownloads(enabled: Boolean) = context.dataStore.edit { it[Keys.WIFI_ONLY] = enabled }
@@ -893,6 +1022,36 @@ class UserPreferencesRepository(private val context: Context) {
         it[Keys.TASBIH_COUNT] = count
         it[Keys.TASBIH_TARGET] = target
         it[Keys.TASBIH_PHRASE] = phraseIndex
+    }
+    suspend fun saveIstighfar(count: Int, target: Int, phraseIndex: Int) = context.dataStore.edit {
+        val safeCount = count.coerceAtLeast(0)
+        val safeTarget = target.coerceIn(1, 10_000)
+        val today = currentIsoDate()
+        it[Keys.ISTIGHFAR_COUNT] = safeCount
+        it[Keys.ISTIGHFAR_TARGET] = safeTarget
+        it[Keys.ISTIGHFAR_PHRASE] = phraseIndex.coerceAtLeast(0)
+        it[Keys.ISTIGHFAR_DATE] = today
+        it[Keys.ISTIGHFAR_HISTORY_JSON] = com.example.data.catalog.IstighfarHistoryCodec.upsertToday(
+            rawJson = it[Keys.ISTIGHFAR_HISTORY_JSON].orEmpty(),
+            isoDate = today,
+            count = safeCount,
+            target = safeTarget,
+        )
+    }
+    suspend fun toggleFavoriteDhikr(id: String) = context.dataStore.edit { p ->
+        val clean = id.trim()
+        if (clean.isEmpty()) return@edit
+        val current = p[Keys.FAVORITE_DHIKR_IDS]
+            ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toMutableSet()
+            ?: mutableSetOf()
+        if (!current.add(clean)) current.remove(clean)
+        p[Keys.FAVORITE_DHIKR_IDS] = current.joinToString(",")
+    }
+    suspend fun setShowTransliterationInDhikr(show: Boolean) = context.dataStore.edit {
+        it[Keys.SHOW_TRANSLITERATION_DHIKR] = show
+    }
+    suspend fun clearIstighfarHistory() = context.dataStore.edit {
+        it[Keys.ISTIGHFAR_HISTORY_JSON] = ""
     }
     suspend fun setActiveRiwaya(riwayaId: String) = context.dataStore.edit { it[Keys.ACTIVE_RIWAYA] = riwayaId }
     suspend fun setReaderOrientation(mode: String) = context.dataStore.edit { it[Keys.READER_ORIENTATION] = mode }
@@ -1037,6 +1196,18 @@ class UserPreferencesRepository(private val context: Context) {
         p[Keys.MUTE_ALL_NOTIFICATIONS] = muted
     }
 
+    suspend fun setPersistentPrayerNotifConfig(
+        enabled: Boolean? = null,
+        showFollowing: Boolean? = null,
+        showCity: Boolean? = null,
+        useChronometer: Boolean? = null,
+    ) = context.dataStore.edit { p ->
+        enabled?.let { p[Keys.PERSISTENT_PRAYER_NOTIF_ENABLED] = it }
+        showFollowing?.let { p[Keys.PERSISTENT_PRAYER_NOTIF_SHOW_FOLLOWING] = it }
+        showCity?.let { p[Keys.PERSISTENT_PRAYER_NOTIF_SHOW_CITY] = it }
+        useChronometer?.let { p[Keys.PERSISTENT_PRAYER_NOTIF_USE_CHRONOMETER] = it }
+    }
+
     suspend fun setKhatmaConfig(wirdPages: Int? = null, reminderHour: Int? = null, reminderMin: Int? = null) =
         context.dataStore.edit { p ->
             wirdPages?.let { p[Keys.KHATMA_WIRD_PAGES] = it.coerceIn(1, 100) }
@@ -1129,8 +1300,9 @@ class UserPreferencesRepository(private val context: Context) {
         if (p.has("tajwidColorsEnabled")) prefs[Keys.TAJWID_COLORS] = p.optBoolean("tajwidColorsEnabled", false)
         if (p.has("wifiOnlyDownloads")) prefs[Keys.WIFI_ONLY] = p.optBoolean("wifiOnlyDownloads", true)
         if (p.has("dailyGoalPages")) prefs[Keys.DAILY_GOAL] = p.optInt("dailyGoalPages", 4).coerceIn(1, 50)
-        if (p.has("selectedCityId")) prefs[Keys.CITY_ID] = p.optString("selectedCityId", "rabat")
-        if (p.has("calculationMethodId")) prefs[Keys.CALC_METHOD] = p.optString("calculationMethodId", "HABOUS_MOROCCO")
+        if (p.has("selectedCityId")) prefs[Keys.CITY_ID] = p.optString("selectedCityId", "makkah")
+        if (p.has("calculationMethodId")) prefs[Keys.CALC_METHOD] = p.optString("calculationMethodId", "MWL")
+        if (p.has("highLatitudeRule")) prefs[Keys.HIGH_LATITUDE_RULE] = com.example.domain.HighLatitudeRule.fromId(p.optString("highLatitudeRule", "ANGLE_BASED")).id
         if (p.has("activeRiwayaId")) prefs[Keys.ACTIVE_RIWAYA] = p.optString("activeRiwayaId", "hafs")
         if (p.has("lastSurah")) prefs[Keys.LAST_SURAH] = p.optInt("lastSurah", 1).coerceIn(1, 114)
         if (p.has("lastAyah")) prefs[Keys.LAST_AYAH] = p.optInt("lastAyah", 1).coerceAtLeast(1)
@@ -1148,9 +1320,41 @@ class UserPreferencesRepository(private val context: Context) {
         if (p.has("floatingMenuSide")) prefs[Keys.FLOATING_MENU_SIDE] = if (p.optString("floatingMenuSide") == "left") "left" else "right"
         if (p.has("floatingMenuVerticalBias")) prefs[Keys.FLOATING_MENU_VERTICAL_BIAS] = p.optDouble("floatingMenuVerticalBias", 0.0).toFloat().coerceIn(0f, 0.72f)
         if (p.has("floatingMenuAutoDim")) prefs[Keys.FLOATING_MENU_AUTO_DIM] = p.optBoolean("floatingMenuAutoDim", true)
+        if (p.has("persistentPrayerNotifEnabled")) prefs[Keys.PERSISTENT_PRAYER_NOTIF_ENABLED] = p.optBoolean("persistentPrayerNotifEnabled", true)
+        if (p.has("persistentPrayerNotifShowFollowing")) prefs[Keys.PERSISTENT_PRAYER_NOTIF_SHOW_FOLLOWING] = p.optBoolean("persistentPrayerNotifShowFollowing", true)
+        if (p.has("persistentPrayerNotifShowCity")) prefs[Keys.PERSISTENT_PRAYER_NOTIF_SHOW_CITY] = p.optBoolean("persistentPrayerNotifShowCity", true)
+        if (p.has("persistentPrayerNotifUseChronometer")) prefs[Keys.PERSISTENT_PRAYER_NOTIF_USE_CHRONOMETER] = p.optBoolean("persistentPrayerNotifUseChronometer", true)
+        if (p.has("selectedMadhhabId")) {
+            val raw = p.optString("selectedMadhhabId", com.example.data.catalog.FiqhSchoolCatalog.DEFAULT_MADHHAB_ID)
+            prefs[Keys.SELECTED_MADHHAB] = if (com.example.data.catalog.FiqhSchoolCatalog.byId(raw) != null) {
+                raw
+            } else {
+                com.example.data.catalog.FiqhSchoolCatalog.DEFAULT_MADHHAB_ID
+            }
+        }
+        if (p.has("istighfarTarget")) prefs[Keys.ISTIGHFAR_TARGET] = p.optInt("istighfarTarget", 100).coerceIn(1, 10_000)
+        if (p.has("istighfarPhraseIndex")) prefs[Keys.ISTIGHFAR_PHRASE] = p.optInt("istighfarPhraseIndex", 0).coerceAtLeast(0)
+        if (p.has("muezzinId")) prefs[Keys.MUEZZIN_ID] = p.optString("muezzinId", com.example.data.catalog.MuezzinCatalog.DEFAULT_MUEZZIN_ID)
+        if (p.has("adhanModeFajr")) prefs[Keys.ADHAN_MODE_FAJR] = sanitizeAdhanMode(p.optString("adhanModeFajr"), true)
+        if (p.has("adhanModeDhuhr")) prefs[Keys.ADHAN_MODE_DHUHR] = sanitizeAdhanMode(p.optString("adhanModeDhuhr"), true)
+        if (p.has("adhanModeAsr")) prefs[Keys.ADHAN_MODE_ASR] = sanitizeAdhanMode(p.optString("adhanModeAsr"), true)
+        if (p.has("adhanModeMaghrib")) prefs[Keys.ADHAN_MODE_MAGHRIB] = sanitizeAdhanMode(p.optString("adhanModeMaghrib"), true)
+        if (p.has("adhanModeIsha")) prefs[Keys.ADHAN_MODE_ISHA] = sanitizeAdhanMode(p.optString("adhanModeIsha"), true)
+        if (p.has("showTransliterationInDhikr")) prefs[Keys.SHOW_TRANSLITERATION_DHIKR] = p.optBoolean("showTransliterationInDhikr", false)
+        if (p.has("autoIstighfarReminder")) prefs[Keys.AUTO_ISTIGHFAR_REMINDER] = p.optBoolean("autoIstighfarReminder", false)
+        if (p.has("istighfarHistoryJson")) prefs[Keys.ISTIGHFAR_HISTORY_JSON] = p.optString("istighfarHistoryJson", "")
+        if (p.has("favoriteDhikrIds")) {
+            prefs[Keys.FAVORITE_DHIKR_IDS] = p.optString("favoriteDhikrIds", "")
+        }
     }
 
     companion object {
+        val VALID_ADHAN_MODES: Set<String> = setOf("silent", "vibrate", "full")
+
+        fun sanitizeAdhanMode(raw: String?, legacyEnabled: Boolean): String {
+            if (raw != null && raw in VALID_ADHAN_MODES) return raw
+            return if (legacyEnabled) "full" else "silent"
+        }
         fun encodeAiConnections(connections: List<com.example.ai.AiProviderProfile>): String {
             val arr = org.json.JSONArray()
             connections.forEach { c ->

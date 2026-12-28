@@ -32,6 +32,7 @@ object AutomationScheduler {
     const val TYPE_HIFZ_REVIEW = "hifz_review"
     const val TYPE_FRIDAY_KAHF = "friday_kahf"
     const val TYPE_SLEEP = "sleep_reminder"
+    const val TYPE_ISTIGHFAR_DAILY = "istighfar_daily"
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -55,6 +56,7 @@ object AutomationScheduler {
         scheduleOrCancel(context, TYPE_QURAN_DAILY, 7012, settings.autoQuranDaily, 8, 0, lang)
         scheduleOrCancel(context, TYPE_HIFZ_REVIEW, 7013, settings.autoHifzReminder, 20, 0, lang)
         scheduleOrCancel(context, TYPE_SLEEP, 7014, settings.autoSleepReminder, 22, 30, lang)
+        scheduleOrCancel(context, TYPE_ISTIGHFAR_DAILY, 7016, settings.autoIstighfarReminder, 21, 0, lang)
         scheduleFridayOrCancel(context, 7015, settings.autoFridayKahf, 10, 0, lang)
     }
 
@@ -159,6 +161,12 @@ object AutomationScheduler {
             AppLanguage.EN -> "Surah Al-Kahf · Friday" to "Reminder to read Surah Al-Kahf and send blessings upon the Prophet ﷺ."
             AppLanguage.FR -> "Sourate Al-Kahf · Vendredi" to "Pensez à lire Sourate Al-Kahf et prier sur le Prophète ﷺ."
             AppLanguage.ES -> "Sura Al-Kahf · Viernes" to "Recuerda leer la Sura Al-Kahf y enviar bendiciones al Profeta ﷺ."
+        }
+        TYPE_ISTIGHFAR_DAILY -> when (lang) {
+            AppLanguage.AR -> "تذكير الاستغفار والتوبة" to "لحظات هادئة للاستغفار والتوبة وذكر الله."
+            AppLanguage.EN -> "Daily Istighfar Reminder" to "Take a calm moment for repentance and seeking forgiveness."
+            AppLanguage.FR -> "Rappel Istighfar quotidien" to "Un instant paisible pour le repentir et la demande de pardon."
+            AppLanguage.ES -> "Recordatorio diario de Istighfar" to "Un momento sereno para el arrepentimiento y pedir perdón."
         }
         else -> when (lang) {
             AppLanguage.AR -> "أذكار النوم" to "اختم يومك بأذكار النوم وراحة البال."

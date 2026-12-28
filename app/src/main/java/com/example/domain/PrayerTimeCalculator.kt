@@ -25,9 +25,9 @@ enum class PrayerMethod(
     val maghribMarginMin: Int = 0,
     val alAdhanMethodId: Int = 3,
 ) {
-    HABOUS_MOROCCO("HABOUS_MOROCCO", "Maroc (Ministère des Habous)", "Morocco (Habous Ministry)", "المغرب (وزارة الأوقاف)", 19.0, 17.0, null, 5, 5, 21),
     MWL("MWL", "Ligue Islamique Mondiale", "Muslim World League", "رابطة العالم الإسلامي", 18.0, 17.0, null, 0, 0, 3),
     UMM_AL_QURA("UMM_AL_QURA", "Umm al-Qura (La Mecque)", "Umm al-Qura (Makkah)", "أم القرى (مكة المكرمة)", 18.5, 0.0, 90, 0, 0, 4),
+    HABOUS_MOROCCO("HABOUS_MOROCCO", "Maroc (Ministère des Habous)", "Morocco (Habous Ministry)", "المغرب (وزارة الأوقاف)", 19.0, 17.0, null, 5, 5, 21),
     EGYPT("EGYPT", "Égypte (Autorité Générale)", "Egyptian General Authority", "الهيئة المصرية العامة", 19.5, 17.5, null, 0, 0, 5),
     ISNA("ISNA", "ISNA (Amérique du Nord)", "ISNA (North America)", "أمريكا الشمالية", 15.0, 15.0, null, 0, 0, 2),
     KARACHI("KARACHI", "Karachi (Univ. des Sciences)", "Karachi University", "جامعة العلوم بكراتشي", 18.0, 18.0, null, 0, 0, 1),
@@ -69,8 +69,39 @@ enum class PrayerMethod(
     }
 
     companion object {
-        fun fromId(id: String): PrayerMethod = entries.find { it.id == id } ?: HABOUS_MOROCCO
+        fun fromId(id: String): PrayerMethod = entries.find { it.id == id } ?: MWL
         fun fromAlAdhanId(apiId: Int): PrayerMethod = entries.find { it.alAdhanMethodId == apiId } ?: MWL
+    }
+}
+
+enum class HighLatitudeRule(
+    val id: String,
+    val labelAr: String,
+    val labelFr: String,
+    val labelEn: String,
+    val labelEs: String,
+) {
+    ANGLE_BASED("ANGLE_BASED", "حسب الزاوية (جزء/٦٠)", "Basée sur l'angle", "Angle-Based", "Basado en el ángulo"),
+    ONE_SEVENTH("ONE_SEVENTH", "سُبع الليل (١/٧)", "Un septième de la nuit", "One-Seventh of Night", "Un séptimo de la noche"),
+    MIDDLE_OF_NIGHT("MIDDLE_OF_NIGHT", "منتصف الليل (١/٢)", "Milieu de la nuit", "Middle of the Night", "Mitad de la noche"),
+    NONE("NONE", "دون تعديل", "Aucun ajustement", "No Adjustment", "Sin ajuste");
+
+    fun label(langCode: String): String = when (langCode) {
+        "ar" -> labelAr
+        "en" -> labelEn
+        "es" -> labelEs
+        else -> labelFr
+    }
+
+    fun nightPortion(angle: Double): Double = when (this) {
+        MIDDLE_OF_NIGHT -> 0.5
+        ONE_SEVENTH -> 1.0 / 7.0
+        ANGLE_BASED -> (angle / 60.0).coerceIn(0.0, 0.5)
+        NONE -> 0.0
+    }
+
+    companion object {
+        fun fromId(id: String): HighLatitudeRule = entries.find { it.id.equals(id, ignoreCase = true) } ?: ANGLE_BASED
     }
 }
 
@@ -267,7 +298,7 @@ object PrayerTimeCalculator {
         return floor(365.25 * (y + 4716)).toInt() + floor(30.6001 * (m + 1)).toInt() + day + b - 1524
     }
 
-    /** Compute solar prayer times for a date, location, timezone, and calculation method. */
+    /** Compute solar prayer times for a date, location, timezone, calculation method, madhhab, and high-latitude rule. */
     fun calculate(
         latitude: Double,
         longitude: Double,
@@ -281,6 +312,7 @@ object PrayerTimeCalculator {
         dateCalendar: Calendar? = null,
         computeTomorrow: Boolean = true,
         asrJuristic: AsrJuristic = AsrJuristic.STANDARD,
+        highLatitudeRule: HighLatitudeRule = HighLatitudeRule.ANGLE_BASED,
     ): DailyPrayerTimes {
         val tz = TimeZone.getTimeZone(timeZoneId)
         val cal = (dateCalendar?.clone() as? Calendar) ?: Calendar.getInstance(tz)
@@ -306,15 +338,52 @@ object PrayerTimeCalculator {
         val eqt = q / 15.0 - ra
 
         val dhuhrBase = fixHour(12.0 + tzOffsetHours - longitude / 15.0 - eqt)
-        val sunriseBase = dhuhrBase - hourAngle(latitude, decl, -0.833) / 15.0
-        val sunsetBase = dhuhrBase + hourAngle(latitude, decl, -0.833) / 15.0
-        val fajrBase = dhuhrBase - hourAngle(latitude, decl, -method.fajrAngle) / 15.0
-        val asrAlt = Math.toDegrees(atan(1.0 / (asrJuristic.shadowFactor + tanDeg(abs(latitude - decl)))))
-        val asrBase = dhuhrBase + hourAngle(latitude, decl, asrAlt) / 15.0
-        val ishaBase = if (method.ishaIntervalMin != null) {
-            sunsetBase + method.ishaIntervalMin / 60.0
+        val sunHA = hourAngleRaw(latitude, decl, -0.833) ?: run {
+            val denom = cosDeg(latitude) * cosDeg(decl)
+            val ratio = if (abs(denom) < 1e-9) 0.0 else (sinDeg(-0.833) - sinDeg(latitude) * sinDeg(decl)) / denom
+            if (ratio < -1.0) 172.5 else 7.5
+        }
+        val sunriseBase = dhuhrBase - sunHA / 15.0
+        val sunsetBase = dhuhrBase + sunHA / 15.0
+        val nightHours = (24.0 - (sunsetBase - sunriseBase)).coerceAtLeast(1.0)
+
+        val rawFajrHA = hourAngleRaw(latitude, decl, -method.fajrAngle)
+        val fajrRaw = rawFajrHA?.let { dhuhrBase - it / 15.0 }
+        val fajrBase = if (highLatitudeRule != HighLatitudeRule.NONE) {
+            val maxDiff = highLatitudeRule.nightPortion(method.fajrAngle) * nightHours
+            if (fajrRaw == null || (sunriseBase - fajrRaw) > maxDiff) {
+                sunriseBase - maxDiff
+            } else {
+                fajrRaw
+            }
         } else {
-            dhuhrBase + hourAngle(latitude, decl, -method.ishaAngle) / 15.0
+            dhuhrBase - hourAngle(latitude, decl, -method.fajrAngle) / 15.0
+        }
+
+        val asrAlt = Math.toDegrees(atan(1.0 / (asrJuristic.shadowFactor + tanDeg(abs(latitude - decl)))))
+        val asrHA = hourAngleRaw(latitude, decl, asrAlt) ?: (sunHA * 0.6)
+        val asrBase = (dhuhrBase + asrHA / 15.0).coerceAtMost(sunsetBase - 0.05)
+
+        val ishaBase = if (method.ishaIntervalMin != null) {
+            val intervalHours = method.ishaIntervalMin / 60.0
+            if (highLatitudeRule != HighLatitudeRule.NONE && intervalHours > nightHours * 0.5) {
+                sunsetBase + (nightHours * 0.5)
+            } else {
+                sunsetBase + intervalHours
+            }
+        } else {
+            val rawIshaHA = hourAngleRaw(latitude, decl, -method.ishaAngle)
+            val ishaRaw = rawIshaHA?.let { dhuhrBase + it / 15.0 }
+            if (highLatitudeRule != HighLatitudeRule.NONE) {
+                val maxDiff = highLatitudeRule.nightPortion(method.ishaAngle) * nightHours
+                if (ishaRaw == null || (ishaRaw - sunsetBase) > maxDiff) {
+                    sunsetBase + maxDiff
+                } else {
+                    ishaRaw
+                }
+            } else {
+                dhuhrBase + hourAngle(latitude, decl, -method.ishaAngle) / 15.0
+            }
         }
 
         // Compute wall-clock timestamps relative to local solar noon so DST transitions
@@ -335,8 +404,12 @@ object PrayerTimeCalculator {
         }
 
         val fajrMs = toMs(fajrBase, fajrOffsetMin)
-        val maghribMs = toMs(sunsetBase, method.maghribMarginMin + maghribOffsetMin)
-        val tomorrowFajr = if (computeTomorrow) {
+        val sunriseMs = toMs(sunriseBase, 0).coerceAtLeast(fajrMs + 60_000L)
+        val dhuhrMs = toMs(dhuhrBase, method.dhuhrMarginMin + dhuhrOffsetMin).coerceAtLeast(sunriseMs + 60_000L)
+        val asrMs = toMs(asrBase, asrOffsetMin).coerceAtLeast(dhuhrMs + 60_000L)
+        val maghribMs = toMs(sunsetBase, method.maghribMarginMin + maghribOffsetMin).coerceAtLeast(asrMs + 60_000L)
+        var ishaFinal = toMs(ishaBase, ishaOffsetMin).coerceAtLeast(maghribMs + 60_000L)
+        var tomorrowFajr = if (computeTomorrow) {
             val tomorrowCal = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, 1) }
             calculate(
                 latitude = latitude,
@@ -351,19 +424,27 @@ object PrayerTimeCalculator {
                 dateCalendar = tomorrowCal,
                 computeTomorrow = false,
                 asrJuristic = asrJuristic,
+                highLatitudeRule = highLatitudeRule,
             ).fajrMillis
         } else {
             fajrMs + 86_400_000L
+        }
+        if (tomorrowFajr <= ishaFinal) {
+            if (tomorrowFajr > maghribMs + 60_000L) {
+                ishaFinal = tomorrowFajr - 60_000L
+            } else {
+                tomorrowFajr = ishaFinal + 60_000L
+            }
         }
 
         return DailyPrayerTimes(
             imsakMillis = fajrMs - 10 * 60_000L,
             fajrMillis = fajrMs,
-            sunriseMillis = toMs(sunriseBase, 0),
-            dhuhrMillis = toMs(dhuhrBase, method.dhuhrMarginMin + dhuhrOffsetMin),
-            asrMillis = toMs(asrBase, asrOffsetMin),
+            sunriseMillis = sunriseMs,
+            dhuhrMillis = dhuhrMs,
+            asrMillis = asrMs,
             maghribMillis = maghribMs,
-            ishaMillis = toMs(ishaBase, ishaOffsetMin),
+            ishaMillis = ishaFinal,
             iftarMillis = maghribMs,
             timeZoneId = timeZoneId,
             method = method,
@@ -383,10 +464,19 @@ object PrayerTimeCalculator {
         return floor(365.25 * (yr + 4716)) + floor(30.6001 * (mo + 1)) + d + b - 1524.5
     }
 
+    private fun hourAngleRaw(lat: Double, decl: Double, altitude: Double): Double? {
+        val numerator = sinDeg(altitude) - sinDeg(lat) * sinDeg(decl)
+        val denominator = cosDeg(lat) * cosDeg(decl)
+        if (abs(denominator) < 1e-9) return null
+        val ratio = numerator / denominator
+        if (ratio < -1.0 || ratio > 1.0) return null
+        return Math.toDegrees(acos(ratio))
+    }
+
     private fun hourAngle(lat: Double, decl: Double, altitude: Double): Double {
         val numerator = sinDeg(altitude) - sinDeg(lat) * sinDeg(decl)
         val denominator = cosDeg(lat) * cosDeg(decl)
-        val ratio = (numerator / denominator).coerceIn(-1.0, 1.0)
+        val ratio = if (abs(denominator) < 1e-9) 0.0 else (numerator / denominator).coerceIn(-1.0, 1.0)
         return Math.toDegrees(acos(ratio))
     }
 
