@@ -33,3 +33,4 @@ Dernière vérification : **2026-12-27** · Suite de tests : **185 / 185 réussi
 | Module Mosquées / Module funéraire (Janazah) / Translittération généralisée | **Absents / Incomplets (planifiés lots suivants)** | Confirmés lors de l'audit LOT 0 (commutateur de translittération activé pour Istighfar & Hisn en LOT 6) |
 | CI Temurin JDK 21 + Robolectric API 36 + Release workflow | **Prête localement (externe)** | `.github/workflows/build-apk.yml` ; push via AI Studio requis (`NON VÉRIFIÉ` à distance sur ce lot) |
 | Vérification physique Samsung Galaxy A05s (Android 15, 4 Go RAM) | **En attente (externe)** | Aucun émulateur ni ADB dans ce conteneur cloud |
+| **Radio & Podcasts multi-source audio & Compagnon Prophétique (LOT 10)** | **Opérationnelle et testée (LOT 10)** | `IslamicRadioCatalog.kt` (41 stations, validation HTTPS stricte), `PodcastCatalog.kt`, `CompanionScreen.kt` & `PropheticCompanionModel.kt`, `Lot10RadioPodcastCompanionTest` |
