@@ -331,39 +331,9 @@ object PrayerAlarmScheduler {
         val method = PrayerMethod.fromId(settings.calculationMethodId)
         val juristic = AsrJuristic.fromId(settings.asrJuristic)
         val highLatRule = HighLatitudeRule.fromId(settings.highLatitudeRule)
-        val times = PrayerTimeCalculator.calculate(
-            latitude = loc.latitude,
-            longitude = loc.longitude,
-            timeZoneId = loc.timeZoneId,
-            method = method,
-            fajrOffsetMin = settings.fajrOffsetMin,
-            dhuhrOffsetMin = settings.dhuhrOffsetMin,
-            asrOffsetMin = settings.asrOffsetMin,
-            maghribOffsetMin = settings.maghribOffsetMin,
-            ishaOffsetMin = settings.ishaOffsetMin,
-            asrJuristic = juristic,
-            highLatitudeRule = highLatRule,
-        )
-        val tomorrowCal = Calendar.getInstance(java.util.TimeZone.getTimeZone(loc.timeZoneId)).apply {
-            add(Calendar.DAY_OF_MONTH, 1)
-        }
-        val tomorrowTimes = PrayerTimeCalculator.calculate(
-            latitude = loc.latitude,
-            longitude = loc.longitude,
-            timeZoneId = loc.timeZoneId,
-            method = method,
-            fajrOffsetMin = settings.fajrOffsetMin,
-            dhuhrOffsetMin = settings.dhuhrOffsetMin,
-            asrOffsetMin = settings.asrOffsetMin,
-            maghribOffsetMin = settings.maghribOffsetMin,
-            ishaOffsetMin = settings.ishaOffsetMin,
-            dateCalendar = tomorrowCal,
-            computeTomorrow = false,
-            asrJuristic = juristic,
-            highLatitudeRule = highLatRule,
-        )
-        val tomorrowByName = tomorrowTimes.listOfFive().toMap()
         val now = System.currentTimeMillis()
+        val (times, tomorrowTimes) = PersistentPrayerNotificationManager.resolveTodayAndTomorrowTimes(settings, now)
+        val tomorrowByName = tomorrowTimes.listOfFive().toMap()
         times.listOfFive().forEachIndexed { idx, (name, timeMs) ->
             val adhanForPrayer = settings.adhanEnabled && when (name) {
                 PrayerName.FAJR -> settings.adhanFajr

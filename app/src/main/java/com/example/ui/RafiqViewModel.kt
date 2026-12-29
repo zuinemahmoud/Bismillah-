@@ -265,6 +265,18 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     private val _pendingBackupPreview = MutableStateFlow<BackupManager.BackupPreview?>(null)
     val pendingBackupPreview: StateFlow<BackupManager.BackupPreview?> = _pendingBackupPreview.asStateFlow()
 
+    // Nearest mosque auto-sync state (OpenStreetMap / Overpass)
+    private val _nearestMosqueSyncState = MutableStateFlow<com.example.data.remote.NearestMosqueSyncState>(
+        com.example.data.remote.NearestMosqueSyncState.Idle
+    )
+    val nearestMosqueSyncState: StateFlow<com.example.data.remote.NearestMosqueSyncState> =
+        _nearestMosqueSyncState.asStateFlow()
+
+    private val _nearbyMosques = MutableStateFlow<List<com.example.data.remote.NearestMosqueResult>>(emptyList())
+    val nearbyMosques: StateFlow<List<com.example.data.remote.NearestMosqueResult>> = _nearbyMosques.asStateFlow()
+
+    private var lastNearestMosqueAttemptMs: Long = 0L
+
     // Transient UI feedback
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
@@ -1724,8 +1736,8 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun setMushafModeEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setMushafModeEnabled(enabled) }
     fun resetThemeToSystem() = viewModelScope.launch {
-        prefs.setThemeMode(ThemeMode.SYSTEM)
-        prefs.setThemePalette(ThemePalette.SAGE_GREEN)
+        prefs.setThemeMode(ThemeMode.DARK)
+        prefs.setThemePalette(ThemePalette.CORDOBA_GOLD)
         prefs.setHighContrast(false)
         prefs.setNightComfort(false)
     }
@@ -1746,16 +1758,20 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     fun setAutoScroll(enabled: Boolean) = viewModelScope.launch { prefs.setAutoScroll(enabled) }
     fun setDailyGoal(pages: Int) = viewModelScope.launch { prefs.setDailyGoal(pages) }
     fun setCity(cityId: String) = viewModelScope.launch {
+        prefs.setAutoSyncNearestMosque(false)
         prefs.setCity(cityId)
         prefs.clearAlAdhanCache()
         com.example.data.catalog.IslamicCatalogExtras.allCities.find { it.id == cityId }?.let { prefs.setCalculationMethod(it.defaultMethodId) }
+        _nearestMosqueSyncState.value = com.example.data.remote.NearestMosqueSyncState.Idle
         scheduleAdhanNotifications()
+        republishPersistentPrayerNotification()
         com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
     }
     fun setCustomWorldLocation(
         selected: com.example.ui.components.SelectedWorldLocation,
         autoApplyConfig: Boolean,
     ) = viewModelScope.launch {
+        prefs.setAutoSyncNearestMosque(false)
         prefs.setCustomLocation(
             countryCode = selected.countryCode,
             regionName = selected.regionName,
@@ -1770,11 +1786,193 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
             use24Hour = selected.suggestedUse24Hour,
         )
         prefs.clearAlAdhanCache()
+        _nearestMosqueSyncState.value = com.example.data.remote.NearestMosqueSyncState.Idle
         if (settings.value.prayerSource == "aladhan") {
             refreshAlAdhanTimes(silent = true)
         }
         scheduleAdhanNotifications()
+        republishPersistentPrayerNotification()
         com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
+    }
+    fun setAutoSyncNearestMosque(enabled: Boolean) = viewModelScope.launch {
+        prefs.setAutoSyncNearestMosque(enabled)
+        prefs.clearAlAdhanCache()
+        if (enabled) {
+            syncNearestMosque(forceRefresh = true, silent = false)
+        } else {
+            _nearestMosqueSyncState.value = com.example.data.remote.NearestMosqueSyncState.Idle
+            scheduleAdhanNotifications()
+            republishPersistentPrayerNotification()
+            com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
+        }
+    }
+    fun selectNearbyMosque(mosque: com.example.data.remote.NearestMosqueResult) = viewModelScope.launch {
+        val lang = settings.value.language
+        prefs.saveNearestMosque(
+            name = mosque.name,
+            nameAr = mosque.nameAr,
+            latitude = mosque.latitude,
+            longitude = mosque.longitude,
+            distanceMeters = mosque.distanceMeters,
+            address = mosque.address,
+            updatedAtMs = System.currentTimeMillis(),
+        )
+        prefs.clearAlAdhanCache()
+        _nearestMosqueSyncState.value = com.example.data.remote.NearestMosqueSyncState.Synced(
+            mosque = mosque,
+            nearby = _nearbyMosques.value,
+        )
+        if (settings.value.prayerSource == "aladhan") {
+            refreshAlAdhanTimes(silent = true)
+        }
+        scheduleAdhanNotifications()
+        republishPersistentPrayerNotification()
+        com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
+        val dist = com.example.data.remote.NearestMosqueClient.formatDistance(
+            mosque.distanceMeters, lang, settings.value.useArabicIndicNumerals
+        )
+        _toastMessage.value = pickLang(
+            lang,
+            "تم ضبط المواقيت على ${mosque.displayName(lang)} ($dist)",
+            "Horaires réglés sur ${mosque.displayName(lang)} ($dist)",
+            "Prayer times synced to ${mosque.displayName(lang)} ($dist)",
+            "Horarios ajustados a ${mosque.displayName(lang)} ($dist)",
+        )
+    }
+    fun syncNearestMosque(
+        forceRefresh: Boolean = false,
+        silent: Boolean = false,
+    ) = viewModelScope.launch {
+        val s = settings.value
+        val lang = s.language
+        if (!forceRefresh && !s.autoSyncNearestMosque) return@launch
+
+        if (!com.example.data.remote.NearestMosqueClient.hasLocationPermission(app)) {
+            _nearestMosqueSyncState.value = com.example.data.remote.NearestMosqueSyncState.PermissionNeeded
+            if (!silent) {
+                _toastMessage.value = pickLang(
+                    lang,
+                    "اسمح بالوصول إلى الموقع لتحديد أقرب مسجد تلقائيًا.",
+                    "Autorisez la localisation pour trouver la mosquée la plus proche.",
+                    "Allow location access to find the nearest mosque.",
+                    "Permite el acceso a la ubicación para encontrar la mezquita más cercana.",
+                )
+            }
+            return@launch
+        }
+
+        val now = System.currentTimeMillis()
+        if (silent && !forceRefresh && now - lastNearestMosqueAttemptMs < 30_000L) return@launch
+        lastNearestMosqueAttemptMs = now
+
+        _nearestMosqueSyncState.value = com.example.data.remote.NearestMosqueSyncState.Locating
+        val deviceLoc = com.example.data.remote.NearestMosqueClient.fetchBestLastKnownLocation(app)
+        if (deviceLoc == null) {
+            _nearestMosqueSyncState.value = com.example.data.remote.NearestMosqueSyncState.NoSignal
+            if (!silent) {
+                _toastMessage.value = pickLang(
+                    lang,
+                    "إشارة الموقع غير متاحة حاليًا — يمكنك اختيار مدينتك يدويًا.",
+                    "Signal GPS indisponible pour le moment — votre ville actuelle reste active.",
+                    "GPS signal unavailable — keeping your current city.",
+                    "Señal GPS no disponible — se mantiene tu ciudad actual.",
+                )
+            }
+            return@launch
+        }
+
+        // Skip redundant network lookup if already synced nearby recently (< 6h and < 500m move)
+        if (!forceRefresh && s.isNearestMosqueSynced()) {
+            val ageMs = now - s.nearestMosqueUpdatedAtMs
+            val movedMeters = com.example.data.remote.NearestMosqueClient.haversineMeters(
+                deviceLoc.latitude, deviceLoc.longitude,
+                s.nearestMosqueLat, s.nearestMosqueLng,
+            )
+            if (ageMs in 0L..(6L * 3_600_000L) && movedMeters < 500.0) {
+                val cachedMosque = com.example.data.remote.NearestMosqueResult(
+                    name = s.nearestMosqueName,
+                    nameAr = s.nearestMosqueNameAr,
+                    latitude = s.nearestMosqueLat,
+                    longitude = s.nearestMosqueLng,
+                    distanceMeters = movedMeters.toInt().coerceAtLeast(0),
+                    address = s.nearestMosqueAddress,
+                )
+                _nearestMosqueSyncState.value = com.example.data.remote.NearestMosqueSyncState.Synced(
+                    mosque = cachedMosque,
+                    nearby = _nearbyMosques.value,
+                )
+                return@launch
+            }
+        }
+
+        _nearestMosqueSyncState.value = com.example.data.remote.NearestMosqueSyncState.Searching
+        val result = com.example.data.remote.NearestMosqueClient.findNearestMosques(
+            latitude = deviceLoc.latitude,
+            longitude = deviceLoc.longitude,
+        )
+        result.onSuccess { mosques ->
+            if (mosques.isEmpty()) {
+                _nearbyMosques.value = emptyList()
+                _nearestMosqueSyncState.value = com.example.data.remote.NearestMosqueSyncState.NotFound
+                if (!silent) {
+                    _toastMessage.value = pickLang(
+                        lang,
+                        "لم يُعثر على مسجد قريب في خرائط OpenStreetMap ضمن 15 كم.",
+                        "Aucune mosquée trouvée sur OpenStreetMap dans un rayon de 15 km.",
+                        "No mosque found on OpenStreetMap within 15 km.",
+                        "No se encontró ninguna mezquita en OpenStreetMap en 15 km.",
+                    )
+                }
+                return@onSuccess
+            }
+            _nearbyMosques.value = mosques
+            val closest = mosques.first()
+            prefs.saveNearestMosque(
+                name = closest.name,
+                nameAr = closest.nameAr,
+                latitude = closest.latitude,
+                longitude = closest.longitude,
+                distanceMeters = closest.distanceMeters,
+                address = closest.address,
+                updatedAtMs = System.currentTimeMillis(),
+            )
+            prefs.clearAlAdhanCache()
+            _nearestMosqueSyncState.value = com.example.data.remote.NearestMosqueSyncState.Synced(
+                mosque = closest,
+                nearby = mosques,
+            )
+            if (settings.value.prayerSource == "aladhan") {
+                refreshAlAdhanTimes(silent = true)
+            }
+            scheduleAdhanNotifications()
+            republishPersistentPrayerNotification()
+            com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
+            if (!silent) {
+                val dist = com.example.data.remote.NearestMosqueClient.formatDistance(
+                    closest.distanceMeters, lang, settings.value.useArabicIndicNumerals
+                )
+                _toastMessage.value = pickLang(
+                    lang,
+                    "تمت المزامنة مع أقرب مسجد: ${closest.displayName(lang)} ($dist)",
+                    "Synchronisé avec ${closest.displayName(lang)} ($dist)",
+                    "Synced with nearest mosque: ${closest.displayName(lang)} ($dist)",
+                    "Sincronizado con ${closest.displayName(lang)} ($dist)",
+                )
+            }
+        }.onFailure { err ->
+            _nearestMosqueSyncState.value = com.example.data.remote.NearestMosqueSyncState.Error(
+                err.message ?: "network"
+            )
+            if (!silent) {
+                _toastMessage.value = pickLang(
+                    lang,
+                    "تعذر الاتصال بقاعدة المساجد — يتم استخدام موقعك الحالي.",
+                    "Service mosquées indisponible hors ligne — votre ville reste active.",
+                    "Mosque lookup offline — keeping your current location.",
+                    "Búsqueda de mezquitas sin conexión — se mantiene tu ubicación.",
+                )
+            }
+        }
     }
     fun setUse24HourFormat(use24h: Boolean) = viewModelScope.launch {
         prefs.setUse24HourFormat(use24h)

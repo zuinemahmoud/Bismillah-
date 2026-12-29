@@ -50,6 +50,7 @@ import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Home
@@ -161,6 +162,7 @@ val AllQuickMenuItems: List<QuickMenuItem> = listOf(
     QuickMenuItem("search", "بحث", "Recherche", "Search", Icons.Outlined.Search, "Buscar", "core"),
     QuickMenuItem("widgets", "الودجات", "Widgets", "Widgets", Icons.Outlined.Widgets, "Widgets", "system"),
     QuickMenuItem("quick_themes", "ثيم سريع", "Thèmes", "Themes", Icons.Outlined.Palette, "Temas", "popup"),
+    QuickMenuItem("quick_typography", "الخط والكتابة", "Écriture", "Font", Icons.Outlined.FormatSize, "Escritura", "popup"),
     QuickMenuItem("quick_prayers", "أوقات اليوم", "Horaires", "Times", Icons.Outlined.AccessTime, "Horarios", "popup"),
     QuickMenuItem("quick_dua", "دعاء سريع", "Invocation", "Quick Dua", Icons.Outlined.VolunteerActivism, "Súplica", "popup"),
     QuickMenuItem("quick_ai", "سؤال سريع", "Question IA", "Quick AI", Icons.Outlined.AutoAwesome, "Pregunta IA", "popup"),
@@ -795,6 +797,7 @@ private fun FloatingQuickMenuPanel(
             ) {
                 val popups = listOf(
                     Triple("quick_themes", Icons.Outlined.Palette, pickLang(lang, "ثيم", "Thème", "Theme", "Tema")),
+                    Triple("quick_typography", Icons.Outlined.FormatSize, pickLang(lang, "الخط", "Texte", "Font", "Letra")),
                     Triple("quick_prayers", Icons.Outlined.AccessTime, pickLang(lang, "صلاة", "Prières", "Times", "Horas")),
                     Triple("quick_dua", Icons.Outlined.VolunteerActivism, pickLang(lang, "دعاء", "Dua", "Dua", "Dua")),
                     Triple("quick_ai", Icons.Outlined.AutoAwesome, pickLang(lang, "الفقيه", "IA", "AI", "IA")),

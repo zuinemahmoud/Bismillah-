@@ -221,9 +221,9 @@ object AlFaqihCatalog {
     ): String {
         val school = FiqhSchoolCatalog.byId(madhhabId)
         val schoolNote = if (madhhabId == "unspecified" || school == null) {
-            "User has not fixed a single jurisprudence school; present recognized schools neutrally (Hanafi, Maliki, Shafi'i, Hanbali, Jaafari, Ibadi, Zaydi as relevant)."
+            "This app is strictly within Ahl us-Sunnah wal-Jama'ah. Present the four principal Sunni jurisprudence schools neutrally and respectfully (Hanafi, Maliki, Shafi'i, Hanbali as relevant)."
         } else {
-            "User's preferred jurisprudence school for orientation: ${school.name.en} (always present other recognized schools respectfully when scholars differ)."
+            "This app is strictly within Ahl us-Sunnah wal-Jama'ah. User's preferred Sunni school for orientation: ${school.name.en} (always present the other principal Sunni schools — Hanafi, Maliki, Shafi'i, Hanbali — respectfully when scholars differ)."
         }
         return """
             You are the documentary Islamic research assistant of Bismillah (بسم الله).

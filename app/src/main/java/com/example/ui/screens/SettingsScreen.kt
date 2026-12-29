@@ -220,7 +220,10 @@ fun SettingsScreen(
                 item {
                     val loc = remember(
                         settings.useCustomLocation, settings.selectedCityId,
-                        settings.customCountryCode, settings.customCityName, settings.customCityNameAr, settings.customTimeZoneId
+                        settings.customCountryCode, settings.customCityName, settings.customCityNameAr, settings.customTimeZoneId,
+                        settings.autoSyncNearestMosque, settings.nearestMosqueActive, settings.nearestMosqueLat,
+                        settings.nearestMosqueLng, settings.nearestMosqueName, settings.nearestMosqueNameAr,
+                        settings.nearestMosqueDistanceMeters,
                     ) { com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(settings) }
                     val method = remember(settings.calculationMethodId) { PrayerMethod.fromId(settings.calculationMethodId) }
                     val srcTag = if (settings.prayerSource == "aladhan") {
@@ -525,6 +528,51 @@ fun SettingsScreen(
             }
 
             SettingsSection.PRAYER -> {
+                item {
+                    val activeLoc = remember(
+                        settings.useCustomLocation, settings.selectedCityId,
+                        settings.customCountryCode, settings.customCityName, settings.customCityNameAr, settings.customTimeZoneId,
+                        settings.autoSyncNearestMosque, settings.nearestMosqueActive, settings.nearestMosqueLat,
+                        settings.nearestMosqueLng, settings.nearestMosqueName, settings.nearestMosqueNameAr,
+                        settings.nearestMosqueDistanceMeters, settings.nearestMosqueUpdatedAtMs,
+                    ) { com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(settings) }
+                    val syncState by viewModel.nearestMosqueSyncState.collectAsStateWithLifecycle()
+                    val nearbyMosques by viewModel.nearbyMosques.collectAsStateWithLifecycle()
+                    val ctx = LocalContext.current
+                    val locLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+                    ) { grants ->
+                        val granted = grants[android.Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                            grants[android.Manifest.permission.ACCESS_COARSE_LOCATION] == true
+                        if (granted) {
+                            viewModel.syncNearestMosque(forceRefresh = true, silent = false)
+                        }
+                    }
+                    val onSync: () -> Unit = {
+                        if (com.example.data.remote.NearestMosqueClient.hasLocationPermission(ctx)) {
+                            viewModel.syncNearestMosque(forceRefresh = true, silent = false)
+                        } else {
+                            locLauncher.launch(
+                                arrayOf(
+                                    android.Manifest.permission.ACCESS_FINE_LOCATION,
+                                    android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                                )
+                            )
+                        }
+                    }
+                    com.example.ui.components.NearestMosqueSyncCard(
+                        settings = settings,
+                        activeLoc = activeLoc,
+                        syncState = syncState,
+                        nearbyMosques = nearbyMosques,
+                        onToggleAutoSync = { enabled ->
+                            viewModel.setAutoSyncNearestMosque(enabled)
+                            if (enabled) onSync()
+                        },
+                        onSyncNow = onSync,
+                        onSelectMosque = { viewModel.selectNearbyMosque(it) },
+                    )
+                }
                 item {
                     SettingsCard(title = pickLang(lang, "البلد، المنطقة، الخريطة والموقع", "Pays, Région, Carte & GPS", "Country, Region, Map & GPS", "País, región, mapa y GPS")) {
                         com.example.ui.components.LeafletMapLocationPicker(

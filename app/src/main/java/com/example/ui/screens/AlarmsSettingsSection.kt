@@ -117,6 +117,9 @@ fun AlarmsSettingsSection(
     val activeLoc = remember(
         settings.useCustomLocation, settings.selectedCityId,
         settings.customLat, settings.customLng, settings.customTimeZoneId,
+        settings.autoSyncNearestMosque, settings.nearestMosqueActive, settings.nearestMosqueLat,
+        settings.nearestMosqueLng, settings.nearestMosqueName, settings.nearestMosqueNameAr,
+        settings.nearestMosqueDistanceMeters,
     ) { WorldRegionsCatalog.resolveActiveLocation(settings) }
 
     val todayTimes = remember(
@@ -124,25 +127,17 @@ fun AlarmsSettingsSection(
         settings.calculationMethodId,
         settings.asrJuristic,
         settings.highLatitudeRule,
+        settings.prayerSource,
+        settings.alAdhanCachedJson,
         settings.fajrOffsetMin,
         settings.dhuhrOffsetMin,
         settings.asrOffsetMin,
         settings.maghribOffsetMin,
         settings.ishaOffsetMin,
     ) {
-        PrayerTimeCalculator.calculate(
-            latitude = activeLoc.latitude,
-            longitude = activeLoc.longitude,
-            timeZoneId = activeLoc.timeZoneId,
-            method = PrayerMethod.fromId(settings.calculationMethodId),
-            fajrOffsetMin = settings.fajrOffsetMin,
-            dhuhrOffsetMin = settings.dhuhrOffsetMin,
-            asrOffsetMin = settings.asrOffsetMin,
-            maghribOffsetMin = settings.maghribOffsetMin,
-            ishaOffsetMin = settings.ishaOffsetMin,
-            asrJuristic = AsrJuristic.fromId(settings.asrJuristic),
-            highLatitudeRule = HighLatitudeRule.fromId(settings.highLatitudeRule),
-        )
+        com.example.service.PersistentPrayerNotificationManager
+            .resolveTodayAndTomorrowTimes(settings)
+            .first
     }
     val lastThirdLabel = remember(todayTimes, settings.use24HourFormat, lang) {
         todayTimes.formatTimeLocalized(todayTimes.lastThirdOfNightMillis(), settings.use24HourFormat, lang.code)

@@ -322,15 +322,15 @@ private val flashcardsData = listOf(
         "مصطلح الحديث الكلاسيكي", "Classical Hadith Sciences"
     ),
     FlashCardEntry(
-        "كم مدرسة فقهية يعرضها التطبيق بالتوازن ودون فرض؟",
-        "Combien d'écoles juridiques l'application présente-t-elle ?",
-        "How many jurisprudence schools are presented in the app?",
-        "¿Cuántas escuelas jurídicas presenta la aplicación?",
-        "سبع مدارس: الحنفية والمالكية والشافعية والحنبلية والجعفرية والإباضية والزيدية.",
-        "Sept écoles : Hanafite, Malikite, Chafiite, Hanbalite, Jaafarite, Ibadite et Zaydite.",
-        "Seven: Hanafi, Maliki, Shafi'i, Hanbali, Ja'fari, Ibadi, and Zaydi.",
-        "Siete: Hanafí, Malikí, Shafi'í, Hanbalí, Ya'farí, Ibadí y Zaidí.",
-        "دليل المذاهب السبعة في التطبيق", "Comparative Fiqh Catalog"
+        "كم مذهباً فقهياً سنياً يعرضها التطبيق بالتوازن ودون فرض؟",
+        "Combien d'écoles juridiques sunnites l'application présente-t-elle ?",
+        "How many Sunni jurisprudence schools are presented in the app?",
+        "¿Cuántas escuelas jurídicas suníes presenta la aplicación?",
+        "أربعة مذاهب رئيسية: الحنفية والمالكية والشافعية والحنبلية.",
+        "Quatre écoles principales : Hanafite, Malikite, Chafiite et Hanbalite.",
+        "Four principal Sunni schools: Hanafi, Maliki, Shafi'i, and Hanbali.",
+        "Cuatro escuelas principales: Hanafí, Malikí, Shafi'í y Hanbalí.",
+        "دليل المذاهب الأربعة في التطبيق", "4 Sunni Madhahib Catalog"
     ),
     FlashCardEntry(
         "ما المدينة التي تأسس فيها جامع القرويين عام ٨٥٩ م؟",

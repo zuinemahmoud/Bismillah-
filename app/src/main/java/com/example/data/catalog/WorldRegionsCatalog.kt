@@ -98,10 +98,44 @@ data class ActiveLocation(
     val latitude: Double,
     val longitude: Double,
     val timeZoneId: String,
+    val isNearestMosqueSynced: Boolean = false,
+    val nearestMosqueName: String = "",
+    val nearestMosqueNameAr: String = "",
+    val nearestMosqueDistanceMeters: Int = -1,
+    val nearestMosqueUpdatedAtMs: Long = 0L,
+    val nearestMosqueAddress: String = "",
 ) {
     fun cityLabel(lang: AppLanguage): String = if (lang == AppLanguage.AR) cityNameAr else cityNameLatin
     fun countryLabel(lang: AppLanguage): String = if (lang == AppLanguage.AR) countryNameAr else countryNameLatin
+    fun mosqueLabel(lang: AppLanguage): String {
+        val candidate = when (lang) {
+            AppLanguage.AR -> nearestMosqueNameAr.ifBlank { nearestMosqueName }
+            else -> nearestMosqueName.ifBlank { nearestMosqueNameAr }
+        }.trim()
+        if (candidate.isNotBlank()) return candidate
+        return when (lang) {
+            AppLanguage.AR -> "مسجد قريب"
+            AppLanguage.FR -> "Mosquée proche"
+            AppLanguage.EN -> "Nearby mosque"
+            AppLanguage.ES -> "Mezquita cercana"
+        }
+    }
+    fun locationWithMosqueLabel(lang: AppLanguage, useArabicDigits: Boolean = false): String {
+        if (!isNearestMosqueSynced) return cityLabel(lang)
+        val dist = com.example.data.remote.NearestMosqueClient.formatDistance(
+            nearestMosqueDistanceMeters,
+            lang,
+            useArabicDigits,
+        )
+        val mLabel = mosqueLabel(lang)
+        return if (dist.isNotBlank()) "$mLabel · $dist" else mLabel
+    }
     fun fullLabel(lang: AppLanguage): String {
+        if (isNearestMosqueSynced) {
+            val m = mosqueLabel(lang)
+            val c = cityLabel(lang)
+            return if (c.isNotBlank() && !m.contains(c, ignoreCase = true)) "$m · $c" else m
+        }
         val city = cityLabel(lang).ifBlank { countryLabel(lang) }
         val country = countryLabel(lang)
         return if (city.equals(country, ignoreCase = true) || country.isBlank()) city else "$city · $country"
@@ -599,9 +633,30 @@ object WorldRegionsCatalog {
 
     /**
      * Single source of truth resolving the user's active coordinates, timezone, and display names.
-     * Supports both legacy `selectedCityId` presets and new custom world/map/GPS coordinates.
+     * Priority: synced nearest mosque (when auto-sync enabled) > custom world/map/GPS > legacy city preset.
      */
     fun resolveActiveLocation(settings: UserSettings): ActiveLocation {
+        if (settings.isNearestMosqueSynced()) {
+            val (country, nearestCity) = nearestLocation(settings.nearestMosqueLat, settings.nearestMosqueLng)
+            val resolvedTz = nearestCity.timeZoneId.ifBlank { country.timeZoneId }
+            return ActiveLocation(
+                countryCode = country.isoCode,
+                countryNameAr = country.nameAr,
+                countryNameLatin = country.nameFr,
+                regionName = nearestCity.regionNameLatin,
+                cityNameAr = nearestCity.nameAr.ifBlank { country.nameAr },
+                cityNameLatin = nearestCity.nameLatin.ifBlank { country.nameFr },
+                latitude = settings.nearestMosqueLat,
+                longitude = settings.nearestMosqueLng,
+                timeZoneId = resolvedTz,
+                isNearestMosqueSynced = true,
+                nearestMosqueName = settings.nearestMosqueName,
+                nearestMosqueNameAr = settings.nearestMosqueNameAr,
+                nearestMosqueDistanceMeters = settings.nearestMosqueDistanceMeters,
+                nearestMosqueUpdatedAtMs = settings.nearestMosqueUpdatedAtMs,
+                nearestMosqueAddress = settings.nearestMosqueAddress,
+            )
+        }
         if (settings.useCustomLocation && settings.customTimeZoneId.isNotBlank()) {
             val country = findCountry(settings.customCountryCode)
             val cAr = country?.nameAr ?: "الموقع المختار"

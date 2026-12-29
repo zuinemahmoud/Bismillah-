@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -49,6 +55,7 @@ import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.LocalLibrary
@@ -79,6 +86,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -140,6 +148,11 @@ fun HomeScreen(
     onToggleFloatingSound: () -> Unit = {},
     onQuickTasbihPlusOne: () -> Unit = {},
     onSelectHomeMode: (String) -> Unit = {},
+    typographyActions: com.example.ui.components.TypographyQuickActions = com.example.ui.components.TypographyQuickActions(
+        onOpenPopup = { onNavigateRoute("quick_typography") }
+    ),
+    nearestMosqueSyncState: com.example.data.remote.NearestMosqueSyncState = com.example.data.remote.NearestMosqueSyncState.Idle,
+    onSyncNearestMosque: () -> Unit = {},
 ) {
     if (settings.homeMode != "student") {
         NormalHomeView(
@@ -149,12 +162,16 @@ fun HomeScreen(
             onOpenQuranReader = onOpenQuranReader,
             onNavigateRoute = onNavigateRoute,
             onQuickIstighfarPlusOne = onQuickTasbihPlusOne,
+            typographyActions = typographyActions,
+            nearestMosqueSyncState = nearestMosqueSyncState,
+            onSyncNearestMosque = onSyncNearestMosque,
         )
         return
     }
     val s = LocalStrings.current
     var showSearchSheet by remember { mutableStateOf(false) }
     var showCustomizeSheet by remember { mutableStateOf(false) }
+    var showInlineTypography by remember { mutableStateOf(false) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -168,7 +185,10 @@ fun HomeScreen(
     val fmt: (String) -> String = { raw -> com.example.i18n.convertDigits(raw, arabicDigits) }
     val activeLoc = remember(
         settings.useCustomLocation, settings.selectedCityId,
-        settings.customCountryCode, settings.customCityName, settings.customCityNameAr, settings.customTimeZoneId
+        settings.customCountryCode, settings.customCityName, settings.customCityNameAr, settings.customTimeZoneId,
+        settings.autoSyncNearestMosque, settings.nearestMosqueActive, settings.nearestMosqueLat,
+        settings.nearestMosqueLng, settings.nearestMosqueName, settings.nearestMosqueNameAr,
+        settings.nearestMosqueDistanceMeters,
     ) { com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(settings) }
     val city = remember(activeLoc) {
         com.example.data.catalog.CityPreset(
@@ -261,13 +281,27 @@ fun HomeScreen(
     }
     val verseOfDay = dailyVerses[dayOfYear % dailyVerses.size]
 
-    LazyColumn(
+    val isDarkBg = com.example.ui.theme.LocalReadingVisuals.current.isDark
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 100.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .background(MaterialTheme.colorScheme.background)
     ) {
+        Image(
+            painter = painterResource(
+                id = if (isDarkBg) R.drawable.img_bg_dark_motif else R.drawable.img_bg_geometric_lattice
+            ),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .alpha(if (isDarkBg) 0.45f else 0.06f)
+        )
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 100.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
         // Top header
         item {
             Row(
@@ -299,6 +333,16 @@ fun HomeScreen(
                         },
                         contentDescription = pickLang(lang, "صوت التنبيهات الهادئ", "Bip des notifications", "Notification beep", "Sonido de avisos"),
                         tint = if (settings.floatingNotifSoundEnabled && !settings.muteAllNotifications) goldAccent else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(
+                    onClick = { showInlineTypography = !showInlineTypography },
+                    modifier = Modifier.testTag("home_typography_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.FormatSize,
+                        contentDescription = pickLang(lang, "التحكم في الخط", "Contrôle de l'écriture", "Font controls", "Control de escritura"),
+                        tint = if (showInlineTypography) goldAccent else MaterialTheme.colorScheme.onBackground
                     )
                 }
                 IconButton(
@@ -343,6 +387,19 @@ fun HomeScreen(
                 }
             }
             Spacer(Modifier.height(10.dp))
+            AnimatedVisibility(
+                visible = showInlineTypography,
+                enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+                exit = shrinkVertically(tween(180)) + fadeOut(tween(140)),
+            ) {
+                Column {
+                    com.example.ui.components.InlineTypographyBar(
+                        settings = settings,
+                        actions = typographyActions,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
+            }
             HomeModeSegmentedBar(
                 activeMode = settings.homeMode,
                 lang = lang,
@@ -473,12 +530,13 @@ fun HomeScreen(
                                     color = Color(0xFFF3CF6B)
                                 )
                                 Text(
-                                    text = "${city.name(settings.language)} · ${method.label(settings.language.code)}",
+                                    text = "${activeLoc.locationWithMosqueLabel(settings.language, arabicDigits)} · ${method.label(settings.language.code)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
                                     color = Color.White.copy(alpha = 0.94f),
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.clickable { onSyncNearestMosque() }
                                 )
                             }
                             Surface(
@@ -1478,6 +1536,7 @@ fun HomeScreen(
         }
             }
         }
+    }
     }
 
     if (showSearchSheet) {

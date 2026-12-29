@@ -95,7 +95,7 @@ class Lot8AlFaqihAssistantTest {
     }
 
     @Test
-    fun buildSystemPrompt_enforcesDocumentaryStructureAndPluralism() {
+    fun buildSystemPrompt_enforcesDocumentaryStructureAndSunniScope() {
         val neutralPrompt = AlFaqihCatalog.buildSystemPrompt(
             profile = AlFaqihProfile.HADITH,
             personality = AiPersonality.SCHOLARLY,
@@ -107,7 +107,11 @@ class Lot8AlFaqihAssistantTest {
         assertTrue(neutralPrompt.contains(AiPersonality.SCHOLARLY.promptHint))
         assertTrue(neutralPrompt.contains(AiTone.FORMAL.promptHint))
         assertTrue(neutralPrompt.contains(AiDepth.DETAILED.promptHint))
-        assertTrue(neutralPrompt.contains("not fixed a single jurisprudence school"))
+        assertTrue(neutralPrompt.contains("Ahl us-Sunnah wal-Jama'ah"))
+        assertTrue(neutralPrompt.contains("Hanafi, Maliki, Shafi'i, Hanbali"))
+        assertFalse(neutralPrompt.contains("Jaafari", ignoreCase = true))
+        assertFalse(neutralPrompt.contains("Ibadi", ignoreCase = true))
+        assertFalse(neutralPrompt.contains("Zaydi", ignoreCase = true))
         assertTrue(neutralPrompt.contains("NEVER a religious authority"))
         assertTrue(neutralPrompt.contains("Source & Reference"))
         assertTrue(neutralPrompt.contains("Differences among schools"))
@@ -119,10 +123,10 @@ class Lot8AlFaqihAssistantTest {
             personality = AiPersonality.CALM,
             tone = AiTone.GENTLE,
             depth = AiDepth.STANDARD,
-            madhhabId = "jafari",
+            madhhabId = "maliki",
         )
-        assertTrue(schoolPrompt.contains("Ja'fari", ignoreCase = true))
-        assertTrue(schoolPrompt.contains("other recognized schools respectfully"))
+        assertTrue(schoolPrompt.contains("Maliki", ignoreCase = true))
+        assertTrue(schoolPrompt.contains("other principal Sunni schools"))
     }
 
     @Test

@@ -21,18 +21,19 @@ class Lot9HadithAndLearningTest {
     private val latinRegex = Regex("[A-Za-z]")
 
     @Test
-    fun hadithCatalog_coversRequiredCollectionsAndOtherSchoolsHonestly() {
+    fun hadithCatalog_coversRequiredSunniCollectionsOnly() {
         val ids = HadithCatalog.allCollections.map { it.id }.toSet()
         val required = listOf(
             "bukhari", "muslim", "abudawud", "tirmidhi", "nasai", "ibnmajah",
-            "malik", "ahmad", "riyad", "nawawi", "adab", "al_adhkar",
-            "kafi", "rabi", "musnad_zayd"
+            "malik", "ahmad", "riyad", "nawawi", "adab", "al_adhkar"
         )
         required.forEach { req ->
-            assertTrue("Missing required collection: $req", req in ids)
+            assertTrue("Missing required Sunni collection: $req", req in ids)
         }
-        assertEquals(18, HadithCatalog.allCollections.size)
-        assertEquals(3, HadithCatalog.otherSchoolsCollections.size)
+        listOf("kafi", "rabi", "musnad_zayd").forEach { removed ->
+            assertFalse("Non-Sunni collection must be excluded: $removed", removed in ids)
+        }
+        assertEquals(15, HadithCatalog.allCollections.size)
 
         HadithCatalog.allCollections.forEach { col ->
             assertFalse("Latin in AR title: ${col.titleAr}", latinRegex.containsMatchIn(col.titleAr))

@@ -23,7 +23,7 @@ data class HadithCollectionInfo(
     val source: String,
     val license: String,
     val notes: String,
-    val traditionTag: String = "canonical_six", // "canonical_six", "classical_sunni", "forty_and_adab", "jafari", "ibadi", "zaydi"
+    val traditionTag: String = "canonical_six", // "canonical_six", "classical_sunni", "forty_and_adab"
 ) {
     fun editionUrl(lang: String): String? {
         val slug = apiSlug ?: return null
@@ -295,72 +295,15 @@ object HadithCatalog {
             notes = "Recueil classique d'invocations prophétiques authentifiées. Voir aussi l'onglet Adhkar / Hisn al-Muslim.",
             traditionTag = "forty_and_adab"
         ),
-        HadithCollectionInfo(
-            id = "kafi",
-            titleAr = "الكافي للكليني",
-            titleLatin = "Al-Kafi (Al-Kulayni)",
-            authorAr = "محمد بن يعقوب الكليني",
-            authorLatin = "Muhammad ibn Ya'qub al-Kulayni (d. 329 H)",
-            apiSlug = null,
-            availableLanguages = listOf("ar"),
-            approxTotalHadiths = 16000,
-            estimatedArBytes = 0L,
-            estimatedWithTranslationsBytes = 0L,
-            availability = "REFERENCE_ONLY",
-            source = "Référence documentaire (aucun corpus non vérifié embarqué)",
-            license = "Tradition jaafarite — import local légal ou source autorisée",
-            notes = "L'un des quatre grands recueils de la tradition jaafarite (Usul, Furu', Rawdah). Aucune narration inventée ni URL non vérifiée.",
-            traditionTag = "jafari"
-        ),
-        HadithCollectionInfo(
-            id = "rabi",
-            titleAr = "الجامع الصحيح — مسند الربيع بن حبيب",
-            titleLatin = "Musnad al-Rabi' ibn Habib",
-            authorAr = "الإمام الربيع بن حبيب الفراهيدي",
-            authorLatin = "Imam al-Rabi' ibn Habib (d. 170 H)",
-            apiSlug = null,
-            availableLanguages = listOf("ar"),
-            approxTotalHadiths = 1005,
-            estimatedArBytes = 0L,
-            estimatedWithTranslationsBytes = 0L,
-            availability = "REFERENCE_ONLY",
-            source = "Référence documentaire (aucun corpus non vérifié embarqué)",
-            license = "Tradition ibadite — import local légal ou source autorisée",
-            notes = "Recueil de référence de la tradition ibadite, transmis notamment via Jabir ibn Zayd. Import local légal requis pour lecture complète.",
-            traditionTag = "ibadi"
-        ),
-        HadithCollectionInfo(
-            id = "musnad_zayd",
-            titleAr = "مسند الإمام زيد / مجموع الفقه",
-            titleLatin = "Musnad Zayd / Majmu' al-Fiqh",
-            authorAr = "الإمام زيد بن علي بن الحسين",
-            authorLatin = "Imam Zayd ibn 'Ali (d. 122 H)",
-            apiSlug = null,
-            availableLanguages = listOf("ar"),
-            approxTotalHadiths = 750,
-            estimatedArBytes = 0L,
-            estimatedWithTranslationsBytes = 0L,
-            availability = "REFERENCE_ONLY",
-            source = "Référence documentaire (aucun corpus non vérifié embarqué)",
-            license = "Tradition zaydite — import local légal ou source autorisée",
-            notes = "Compilation classique rattachée à l'Imam Zayd ibn 'Ali (tradition zaydite). Import local légal requis pour consultation intégrale.",
-            traditionTag = "zaydi"
-        ),
     )
 
     val downloadableCollections: List<HadithCollectionInfo> =
         allCollections.filter { it.availability == "FULL_DOWNLOADABLE" }
 
-    val otherSchoolsCollections: List<HadithCollectionInfo> =
-        allCollections.filter { it.traditionTag in setOf("jafari", "ibadi", "zaydi") }
-
     fun traditionLabel(tag: String, lang: com.example.i18n.AppLanguage): String = when (tag) {
         "canonical_six" -> com.example.i18n.pickLang(lang, "الكتب الستة", "Les 6 canoniques", "Canonical Six", "Los 6 canónicos")
-        "classical_sunni" -> com.example.i18n.pickLang(lang, "مصادر كلاسيكية", "Classiques", "Classical", "Clásicos")
+        "classical_sunni" -> com.example.i18n.pickLang(lang, "مصادر السنة الكلاسيكية", "Classiques sunnites", "Classical Sunni", "Clásicos suníes")
         "forty_and_adab" -> com.example.i18n.pickLang(lang, "الأربعون والأدب والأذكار", "40 / Adab / Adhkar", "40 / Adab / Adhkar", "40 / Adab / Adhkar")
-        "jafari" -> com.example.i18n.pickLang(lang, "التقليد الجعفري", "Tradition jaafarite", "Ja'fari tradition", "Tradición ya'farí")
-        "ibadi" -> com.example.i18n.pickLang(lang, "التقليد الإباضي", "Tradition ibadite", "Ibadi tradition", "Tradición ibadí")
-        "zaydi" -> com.example.i18n.pickLang(lang, "التقليد الزيدي", "Tradition zaydite", "Zaydi tradition", "Tradición zaidí")
         else -> tag
     }
 

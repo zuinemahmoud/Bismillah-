@@ -66,12 +66,15 @@ class Lot3HeritageAndFiqhTest {
     }
 
     @Test
-    fun all7FiqhSchoolsAndComparativeTopicsArePluralisticAndDocumented() {
+    fun all4SunniFiqhSchoolsAndComparativeTopicsAreDocumented() {
         val expectedSchools = setOf(
-            "hanafi", "maliki", "shafii", "hanbali", "jafari", "ibadi", "zaydi"
+            "hanafi", "maliki", "shafii", "hanbali"
         )
-        assertEquals(7, FiqhSchoolCatalog.schools.size)
+        assertEquals(4, FiqhSchoolCatalog.schools.size)
         assertEquals(expectedSchools, FiqhSchoolCatalog.schools.map { it.id }.toSet())
+        assertTrue(FiqhSchoolCatalog.byId("jafari") == null)
+        assertTrue(FiqhSchoolCatalog.byId("ibadi") == null)
+        assertTrue(FiqhSchoolCatalog.byId("zaydi") == null)
 
         FiqhSchoolCatalog.schools.forEach { s ->
             AppLanguage.entries.forEach { lang ->
@@ -86,7 +89,7 @@ class Lot3HeritageAndFiqhTest {
         assertTrue(FiqhSchoolCatalog.comparativeTopics.size >= 5)
         FiqhSchoolCatalog.comparativeTopics.forEach { topic ->
             val coveredSchools = topic.positions.map { it.schoolId }.toSet()
-            assertEquals("Topic ${topic.id} must cover all 7 schools equally", expectedSchools, coveredSchools)
+            assertEquals("Topic ${topic.id} must cover all 4 Sunni schools equally", expectedSchools, coveredSchools)
             topic.positions.forEach { pos ->
                 AppLanguage.entries.forEach { lang ->
                     assertTrue(pos.summary.get(lang).isNotBlank())
@@ -154,19 +157,21 @@ class Lot3HeritageAndFiqhTest {
 
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val prefs = UserPreferencesRepository(ctx)
-        prefs.setSelectedMadhhab("ibadi")
-        assertEquals("ibadi", prefs.settingsFlow.first().selectedMadhhabId)
+        prefs.setSelectedMadhhab("maliki")
+        assertEquals("maliki", prefs.settingsFlow.first().selectedMadhhabId)
 
-        prefs.setSelectedMadhhab("jafari")
-        assertEquals("jafari", prefs.settingsFlow.first().selectedMadhhabId)
+        prefs.setSelectedMadhhab("shafii")
+        assertEquals("shafii", prefs.settingsFlow.first().selectedMadhhabId)
 
-        // Invalid madhhab falls back safely to neutral unspecified
-        prefs.setSelectedMadhhab("nonexistent_school")
-        assertEquals("unspecified", prefs.settingsFlow.first().selectedMadhhabId)
+        // Legacy non-Sunni or invalid madhhabs fall back safely to neutral unspecified
+        listOf("jafari", "ibadi", "zaydi", "nonexistent_school").forEach { removed ->
+            prefs.setSelectedMadhhab(removed)
+            assertEquals("unspecified", prefs.settingsFlow.first().selectedMadhhabId)
+        }
 
         // BackupManager payload serialization + restore round-trip
         val payload = BackupManager.serializePayload(
-            settings = UserSettings(selectedMadhhabId = "zaydi"),
+            settings = UserSettings(selectedMadhhabId = "hanbali"),
             bookmarks = emptyList(),
             notes = emptyList(),
             collections = emptyList(),
@@ -180,16 +185,16 @@ class Lot3HeritageAndFiqhTest {
         val db = Room.inMemoryDatabaseBuilder(ctx, RafiqDatabase::class.java).allowMainThreadQueries().build()
         try {
             val prefsObj = payload.getJSONObject("preferences")
-            assertEquals("zaydi", prefsObj.getString("selectedMadhhabId"))
+            assertEquals("hanbali", prefsObj.getString("selectedMadhhabId"))
             prefs.restoreBackupPreferences(prefsObj)
-            assertEquals("zaydi", prefs.settingsFlow.first().selectedMadhhabId)
+            assertEquals("hanbali", prefs.settingsFlow.first().selectedMadhhabId)
         } finally {
             db.close()
         }
     }
 
     @Test
-    fun universalSearchFindsGlobalHeritageRegionsAndAll7SchoolsWithPureArabicMode() {
+    fun universalSearchFindsGlobalHeritageRegionsAnd4SunniSchoolsWithPureArabicMode() {
         assertEquals(12, SearchResultType.entries.size)
 
         val samarkand = UniversalLibrarySearch.search("Samarcande", limit = 30, lang = AppLanguage.FR)
@@ -201,13 +206,14 @@ class Lot3HeritageAndFiqhTest {
         val sarajevo = UniversalLibrarySearch.search("Sarajevo", limit = 30, lang = AppLanguage.EN)
         assertTrue(sarajevo.any { it.id == "heritage_balkans" && it.type == SearchResultType.HISTORY })
 
-        val ibadiHits = UniversalLibrarySearch.search("الإباضي", limit = 30, lang = AppLanguage.AR, useArabicIndic = true)
-        assertTrue(ibadiHits.any { it.id == "madhhab_ibadi" && it.type == SearchResultType.LEARNING_PATH })
-        ibadiHits.forEach { hit ->
+        val malikiHits = UniversalLibrarySearch.search("المالكي", limit = 30, lang = AppLanguage.AR, useArabicIndic = true)
+        assertTrue(malikiHits.any { it.id == "madhhab_maliki" && it.type == SearchResultType.LEARNING_PATH })
+        malikiHits.forEach { hit ->
             assertFalse("Arabic search leaked Latin in titleAr: ${hit.titleAr}", latinRegex.containsMatchIn(hit.titleAr))
             assertFalse("Arabic search leaked Latin in subtitle: ${hit.subtitle}", latinRegex.containsMatchIn(hit.subtitle))
             assertFalse("Arabic search leaked Latin in reference: ${hit.reference}", latinRegex.containsMatchIn(hit.reference))
         }
+        assertFalse(UniversalLibrarySearch.search("الإباضي", limit = 30, lang = AppLanguage.AR).any { it.id == "madhhab_ibadi" })
 
         // Generalized encyclopedia timeline retains Qarawiyyin and removes single-country filter bias
         assertFalse(EncyclopediaHistoryData.periodLabels.any { it.first == "morocco_maghreb" })

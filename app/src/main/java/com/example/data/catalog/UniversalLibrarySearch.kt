@@ -569,7 +569,7 @@ object UniversalLibrarySearch {
             }
         }
 
-        // 12b. Les 7 écoles juridiques (Madhahib)
+        // 12b. Les 4 écoles juridiques sunnites (Madhahib)
         for (school in FiqhSchoolCatalog.schools) {
             val sScore = matchScore(
                 q,

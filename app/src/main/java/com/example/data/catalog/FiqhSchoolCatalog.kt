@@ -27,13 +27,13 @@ data class ComparativeFiqhTopic(
 )
 
 /**
- * المذاهب الفقهية السبعة — Pluralistic catalog of the 7 Islamic legal schools:
- * Hanafi, Maliki, Shafi'i, Hanbali, Ja'fari, Ibadi, and Zaydi.
+ * المذاهب الفقهية الأربعة لأهل السنة والجماعة — Catalog of the 4 principal Sunni legal schools:
+ * Hanafi, Maliki, Shafi'i, and Hanbali.
  *
- * Strict neutrality:
- * - Default selection is [DEFAULT_MADHHAB_ID] ("unspecified") — no school is favored or imposed.
+ * Strict neutrality among the 4 recognized Sunni schools:
+ * - Default selection is [DEFAULT_MADHHAB_ID] ("unspecified") — no single school is imposed over the others.
  * - Every school is presented with its classical foundational works and legal methodology.
- * - Divergences are presented with scholarly respect, strictly for education (not fatwa issuance).
+ * - Scholarly differences are presented with mutual respect, strictly for education (not fatwa issuance).
  */
 object FiqhSchoolCatalog {
 
@@ -47,10 +47,10 @@ object FiqhSchoolCatalog {
     )
 
     val educationalDisclaimer = QuadText(
-        ar = "عرض علمي مقارن للتعريف بالمذاهب ومناهجها ومصادرها الكلاسيكية باحترام كامل، ولا يغني عن سؤال أهل العلم المختصين في المسائل الفردية.",
-        fr = "Présentation pédagogique des écoles et de leurs sources classiques dans un esprit de respect mutuel. Elle ne remplace pas l'avis d'un savant qualifié de votre tradition.",
-        en = "Educational overview of classical legal schools and their primary works in mutual respect. Consult qualified scholars within your tradition for personal rulings.",
-        es = "Presentación educativa de las escuelas jurídicas y sus fuentes clásicas con respeto mutuo. Consulte a eruditos cualificados de su tradición para casos particulares."
+        ar = "عرض علمي مقارن للتعريف بالمذاهب الأربعة المعتمدة عند أهل السنة والجماعة ومصادرها الكلاسيكية باحترام كامل، ولا يغني عن سؤال أهل العلم المختصين في المسائل الفردية.",
+        fr = "Présentation pédagogique des 4 écoles sunnites (Ahl us-Sunnah wal-Jama'ah) et de leurs sources classiques dans le respect mutuel. Elle ne remplace pas l'avis d'un savant qualifié.",
+        en = "Educational overview of the 4 recognized Sunni legal schools (Ahl us-Sunnah wal-Jama'ah) and their primary works. Consult qualified scholars for personal rulings.",
+        es = "Presentación educativa de las 4 escuelas suníes (Ahl us-Sunnah wal-Jama'ah) y sus fuentes clásicas. Consulte a eruditos cualificados para casos particulares."
     )
 
     val schools: List<FiqhSchoolProfile> = listOf(
@@ -170,93 +170,6 @@ object FiqhSchoolCatalog {
             ),
             suggestedAsrJuristicId = "STANDARD",
         ),
-        FiqhSchoolProfile(
-            id = "jafari",
-            name = QuadText("المذهب الجعفري", "École Jaafarite", "Ja'fari School", "Escuela Ya'farí"),
-            eponymAndEra = QuadText(
-                ar = "الإمام جعفر بن محمد الصادق (٨٠-١٤٨ هـ / ٦٩٩-٧٦٥ م) بالمدينة المنورة.",
-                fr = "Imam Ja'far al-Sadiq (80–148 H / 699–765) à Médine, transmis par la tradition imamite.",
-                en = "Imam Ja'far al-Sadiq (80–148 H / 699–765 CE) in Madinah, preserved within Twelver Imami jurisprudence.",
-                es = "Imam Ya'far al-Sadiq (80–148 H / 699–765 d. C.) en Medina, en la tradición imamí duodecimana."
-            ),
-            usulMethodology = QuadText(
-                ar = "الكتاب والسنة (عن النبي ﷺ والأئمة الاثني عشر) والإجماع الكاشف عن السنة والدليل العقلي والاستصحاب والبراءة في الأصول العملية.",
-                fr = "Coran, Sunna transmise par les Imams d'Ahl al-Bayt, Ijma' révélateur et 'Aql (raisonnement rationnel rigoureux).",
-                en = "Quran, Sunnah narrated via Ahl al-Bayt Imams, Ijma', and 'Aql (rational proof) alongside procedural principles (Usul 'Amaliyya).",
-                es = "Corán, Sunna transmitida por Ahl al-Bayt, Ijma' y 'Aql (prueba racional) junto a principios prácticos."
-            ),
-            historicalSpread = QuadText(
-                ar = "إيران، العراق، لبنان (جبل عامل)، البحرين والمنطقة الشرقية، أذربيجان، أجزاء من جنوب آسيا وأفغانستان، والجاليات.",
-                fr = "Iran, Irak, Liban (Jabal 'Amil), Bahreïn, Azerbaïdjan, Pakistan/Inde et communautés mondiales.",
-                en = "Iran, Iraq, Lebanon (Jabal Amel), Bahrain, Azerbaijan, parts of South Asia & Afghanistan, and diaspora.",
-                es = "Irán, Irak, Líbano, Baréin, Azerbaiyán, Asia del Sur y comunidades globales."
-            ),
-            primarySources = QuadText(
-                ar = "الكافي للكليني · من لا يحضره الفقيه للصدوق · تهذيب الأحكام والاستبصار للطوسي · شرائع الإسلام للمحقق الحلي · وسائل الشيعة للحر العاملي",
-                fr = "Al-Kafi (al-Kulayni) · Man La Yahduruhu al-Faqih (al-Saduq) · Tahdhib & Istibsar (al-Tusi) · Shara'i' al-Islam · Wasa'il al-Shi'ah",
-                en = "Al-Kafi (al-Kulayni) · Man La Yahduruhu al-Faqih · Tahdhib & Istibsar (al-Tusi) · Shara'i' al-Islam · Wasa'il al-Shi'ah",
-                es = "Al-Kafi (al-Kulayni) · Man La Yahduruhu al-Faqih · Tahdhib al-Ahkam · Shara'i' al-Islam · Wasa'il al-Shi'ah"
-            ),
-            suggestedAsrJuristicId = null,
-        ),
-        FiqhSchoolProfile(
-            id = "ibadi",
-            name = QuadText("المذهب الإباضي", "École Ibadite", "Ibadi School", "Escuela Ibadí"),
-            eponymAndEra = QuadText(
-                ar = "من أقدم المدارس الفقهية تدويناً، يرجع إلى التابعي الإمام جابر بن زيد الأزدي العُماني (٢١-٩٣ هـ) والإمام الربيع بن حبيب، وينسب إلى عبد الله بن إباض التميمي.",
-                fr = "Parmi les plus anciennes traditions codifiées, rattachée à Jabir ibn Zayd (m. 93 H) et 'Abdallah ibn Ibad.",
-                en = "One of the earliest codified legal schools, rooted in Tabi'i jurist Jabir ibn Zayd (d. 93 H) and 'Abdallah ibn Ibad.",
-                es = "Una de las escuelas más antiguas, ligada al jurista Yabir ibn Zayd (m. 93 H) y Abdallah ibn Ibad."
-            ),
-            usulMethodology = QuadText(
-                ar = "القرآن الكريم والسنة الصحيحة (مسند الربيع بن حبيب) ثم الإجماع فالقياس والاستدلال بالرأي المنضبط والاستصحاب.",
-                fr = "Coran, Sunna authentifiée (Musnad al-Rabi' ibn Habib), Ijma', Qiyas et raisonnement juridique méthodique.",
-                en = "Quran, authenticated Sunnah (Musnad al-Rabi' ibn Habib), Ijma', Qiyas, and disciplined juristic reasoning.",
-                es = "Corán, Sunna autenticada (Musnad al-Rabi' ibn Habib), Ijma', Qiyas y razonamiento jurídico riguroso."
-            ),
-            historicalSpread = QuadText(
-                ar = "سلطنة عُمان، جبال نفوسة بليبيا، جزيرة جربة بتونس، وادي مزاب بالجزائر، وتاريخياً زنجبار وشرق إفريقيا.",
-                fr = "Oman, Djebel Nefoussa (Libye), Djerba (Tunisie), vallée du M'zab (Algérie) et historiquement Zanzibar.",
-                en = "Oman, Jabal Nafusa (Libya), Djerba (Tunisia), M'zab Valley (Algeria), and historically Zanzibar.",
-                es = "Omán, Yebel Nafusa (Libia), Yerba (Túnez), Valle del M'zab (Argelia) e históricamente Zanzíbar."
-            ),
-            primarySources = QuadText(
-                ar = "الجامع الصحيح (مسند الربيع بن حبيب) · المدونة الكبرى لأبي غانم الخراساني · كتاب النيل وشفاء العليل للثمينِي · شرح النيل لأطفيش · المصنف للكدمي",
-                fr = "Musnad al-Rabi' ibn Habib · Al-Mudawwanah (al-Khurasani) · Kitab al-Nil (al-Thamini) & commentaire d'Atfiyyash · Al-Musannaf",
-                en = "Musnad al-Rabi' ibn Habib · Al-Mudawwanah (al-Khurasani) · Kitab al-Nil (al-Thamini & Atfayyish) · Al-Musannaf",
-                es = "Musnad al-Rabi' ibn Habib · Al-Mudawwanah · Kitab al-Nil (al-Thamini y Atfayyish) · Al-Musannaf"
-            ),
-            suggestedAsrJuristicId = "STANDARD",
-        ),
-        FiqhSchoolProfile(
-            id = "zaydi",
-            name = QuadText("المذهب الزيدي", "École Zaydite", "Zaydi School", "Escuela Zaidí"),
-            eponymAndEra = QuadText(
-                ar = "الإمام زيد بن علي بن الحسين (٧٩-١٢٢ هـ / ٦٩٨-٧٤٠ م) والإمام الهادي إلى الحق يحيى بن الحسين (٢٤٥-٢٩٨ هـ).",
-                fr = "Imam Zayd ibn 'Ali (79–122 H / 698–740) et Imam al-Hadi ila al-Haqq Yahya (m. 298 H) au Yémen.",
-                en = "Imam Zayd ibn 'Ali (79–122 H / 698–740 CE) and Imam al-Hadi ila al-Haqq Yahya (d. 298 H) in Yemen.",
-                es = "Imam Zayd ibn 'Ali (79–122 H / 698–740 d. C.) e Imam al-Hadi Yahya (m. 298 H) en Yemen."
-            ),
-            usulMethodology = QuadText(
-                ar = "الكتاب والسنة ثم إجماع الأمة وإجماع العترة والقياس والاستحسان، مع اعتبار الأدلة العقلية في الترجيح عند غياب النص الصريح.",
-                fr = "Coran, Sunna, consensus de la Communauté et d'Ahl al-Bayt, Qiyas, Istihsan et examen rationnel.",
-                en = "Quran, Sunnah, consensus of the Ummah and Ahl al-Bayt, Qiyas, Istihsan, and rational analysis when texts are silent.",
-                es = "Corán, Sunna, consenso de la Comunidad y de Ahl al-Bayt, Qiyas, Istihsan y análisis racional."
-            ),
-            historicalSpread = QuadText(
-                ar = "اليمن (صنعاء وصعدة ومرتفعاتها) وتاريخياً طبرستان والديلم والحجاز.",
-                fr = "Yémen (hauts plateaux de Sanaa et Saada) et historiquement le Tabaristan (nord de l'Iran).",
-                en = "Yemen (northern highlands of Sanaa & Sa'dah) and historically Tabaristan (northern Iran).",
-                es = "Yemen (tierras altas de Saná y Saada) e históricamente Tabaristán (norte de Irán)."
-            ),
-            primarySources = QuadText(
-                ar = "مجموع الفقه المنسوب للإمام زيد · الأحكام للإمام الهادي · البحر الزخار الجامع لمذاهب علماء الأمصار لابن المرتضى · شرح الأزهار لابن مفتاح",
-                fr = "Majmu' al-Fiqh · Al-Ahkam (al-Hadi) · Al-Bahr al-Zakhkhar (Ibn al-Murtada) · Sharh al-Azhar (Ibn Miftah)",
-                en = "Majmu' al-Fiqh · Al-Ahkam (al-Hadi) · Al-Bahr al-Zakhkhar (Ibn al-Murtada) · Sharh al-Azhar (Ibn Miftah)",
-                es = "Majmu' al-Fiqh · Al-Ahkam (al-Hadi) · Al-Bahr al-Zakhkhar (Ibn al-Murtada) · Sharh al-Azhar"
-            ),
-            suggestedAsrJuristicId = "STANDARD",
-        ),
     )
 
     val comparativeTopics: List<ComparativeFiqhTopic> = listOf(
@@ -315,36 +228,6 @@ object FiqhSchoolCatalog {
                     ),
                     QuadText("المغني لابن قدامة", "Al-Mughni (Ibn Qudamah)", "Al-Mughni (Ibn Qudamah)", "Al-Mughni (Ibn Qudamah)")
                 ),
-                SchoolPositionEntry(
-                    "jafari",
-                    QuadText(
-                        ar = "وقت الفضيلة من ظل المثل؛ ومشاركة الظهرين في الوقت المشترك بعد الزوال بمقدار أربع ركعات.",
-                        fr = "Temps préférentiel à partir de l'ombre 1× ; fenêtre conjointe Dhuhr/Asr après le zénith.",
-                        en = "Preferred window from 1× shadow; shared Dhuhr–Asr solar window after zenith.",
-                        es = "Tiempo preferente desde la sombra 1×; ventana conjunta Dhuhr–Asr tras el cenit."
-                    ),
-                    QuadText("شرائع الإسلام · وسائل الشيعة", "Shara'i' al-Islam · Wasa'il al-Shi'ah", "Shara'i' al-Islam · Wasa'il al-Shi'ah", "Shara'i' al-Islam · Wasa'il")
-                ),
-                SchoolPositionEntry(
-                    "ibadi",
-                    QuadText(
-                        ar = "يبدأ بمصير ظل الشيء مثله بعد الزوال.",
-                        fr = "Lorsque l'ombre égale 1× la hauteur après le zénith.",
-                        en = "When shadow equals 1× object height after noon.",
-                        es = "Cuando la sombra iguala 1× la altura después del mediodía."
-                    ),
-                    QuadText("كتاب النيل للثمينِي", "Kitab al-Nil", "Kitab al-Nil", "Kitab al-Nil")
-                ),
-                SchoolPositionEntry(
-                    "zaydi",
-                    QuadText(
-                        ar = "يبدأ إذا صار ظل الشيء مثله بعد فيء الزوال.",
-                        fr = "Au ratio d'ombre 1× après l'ombre du zénith.",
-                        en = "At 1× shadow length past the zenith shadow.",
-                        es = "Cuando la sombra alcanza 1× tras el cenit."
-                    ),
-                    QuadText("البحر الزخار · شرح الأزهار", "Al-Bahr al-Zakhkhar · Sharh al-Azhar", "Al-Bahr al-Zakhkhar · Sharh al-Azhar", "Al-Bahr al-Zakhkhar")
-                ),
             ),
             scholarlyNote = QuadText(
                 ar = "تتيح إعدادات مواقيت الصلاة في التطبيق التبديل الصريح بين حساب المثل والمثلين وفق اختيارك.",
@@ -388,21 +271,6 @@ object FiqhSchoolCatalog {
                     "hanbali",
                     QuadText(ar = "القبض تحت السرة في المشهور أو فوقها على الصدر.", fr = "Qabd sous le nombril selon l'avis répandu, ou sur la poitrine.", en = "Qabd below the navel in the standard view, or on the chest.", es = "Qabd bajo el ombligo según la opinión estándar, o sobre el pecho."),
                     QuadText("المغني · كشاف القناع", "Al-Mughni · Kashshaf al-Qina'", "Al-Mughni · Kashshaf al-Qina'", "Al-Mughni · Kashshaf al-Qina'")
-                ),
-                SchoolPositionEntry(
-                    "jafari",
-                    QuadText(ar = "إرسال اليدين على الجانبين (ترك التكتف في الفريضة).", fr = "Irsal (bras relâchés le long du corps).", en = "Irsal (arms relaxed naturally along the sides).", es = "Irsal (brazos sueltos naturalmente a los lados)."),
-                    QuadText("شرائع الإسلام · وسائل الشيعة", "Shara'i' al-Islam · Wasa'il al-Shi'ah", "Shara'i' al-Islam · Wasa'il al-Shi'ah", "Shara'i' al-Islam · Wasa'il")
-                ),
-                SchoolPositionEntry(
-                    "ibadi",
-                    QuadText(ar = "إرسال اليدين إلى الجانبين في القيام.", fr = "Irsal (bras le long du corps) durant le Qiyam.", en = "Irsal (hands lowered alongside the body during Qiyam).", es = "Irsal (manos bajadas a los lados durante el Qiyam)."),
-                    QuadText("كتاب النيل للثمينِي", "Kitab al-Nil", "Kitab al-Nil", "Kitab al-Nil")
-                ),
-                SchoolPositionEntry(
-                    "zaydi",
-                    QuadText(ar = "إرسال اليدين إلى الجانبين في الصلاة.", fr = "Irsal (mains abaissées le long du corps).", en = "Irsal (arms lowered beside the body).", es = "Irsal (brazos bajados junto al cuerpo)."),
-                    QuadText("البحر الزخار · شرح الأزهار", "Al-Bahr al-Zakhkhar · Sharh al-Azhar", "Al-Bahr al-Zakhkhar · Sharh al-Azhar", "Al-Bahr al-Zakhkhar")
                 ),
             ),
             scholarlyNote = QuadText(
@@ -448,21 +316,6 @@ object FiqhSchoolCatalog {
                     QuadText(ar = "آية من الفاتحة في المشهور وتُقرأ سرّاً في الجهرية والسرية.", fr = "Comptée comme verset et récitée à voix basse même dans les prières à haute voix.", en = "Counted as part of Al-Fatiha and recited silently.", es = "Contada como parte de Al-Fatiha y recitada en voz baja."),
                     QuadText("المغني · كشاف القناع", "Al-Mughni · Kashshaf al-Qina'", "Al-Mughni · Kashshaf al-Qina'", "Al-Mughni · Kashshaf al-Qina'")
                 ),
-                SchoolPositionEntry(
-                    "jafari",
-                    QuadText(ar = "جزء واجب من كل سورة ما عدا البراءة، ويُستحب الجهر بها في الفجر والمغرب والعشاء وحتى في الظهرين عند كثيرين.", fr = "Verset obligatoire de chaque sourate (hors Tawbah), recommandé à haute voix.", en = "Obligatory first verse of every surah except At-Tawbah, recommended aloud.", es = "Aleya obligatoria de cada sura excepto At-Tawbah, recomendada en voz alta."),
-                    QuadText("شرائع الإسلام · وسائل الشيعة", "Shara'i' al-Islam · Wasa'il al-Shi'ah", "Shara'i' al-Islam · Wasa'il al-Shi'ah", "Shara'i' al-Islam · Wasa'il")
-                ),
-                SchoolPositionEntry(
-                    "ibadi",
-                    QuadText(ar = "جزء من الفاتحة وتُقرأ سرّاً قبل الفاتحة والسورة.", fr = "Incluse dans la récitation et prononcée à voix basse.", en = "Included and recited softly.", es = "Incluida y recitada en voz baja."),
-                    QuadText("كتاب النيل للثمينِي", "Kitab al-Nil", "Kitab al-Nil", "Kitab al-Nil")
-                ),
-                SchoolPositionEntry(
-                    "zaydi",
-                    QuadText(ar = "آية من الفاتحة وكل سورة، وتُجهر بها في الصلوات الجهرية كالشافعية.", fr = "Verset obligatoire de la Fatiha, récitée à voix haute dans les prières audibles.", en = "Obligatory verse of Al-Fatiha, recited aloud in audible prayers.", es = "Aleya obligatoria de Al-Fatiha, recitada en voz alta en oraciones audibles."),
-                    QuadText("البحر الزخار · شرح الأزهار", "Al-Bahr al-Zakhkhar · Sharh al-Azhar", "Al-Bahr al-Zakhkhar · Sharh al-Azhar", "Al-Bahr al-Zakhkhar")
-                ),
             ),
             scholarlyNote = QuadText(
                 ar = "اتفق القراء على حفظ القرآن الكريم كاملاً بين دفتي المصحف، وهذه الفروع تتبع الروايات القرائية والحديثية.",
@@ -507,27 +360,12 @@ object FiqhSchoolCatalog {
                     QuadText(ar = "استيعاب الرأس بالمسح في المشهور، وغسل الرجلين مع جواز المسح على الخفين والجوربين.", fr = "Essuyage complet de la tête dans l'avis répandu ; lavage des pieds ou khuffayn/chaussettes épaisses.", en = "Full head wipe in the dominant view; washing feet or wiping over thick socks/khuffayn.", es = "Limpieza completa de la cabeza; lavado de los pies o sobre calcetines gruesos."),
                     QuadText("المغني · زاد المستقنع", "Al-Mughni · Zad al-Mustaqni'", "Al-Mughni · Zad al-Mustaqni'", "Al-Mughni · Zad al-Mustaqni'")
                 ),
-                SchoolPositionEntry(
-                    "jafari",
-                    QuadText(ar = "مسح مقدم الرأس ببلة اليد، ومسح ظاهر القدمين من أطراف الأصابع إلى الكعبين (قراءة الخفض في الآية).", fr = "Essuyage de l'avant de la tête puis essuyage du dessus des pieds jusqu'aux chevilles (lecture génitive de Coran 5:6).", en = "Wiping the front of the head and wiping the tops of the bare feet to the ankles (based on Quran 5:6).", es = "Pasar la mano húmeda por la parte frontal de la cabeza y por el empeine de los pies."),
-                    QuadText("الكافي · شرائع الإسلام · وسائل الشيعة", "Al-Kafi · Shara'i' al-Islam · Wasa'il al-Shi'ah", "Al-Kafi · Shara'i' al-Islam · Wasa'il al-Shi'ah", "Al-Kafi · Shara'i' al-Islam")
-                ),
-                SchoolPositionEntry(
-                    "ibadi",
-                    QuadText(ar = "مسح جميع الرأس في المشهور، وغسل الرجلين، ولا يرى جمهور الإباضية المسح على الخفين.", fr = "Essuyage de toute la tête et lavage des pieds (la majorité ibadite n'admet pas l'essuyage sur les khuffayn).", en = "Full head wipe and washing the feet (majority Ibadi position requires washing feet rather than wiping footwear).", es = "Limpieza de toda la cabeza y lavado obligatorio de los pies."),
-                    QuadText("المدونة الكبرى للخراساني · كتاب النيل", "Al-Mudawwanah (al-Khurasani) · Kitab al-Nil", "Al-Mudawwanah (al-Khurasani) · Kitab al-Nil", "Al-Mudawwanah · Kitab al-Nil")
-                ),
-                SchoolPositionEntry(
-                    "zaydi",
-                    QuadText(ar = "مسح الرأس (وقُدّر بالربع أو الاستيعاب احتياطاً) وغسل الرجلين دون المسح على الخفين عند الهادوية.", fr = "Essuyage de la tête et lavage des pieds (la branche hadawite privilégie le lavage direct des pieds).", en = "Wiping the head and washing the feet directly (Hadawi Zaydis generally require washing rather than khuffayn wiping).", es = "Limpieza de la cabeza y lavado directo de los pies."),
-                    QuadText("الأحكام للهادي · البحر الزخار", "Al-Ahkam · Al-Bahr al-Zakhkhar", "Al-Ahkam · Al-Bahr al-Zakhkhar", "Al-Ahkam · Al-Bahr al-Zakhkhar")
-                ),
             ),
             scholarlyNote = QuadText(
-                ar = "يلاحظ تعدد القراءات الأصولية للنص القرآني والسنة العملية بين المذاهب السبعة.",
-                fr = "Ces positions reflètent des approches philologiques et traditionnelles documentées depuis les premiers siècles.",
-                en = "These positions reflect documented linguistic and Hadith methodologies traced to the early centuries of Islam.",
-                es = "Estas posiciones reflejan metodologías lingüísticas y tradicionistas documentadas desde los primeros siglos."
+                ar = "يلاحظ تعدد القراءات الأصولية للنص القرآني والسنة العملية بين المذاهب الأربعة.",
+                fr = "Ces positions reflètent des approches philologiques et traditionnelles documentées depuis les premiers siècles au sein d'Ahl us-Sunnah.",
+                en = "These positions reflect documented linguistic and Hadith methodologies among the four Sunni schools.",
+                es = "Estas posiciones reflejan metodologías lingüísticas y tradicionistas documentadas entre las cuatro escuelas suníes."
             )
         ),
 
@@ -565,21 +403,6 @@ object FiqhSchoolCatalog {
                     "hanbali",
                     QuadText(ar = "يجوز الجمع في السفر والمرض والمطر والمشقة والريح الشديدة الباردة بشروطها.", fr = "Permis en voyage, maladie, pluie, vent glacial ou contrainte majeure.", en = "Permitted for travel, illness, rain, severe cold wind, or genuine hardship.", es = "Permitido en viaje, enfermedad, lluvia, viento gélido o necesidad apremiante."),
                     QuadText("المغني · كشاف القناع", "Al-Mughni · Kashshaf al-Qina'", "Al-Mughni · Kashshaf al-Qina'", "Al-Mughni · Kashshaf al-Qina'")
-                ),
-                SchoolPositionEntry(
-                    "jafari",
-                    QuadText(ar = "يجوز الجمع بين الظهر والعصر وبين المغرب والعشاء في الحضر والسفر مطلقاً، مع أفضلية التفريق.", fr = "Le regroupement Dhuhr/Asr et Maghrib/Isha est licite en tout temps (tout en recommandant la séparation).", en = "Combining Dhuhr/Asr and Maghrib/Isha is permissible at any time, though praying each separately in its preferred hour is superior.", es = "Es lícito unir Dhuhr/Asr y Maghrib/Isha en cualquier momento, aunque separarlas es preferible."),
-                    QuadText("شرائع الإسلام · وسائل الشيعة", "Shara'i' al-Islam · Wasa'il al-Shi'ah", "Shara'i' al-Islam · Wasa'il al-Shi'ah", "Shara'i' al-Islam · Wasa'il")
-                ),
-                SchoolPositionEntry(
-                    "ibadi",
-                    QuadText(ar = "لا يرى جمهور الإباضية الجمع في غير عرفة ومزدلفة والسفر المقيد عند بعض الفقهاء.", fr = "En règle générale, pas de Jam' hors Hajj (Arafat/Muzdalifah), sauf avis restreints en voyage.", en = "Generally no combining outside Arafah/Muzdalifah (with restricted travel views among some jurists).", es = "Por lo general no se unen fuera de Arafat y Muzdalifah salvo en opiniones restringidas de viaje."),
-                    QuadText("كتاب النيل للثمينِي · شرح النيل", "Kitab al-Nil · Sharh al-Nil", "Kitab al-Nil · Sharh al-Nil", "Kitab al-Nil · Sharh al-Nil")
-                ),
-                SchoolPositionEntry(
-                    "zaydi",
-                    QuadText(ar = "يجوز الجمع لعذر السفر والمرض والمشقة المعتبرة.", fr = "Permis pour motif de voyage, maladie ou contrainte sérieuse.", en = "Permitted for travel, illness, or serious hardship.", es = "Permitido por viaje, enfermedad o dificultad seria."),
-                    QuadText("الأحكام · البحر الزخار", "Al-Ahkam · Al-Bahr al-Zakhkhar", "Al-Ahkam · Al-Bahr al-Zakhkhar", "Al-Ahkam · Al-Bahr al-Zakhkhar")
                 ),
             ),
             scholarlyNote = QuadText(

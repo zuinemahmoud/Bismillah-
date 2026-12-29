@@ -173,6 +173,39 @@ fun RafiqAppRoot(
     val aiState by viewModel.aiState.collectAsStateWithLifecycle()
     val isQuranCorpusReady by viewModel.isQuranCorpusReady.collectAsStateWithLifecycle()
     val toastMsg by viewModel.toastMessage.collectAsStateWithLifecycle()
+    val nearestMosqueSyncState by viewModel.nearestMosqueSyncState.collectAsStateWithLifecycle()
+
+    val locationPermLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val granted = grants[android.Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[android.Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            viewModel.syncNearestMosque(forceRefresh = true, silent = false)
+        } else {
+            viewModel.showMessage(
+                com.example.i18n.pickLang(
+                    settings.language,
+                    "تم رفض إذن الموقع — يمكنك اختيار مدينتك يدويًا.",
+                    "Permission GPS refusée — votre ville actuelle reste active.",
+                    "Location denied — keeping your selected city.",
+                    "Permiso denegado — se mantiene tu ciudad actual."
+                )
+            )
+        }
+    }
+    val requestNearestMosqueSync: () -> Unit = {
+        if (com.example.data.remote.NearestMosqueClient.hasLocationPermission(context)) {
+            viewModel.syncNearestMosque(forceRefresh = true, silent = false)
+        } else {
+            locationPermLauncher.launch(
+                arrayOf(
+                    android.Manifest.permission.ACCESS_FINE_LOCATION,
+                    android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                )
+            )
+        }
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     var activeFloatingNotif by remember { mutableStateOf<com.example.ui.components.FloatingNotification?>(null) }
@@ -209,6 +242,8 @@ fun RafiqAppRoot(
     val layoutDir = if (settings.language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     val prayerTimes = remember(
         settings.selectedCityId, settings.useCustomLocation, settings.customLat, settings.customLng, settings.customTimeZoneId,
+        settings.autoSyncNearestMosque, settings.nearestMosqueActive, settings.nearestMosqueLat, settings.nearestMosqueLng,
+        settings.nearestMosqueName, settings.nearestMosqueDistanceMeters,
         settings.calculationMethodId, settings.asrJuristic, settings.highLatitudeRule, settings.prayerSource, settings.alAdhanCachedJson,
         settings.fajrOffsetMin, settings.dhuhrOffsetMin, settings.asrOffsetMin, settings.maghribOffsetMin, settings.ishaOffsetMin
     ) {
@@ -229,6 +264,7 @@ fun RafiqAppRoot(
     }
     var showQuranScriptsSheet by remember { mutableStateOf(false) }
     var showQuickThemePopup by remember { mutableStateOf(false) }
+    var showQuickTypographyPopup by remember { mutableStateOf(false) }
     var showQuickPrayerPopup by remember { mutableStateOf(false) }
     var showQuickDuaPopup by remember { mutableStateOf(false) }
     var showQuickAiPopup by remember { mutableStateOf(false) }
@@ -246,6 +282,7 @@ fun RafiqAppRoot(
     LaunchedEffect(settingsLoaded) {
         if (settingsLoaded) {
             viewModel.republishPersistentPrayerNotification()
+            viewModel.syncNearestMosque(silent = true)
         }
     }
 
@@ -255,6 +292,7 @@ fun RafiqAppRoot(
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && settingsLoaded) {
                 viewModel.republishPersistentPrayerNotification()
                 viewModel.refreshWidgetsNow()
+                viewModel.syncNearestMosque(silent = true)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -288,6 +326,7 @@ fun RafiqAppRoot(
             "quran_scripts" -> showQuranScriptsSheet = true
             "radio_popup" -> audioPopupMode = com.example.ui.components.AudioPopupMode.EXPANDED
             "quick_themes" -> showQuickThemePopup = true
+            "quick_typography" -> showQuickTypographyPopup = true
             "quick_prayers" -> showQuickPrayerPopup = true
             "quick_dua" -> showQuickDuaPopup = true
             "quick_ai" -> showQuickAiPopup = true
@@ -550,6 +589,23 @@ fun RafiqAppRoot(
                                     }
                                 },
                                 onSelectHomeMode = { viewModel.setHomeMode(it) },
+                                typographyActions = com.example.ui.components.TypographyQuickActions(
+                                    onSelectArabicFont = { viewModel.setArabicFont(it) },
+                                    onSetArabicFontSize = { viewModel.setArabicFontSize(it) },
+                                    onSetLatinFontScale = { viewModel.setLatinFontScale(it) },
+                                    onSetLineHeightMultiplier = { viewModel.setLineHeightMultiplier(it) },
+                                    onToggleArabicDigits = { viewModel.setUseArabicIndicNumerals(!settings.useArabicIndicNumerals) },
+                                    onResetDefaults = {
+                                        viewModel.setArabicFont(com.example.ui.theme.ArabicFontChoice.READEX_PRO)
+                                        viewModel.setArabicFontSize(26f)
+                                        viewModel.setLatinFontScale(1.0f)
+                                        viewModel.setLineHeightMultiplier(1.85f)
+                                        viewModel.setUseArabicIndicNumerals(false)
+                                    },
+                                    onOpenPopup = { showQuickTypographyPopup = true },
+                                ),
+                                nearestMosqueSyncState = nearestMosqueSyncState,
+                                onSyncNearestMosque = requestNearestMosqueSync,
                             )
                         }
 
@@ -1082,10 +1138,30 @@ fun RafiqAppRoot(
                             onDismiss = { showQuickThemePopup = false },
                         )
                     }
+                    if (showQuickTypographyPopup) {
+                        com.example.ui.components.QuickTypographyPopupDialog(
+                            settings = settings,
+                            onSelectArabicFont = { viewModel.setArabicFont(it) },
+                            onSetArabicFontSize = { viewModel.setArabicFontSize(it) },
+                            onSetLatinFontScale = { viewModel.setLatinFontScale(it) },
+                            onSetLineHeightMultiplier = { viewModel.setLineHeightMultiplier(it) },
+                            onToggleArabicDigits = { viewModel.setUseArabicIndicNumerals(!settings.useArabicIndicNumerals) },
+                            onResetDefaults = {
+                                viewModel.setArabicFont(com.example.ui.theme.ArabicFontChoice.READEX_PRO)
+                                viewModel.setArabicFontSize(26f)
+                                viewModel.setLatinFontScale(1.0f)
+                                viewModel.setLineHeightMultiplier(1.85f)
+                                viewModel.setUseArabicIndicNumerals(false)
+                            },
+                            onDismiss = { showQuickTypographyPopup = false },
+                        )
+                    }
                     if (showQuickPrayerPopup) {
                         com.example.ui.components.QuickPrayerPopupDialog(
                             settings = settings,
                             prayerTimes = prayerTimes,
+                            syncState = nearestMosqueSyncState,
+                            onSyncNearestMosque = requestNearestMosqueSync,
                             onTogglePrayerChecked = { key -> viewModel.toggleDailyPrayerChecked(key) },
                             onOpenQibla = { activeScreen = ActiveScreen.Prayer(startOnQibla = true) },
                             onOpenFullPrayers = { activeScreen = ActiveScreen.Prayer(startOnQibla = false) },

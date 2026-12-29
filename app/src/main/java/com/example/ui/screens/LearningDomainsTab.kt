@@ -242,7 +242,7 @@ private fun LearningDomainCard(
                                 "quran" -> pickLang(lang, "فتح القرآن الكريم", "Ouvrir le Coran", "Open Quran", "Abrir Corán")
                                 "library" -> pickLang(lang, "فتح المكتبة والحديث", "Ouvrir Bibliothèque & Hadith", "Open Library & Hadith", "Abrir Biblioteca y Hadiz")
                                 "encyclopedia" -> pickLang(lang, "فتح الموسوعة والتراث", "Ouvrir Encyclopédie & Patrimoine", "Open Encyclopedia & Heritage", "Abrir Enciclopedia")
-                                "fiqh" -> pickLang(lang, "فتح تبويب المذاهب السبعة", "Ouvrir Écoles de Fiqh", "Open Fiqh Schools tab", "Abrir Escuelas Fiqh")
+                                "fiqh" -> pickLang(lang, "فتح تبويب المذاهب الأربعة", "Ouvrir Écoles de Fiqh", "Open Fiqh Schools tab", "Abrir Escuelas Fiqh")
                                 else -> pickLang(lang, "فتح المسارات التعليمية", "Voir les Parcours", "View Learning Paths", "Ver Rutas")
                             }
                         )

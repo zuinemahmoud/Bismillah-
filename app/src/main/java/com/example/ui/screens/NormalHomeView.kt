@@ -2,11 +2,15 @@ package com.example.ui.screens
 
 import android.content.Intent
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +41,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.HistoryEdu
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
@@ -59,21 +64,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.annotation.DrawableRes
+import com.example.R
+import com.example.ui.components.InlineTypographyBar
+import com.example.ui.components.SoberGeometricMotifOverlay
+import com.example.ui.components.TypographyQuickActions
 import com.example.data.catalog.QuranCatalog
 import com.example.data.catalog.WorldRegionsCatalog
 import com.example.data.preferences.UserSettings
@@ -192,6 +205,11 @@ fun NormalHomeView(
     onOpenQuranReader: (surah: Int, ayah: Int) -> Unit,
     onNavigateRoute: (String) -> Unit,
     onQuickIstighfarPlusOne: () -> Unit,
+    typographyActions: TypographyQuickActions = TypographyQuickActions(
+        onOpenPopup = { onNavigateRoute("quick_typography") }
+    ),
+    nearestMosqueSyncState: com.example.data.remote.NearestMosqueSyncState = com.example.data.remote.NearestMosqueSyncState.Idle,
+    onSyncNearestMosque: () -> Unit = {},
 ) {
     val s = LocalStrings.current
     val lang = settings.language
@@ -201,6 +219,7 @@ fun NormalHomeView(
     val haptic = LocalHapticFeedback.current
     val readingVisuals = LocalReadingVisuals.current
     val goldAccent = Color(0xFFD4AF37)
+    var showInlineTypography by remember { mutableStateOf(false) }
 
     // Tick every second for crisp live countdown
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -213,7 +232,10 @@ fun NormalHomeView(
 
     val activeLoc = remember(
         settings.useCustomLocation, settings.selectedCityId,
-        settings.customCountryCode, settings.customCityName, settings.customCityNameAr, settings.customTimeZoneId
+        settings.customCountryCode, settings.customCityName, settings.customCityNameAr, settings.customTimeZoneId,
+        settings.autoSyncNearestMosque, settings.nearestMosqueActive, settings.nearestMosqueLat,
+        settings.nearestMosqueLng, settings.nearestMosqueName, settings.nearestMosqueNameAr,
+        settings.nearestMosqueDistanceMeters,
     ) { WorldRegionsCatalog.resolveActiveLocation(settings) }
 
     val hijri: HijriDate = remember(nowMs / 60_000L, settings.hijriOffsetDays, activeLoc.timeZoneId) {
@@ -262,44 +284,107 @@ fun NormalHomeView(
 
     val lastSurah = QuranCatalog.surahByNumber(settings.lastSurah) ?: QuranCatalog.allSurahs.first()
 
-    LazyColumn(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 100.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Minimal top header + Normal / Étudiant toggle
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = s.appName,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        Text(
-                            text = hijri.format(lang.code, arabicDigits),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    IconButton(
-                        onClick = { onNavigateRoute("settings") },
-                        modifier = Modifier.testTag("normal_home_settings_btn"),
+        // Subtle full-screen dark geometric motif backdrop
+        Image(
+            painter = painterResource(
+                id = if (readingVisuals.isDark) R.drawable.img_bg_dark_motif else R.drawable.img_bg_geometric_lattice
+            ),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .alpha(if (readingVisuals.isDark) 0.55f else 0.08f),
+        )
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 100.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // Minimal top header + subtle motif backdrop + inline typography toggle + Normal / Étudiant toggle
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = if (readingVisuals.isDark) 0.72f else 0.85f)),
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Settings,
-                            contentDescription = s.settings,
-                            tint = MaterialTheme.colorScheme.onBackground,
-                        )
+                    Image(
+                        painter = painterResource(id = R.drawable.img_bg_geometric_lattice),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .matchParentSize()
+                            .alpha(0.11f),
+                    )
+                    SoberGeometricMotifOverlay(
+                        color = goldAccent,
+                        alpha = 0.18f,
+                        showBottomCorner = false,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = s.appName,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            Text(
+                                text = hijri.format(lang.code, arabicDigits),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(
+                            onClick = { showInlineTypography = !showInlineTypography },
+                            modifier = Modifier.testTag("normal_home_typography_btn"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.FormatSize,
+                                contentDescription = pickLang(
+                                    lang,
+                                    "التحكم في الخط",
+                                    "Contrôle de l'écriture",
+                                    "Font controls",
+                                    "Control de escritura"
+                                ),
+                                tint = if (showInlineTypography) goldAccent else MaterialTheme.colorScheme.onBackground,
+                            )
+                        }
+                        IconButton(
+                            onClick = { onNavigateRoute("settings") },
+                            modifier = Modifier.testTag("normal_home_settings_btn"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Settings,
+                                contentDescription = s.settings,
+                                tint = MaterialTheme.colorScheme.onBackground,
+                            )
+                        }
                     }
+                }
+                AnimatedVisibility(
+                    visible = showInlineTypography,
+                    enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+                    exit = shrinkVertically(tween(180)) + fadeOut(tween(140)),
+                ) {
+                    InlineTypographyBar(
+                        settings = settings,
+                        actions = typographyActions,
+                    )
                 }
                 HomeModeSegmentedBar(
                     activeMode = settings.homeMode,
@@ -309,55 +394,61 @@ fun NormalHomeView(
             }
         }
 
-        // 1. NEXT PRAYER & LIVE COUNTDOWN
+        // 1. NEXT PRAYER & LIVE COUNTDOWN (sleek dark starry desert photo & subtle motif)
         item {
             val heroGradient = Brush.verticalGradient(
                 colors = listOf(
-                    MaterialTheme.colorScheme.primary,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.86f),
-                    Color(0xFF0E2B24),
+                    Color(0xFF0A0B0E).copy(alpha = 0.42f),
+                    Color(0xFF0D0B08).copy(alpha = 0.80f),
                 )
             )
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .clickable { onNavigateRoute("prayer") }
                     .testTag("normal_home_prayer_card"),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, goldAccent.copy(alpha = 0.55f)),
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, goldAccent.copy(alpha = 0.45f)),
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(heroGradient)
-                        .padding(horizontal = 20.dp, vertical = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_card_desert_stars),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .matchParentSize()
+                            .alpha(0.72f),
+                    )
+                    SoberGeometricMotifOverlay(
+                        color = goldAccent,
+                        alpha = 0.14f,
+                        showBottomCorner = true,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(heroGradient)
+                            .padding(horizontal = 20.dp, vertical = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                Icons.Filled.LocationOn,
-                                contentDescription = null,
-                                tint = goldAccent,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = activeLoc.cityLabel(lang),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        com.example.ui.components.NearestMosqueBadgePill(
+                            activeLoc = activeLoc,
+                            syncState = nearestMosqueSyncState,
+                            lang = lang,
+                            useArabicDigits = arabicDigits,
+                            goldAccent = goldAccent,
+                            onClick = onSyncNearestMosque,
+                            modifier = Modifier.weight(1f, fill = false),
+                            testTag = "normal_home_mosque_badge",
+                        )
+                        Spacer(Modifier.width(8.dp))
                         Surface(
                             shape = RoundedCornerShape(6.dp),
                             color = Color.Black.copy(alpha = 0.28f),
@@ -425,6 +516,7 @@ fun NormalHomeView(
                         color = goldAccent,
                         trackColor = Color.White.copy(alpha = 0.25f),
                     )
+                    }
                 }
             }
         }
@@ -530,33 +622,74 @@ fun NormalHomeView(
                         transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
                         label = "normal_inspiration_card",
                     ) { shown: DailyInspirationCard ->
+                        val cardBackdropRes = when (shown.kind) {
+                            InspirationKind.HADITH -> R.drawable.img_card_hadith_book
+                            InspirationKind.SIRA_DATE -> R.drawable.img_card_sira_lantern
+                            InspirationKind.PROPHET_STORY -> R.drawable.img_card_desert_stars
+                        }
+                        val cardScrim = Brush.verticalGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = if (readingVisuals.isDark) 0.72f else 0.88f),
+                                MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = if (readingVisuals.isDark) 0.90f else 0.95f),
+                            )
+                        )
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(18.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant),
+                            border = BorderStroke(0.9.dp, goldAccent.copy(alpha = 0.35f)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("normal_home_inspiration_card"),
                         ) {
-                            Column(
-                                modifier = Modifier.padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                Image(
+                                    painter = painterResource(id = cardBackdropRes),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .alpha(if (readingVisuals.isDark) 0.36f else 0.16f),
+                                )
+                                SoberGeometricMotifOverlay(
+                                    color = goldAccent,
+                                    alpha = 0.13f,
+                                    showBottomCorner = false,
+                                    modifier = Modifier.matchParentSize(),
+                                )
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(cardScrim)
+                                        .padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        Image(
+                                            painter = painterResource(id = cardBackdropRes),
+                                            contentDescription = shown.kindBadge(lang),
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .clip(RoundedCornerShape(10.dp)),
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f),
                                         ) {
-                                            Icon(
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                Icon(
                                                 imageVector = when (shown.kind) {
                                                     InspirationKind.HADITH -> Icons.Outlined.AutoStories
                                                     InspirationKind.SIRA_DATE -> Icons.Outlined.HistoryEdu
@@ -566,12 +699,13 @@ fun NormalHomeView(
                                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                                 modifier = Modifier.size(14.dp),
                                             )
-                                            Text(
-                                                text = shown.kindBadge(lang),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            )
+                                                Text(
+                                                    text = shown.kindBadge(lang),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                )
+                                            }
                                         }
                                     }
                                     IconButton(
@@ -613,8 +747,8 @@ fun NormalHomeView(
                                         Text(
                                             text = shown.bodyAr,
                                             fontFamily = readingVisuals.arabicFontChoice.toFontFamily(),
-                                            fontSize = 21.sp,
-                                            lineHeight = 36.sp,
+                                            fontSize = (settings.arabicFontSizeSp * 0.85f).coerceIn(18f, 36f).sp,
+                                            lineHeight = (settings.arabicFontSizeSp * 0.85f * settings.lineHeightMultiplier).coerceIn(28f, 78f).sp,
                                             color = MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.fillMaxWidth(),
                                         )
@@ -675,6 +809,7 @@ fun NormalHomeView(
                                         )
                                     }
                                 }
+                                }
                             }
                         }
                     }
@@ -706,6 +841,7 @@ fun NormalHomeView(
                     ),
                     icon = Icons.AutoMirrored.Filled.MenuBook,
                     accentColor = MaterialTheme.colorScheme.primary,
+                    backdropRes = R.drawable.img_quran_mushaf_banner,
                     testTag = "normal_home_section_quran",
                     onClick = { onNavigateRoute("quran") },
                 )
@@ -722,23 +858,49 @@ fun NormalHomeView(
                     ),
                     icon = Icons.AutoMirrored.Filled.LibraryBooks,
                     accentColor = MaterialTheme.colorScheme.secondary,
+                    backdropRes = R.drawable.img_card_hadith_book,
                     testTag = "normal_home_section_hadith",
                     onClick = { onNavigateRoute("hadith") },
                 )
 
-                // Istighfar (with 1-tap inline counter + full Tasbih screen shortcut)
+                // Istighfar (with moody lantern photo backdrop, rounded thumbnail, motif & 1-tap counter)
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.40f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("normal_home_section_istighfar"),
                 ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_card_sira_lantern),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .matchParentSize()
+                                .alpha(if (readingVisuals.isDark) 0.28f else 0.14f),
+                        )
+                        SoberGeometricMotifOverlay(
+                            color = goldAccent,
+                            alpha = 0.14f,
+                            showBottomCorner = false,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(
+                                            MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.90f),
+                                            MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f),
+                                        )
+                                    )
+                                )
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -751,17 +913,29 @@ fun NormalHomeView(
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                                 modifier = Modifier.weight(1f),
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                                    modifier = Modifier.size(52.dp),
+                                Box(
+                                    modifier = Modifier
+                                        .size(54.dp)
+                                        .clip(RoundedCornerShape(14.dp)),
+                                    contentAlignment = Alignment.Center,
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.img_card_sira_lantern),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Color.Black.copy(alpha = 0.30f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
                                         Icon(
                                             Icons.Filled.TouchApp,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                            modifier = Modifier.size(26.dp),
+                                            tint = Color(0xFFF6D982),
+                                            modifier = Modifier.size(24.dp),
                                         )
                                     }
                                 }
@@ -822,9 +996,11 @@ fun NormalHomeView(
                                 Text(s.tasbih)
                             }
                         }
+                        }
                     }
                 }
             }
+        }
         }
     }
 }
@@ -835,50 +1011,87 @@ private fun NormalPrimarySectionCard(
     subtitle: String,
     icon: ImageVector,
     accentColor: Color,
+    @DrawableRes backdropRes: Int,
     testTag: String,
     onClick: () -> Unit,
 ) {
+    val goldAccent = Color(0xFFD4AF37)
+    val scrim = Brush.horizontalGradient(
+        colors = listOf(
+            MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.94f),
+            MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.78f),
+        )
+    )
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 80.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .heightIn(min = 88.dp)
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .testTag(testTag),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.40f)),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.38f)),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = accentColor.copy(alpha = 0.14f),
-                modifier = Modifier.size(52.dp),
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Image(
+                painter = painterResource(id = backdropRes),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .matchParentSize()
+                    .alpha(0.30f),
+            )
+            SoberGeometricMotifOverlay(
+                color = goldAccent,
+                alpha = 0.14f,
+                showBottomCorner = false,
+                modifier = Modifier.matchParentSize(),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(scrim)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, tint = accentColor, modifier = Modifier.size(26.dp))
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = painterResource(id = backdropRes),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.34f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(icon, contentDescription = null, tint = Color(0xFFF6D982), modifier = Modifier.size(24.dp))
+                    }
                 }
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

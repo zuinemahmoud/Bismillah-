@@ -236,7 +236,10 @@ fun WidgetGalleryScreen(
     val arabicDigits = settings.useArabicIndicNumerals
     val activeLoc = remember(
         settings.useCustomLocation, settings.selectedCityId,
-        settings.customCountryCode, settings.customCityName, settings.customCityNameAr, settings.customTimeZoneId
+        settings.customCountryCode, settings.customCityName, settings.customCityNameAr, settings.customTimeZoneId,
+        settings.autoSyncNearestMosque, settings.nearestMosqueActive, settings.nearestMosqueLat,
+        settings.nearestMosqueLng, settings.nearestMosqueName, settings.nearestMosqueNameAr,
+        settings.nearestMosqueDistanceMeters,
     ) { com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(settings) }
     val activeCity = remember(activeLoc) {
         com.example.data.catalog.CityPreset(
@@ -487,7 +490,7 @@ fun WidgetGalleryScreen(
                                                 color = fgAccent,
                                                 trackColor = fgPrimary.copy(alpha = 0.22f)
                                             )
-                                            Text(activeLoc.cityLabel(lang), color = fgPrimary.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall)
+                                            Text(activeLoc.locationWithMosqueLabel(lang, arabicDigits), color = fgPrimary.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall)
                                         }
                                         Surface(
                                             shape = RoundedCornerShape(14.dp),
@@ -508,7 +511,7 @@ fun WidgetGalleryScreen(
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                             Text("$nextLabel · $nextTimeText", color = fgAccent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                                             Text(if (settings.widgetShowCountdownSeconds) countdownText else shortCountdownText, color = fgPrimary, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                                            Text(activeLoc.cityLabel(lang), color = fgPrimary.copy(alpha = 0.8f), style = MaterialTheme.typography.labelSmall)
+                                            Text(activeLoc.locationWithMosqueLabel(lang, arabicDigits), color = fgPrimary.copy(alpha = 0.8f), style = MaterialTheme.typography.labelSmall)
                                         }
                                     }
                                 }

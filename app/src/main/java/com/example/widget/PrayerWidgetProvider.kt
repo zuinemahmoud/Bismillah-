@@ -158,22 +158,9 @@ object WidgetStyleHelper {
     fun resolvePrayerSnapshot(settings: UserSettings, nowMs: Long = System.currentTimeMillis()): PrayerWidgetSnapshot {
         val lang = settings.language
         val loc = com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(settings)
-        val tz = TimeZone.getTimeZone(loc.timeZoneId)
-        val dateCal = Calendar.getInstance(tz).apply { timeInMillis = nowMs }
-        val times = PrayerTimeCalculator.calculate(
-            latitude = loc.latitude,
-            longitude = loc.longitude,
-            timeZoneId = loc.timeZoneId,
-            method = PrayerMethod.fromId(settings.calculationMethodId),
-            fajrOffsetMin = settings.fajrOffsetMin,
-            dhuhrOffsetMin = settings.dhuhrOffsetMin,
-            asrOffsetMin = settings.asrOffsetMin,
-            maghribOffsetMin = settings.maghribOffsetMin,
-            ishaOffsetMin = settings.ishaOffsetMin,
-            dateCalendar = dateCal,
-            asrJuristic = AsrJuristic.fromId(settings.asrJuristic),
-            highLatitudeRule = HighLatitudeRule.fromId(settings.highLatitudeRule),
-        )
+        val times = com.example.service.PersistentPrayerNotificationManager
+            .resolveTodayAndTomorrowTimes(settings, nowMs)
+            .first
         val (nextName, nextMs) = times.nextPrayer(nowMs)
         val remainingMs = (nextMs - nowMs).coerceAtLeast(0L)
         val diffMin = remainingMs / 60_000L
@@ -190,7 +177,7 @@ object WidgetStyleHelper {
         val hijriDate = PrayerTimeCalculator.gregorianToHijri(cal)
         val hijriFormatted = formatLocalizedDigits(hijriDate.format(lang.code, useArDigits), useArDigits)
         return PrayerWidgetSnapshot(
-            locationLabel = loc.cityLabel(lang),
+            locationLabel = loc.locationWithMosqueLabel(lang, useArDigits),
             times = times,
             nextName = nextName,
             nextMillis = nextMs,

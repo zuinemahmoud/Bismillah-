@@ -304,7 +304,7 @@ object PersistentPrayerNotificationManager {
             remainingPrefix = remainingPrefix,
             followingLine = followingExpanded,
             followingCompactLine = followingCompact,
-            cityLabel = loc.cityLabel(lang),
+            cityLabel = loc.locationWithMosqueLabel(lang, useArDigits),
             showFollowing = settings.persistentPrayerNotifShowFollowing,
             showCity = settings.persistentPrayerNotifShowCity,
             isRtl = lang.isRtl,

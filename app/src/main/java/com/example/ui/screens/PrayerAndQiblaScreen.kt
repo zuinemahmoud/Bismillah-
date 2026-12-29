@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.Manifest
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -149,7 +150,10 @@ fun PrayerAndQiblaScreen(
     var tabIndex by remember { mutableIntStateOf(if (startOnQibla) 2 else 0) }
     val activeLoc = remember(
         settings.useCustomLocation, settings.selectedCityId,
-        settings.customCountryCode, settings.customCityName, settings.customCityNameAr, settings.customTimeZoneId
+        settings.customCountryCode, settings.customCityName, settings.customCityNameAr, settings.customTimeZoneId,
+        settings.autoSyncNearestMosque, settings.nearestMosqueActive, settings.nearestMosqueLat,
+        settings.nearestMosqueLng, settings.nearestMosqueName, settings.nearestMosqueNameAr,
+        settings.nearestMosqueDistanceMeters, settings.nearestMosqueUpdatedAtMs,
     ) { com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(settings) }
     val city = remember(activeLoc) {
         com.example.data.catalog.CityPreset(
@@ -164,11 +168,39 @@ fun PrayerAndQiblaScreen(
         )
     }
     val useArabicDigits = settings.useArabicIndicNumerals
+    val syncState by viewModel.nearestMosqueSyncState.collectAsStateWithLifecycle()
+    val nearbyMosques by viewModel.nearbyMosques.collectAsStateWithLifecycle()
 
     val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             viewModel.setAdhanEnabled(true)
             viewModel.scheduleAdhanNotifications()
+        }
+    }
+    val locationPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            viewModel.syncNearestMosque(forceRefresh = true, silent = false)
+        } else {
+            viewModel.showMessage(
+                pickLang(
+                    settings.language,
+                    "تم رفض إذن الموقع — يمكنك اختيار مدينتك يدويًا.",
+                    "Permission GPS refusée — votre ville reste active.",
+                    "Location denied — keeping your current city.",
+                    "Permiso denegado — ciudad actual activa."
+                )
+            )
+        }
+    }
+    val triggerMosqueSync: () -> Unit = {
+        if (com.example.data.remote.NearestMosqueClient.hasLocationPermission(context)) {
+            viewModel.syncNearestMosque(forceRefresh = true, silent = false)
+        } else {
+            locationPermLauncher.launch(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+            )
         }
     }
 
@@ -227,7 +259,11 @@ fun PrayerAndQiblaScreen(
                 viewModel = viewModel,
                 settings = settings,
                 todayPrayerTimes = prayerTimes,
+                activeLoc = activeLoc,
                 city = city,
+                syncState = syncState,
+                nearbyMosques = nearbyMosques,
+                onSyncNearestMosque = triggerMosqueSync,
                 useArabicDigits = useArabicDigits,
                 onRequestNotifPermission = { notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
                 onOpenWidgets = onOpenWidgets,
@@ -254,7 +290,11 @@ private fun DailyPrayerScheduleTab(
     viewModel: RafiqViewModel,
     settings: UserSettings,
     todayPrayerTimes: DailyPrayerTimes,
+    activeLoc: com.example.data.catalog.ActiveLocation,
     city: com.example.data.catalog.CityPreset,
+    syncState: com.example.data.remote.NearestMosqueSyncState,
+    nearbyMosques: List<com.example.data.remote.NearestMosqueResult>,
+    onSyncNearestMosque: () -> Unit,
     useArabicDigits: Boolean,
     onRequestNotifPermission: () -> Unit,
     onOpenWidgets: () -> Unit,
@@ -370,30 +410,17 @@ private fun DailyPrayerScheduleTab(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = Color.White.copy(alpha = 0.12f),
-                                border = BorderStroke(0.6.dp, SalaatGold.copy(alpha = 0.45f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Filled.LocationOn,
-                                        contentDescription = null,
-                                        tint = SalaatGoldBright,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = if (settings.language == AppLanguage.AR) city.nameAr else city.nameLatin,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                            }
+                            com.example.ui.components.NearestMosqueBadgePill(
+                                activeLoc = activeLoc,
+                                syncState = syncState,
+                                lang = settings.language,
+                                useArabicDigits = useArabicDigits,
+                                goldAccent = SalaatGoldBright,
+                                onClick = onSyncNearestMosque,
+                                modifier = Modifier.weight(1f, fill = false),
+                                testTag = "prayer_hero_mosque_badge",
+                            )
+                            Spacer(Modifier.width(8.dp))
                             Text(
                                 text = "${s.imsak} ${formatLocalizedDigits(todayPrayerTimes.formatTimeLocalized(todayPrayerTimes.imsakMillis, settings.use24HourFormat, settings.language.code), useArabicDigits)}",
                                 style = MaterialTheme.typography.labelMedium,
@@ -427,6 +454,14 @@ private fun DailyPrayerScheduleTab(
                         Text(
                             text = if (settings.muteAllNotifications) {
                                 pickLang(settings.language, "التنبيهات معطلة مؤقتاً", "Notifications désactivées", "Notifications muted", "Notificaciones silenciadas")
+                            } else if (activeLoc.isNearestMosqueSynced) {
+                                pickLang(
+                                    settings.language,
+                                    "مضبوط على أقرب مسجد · ${activeLoc.mosqueLabel(settings.language)}",
+                                    "Aligné sur ${activeLoc.mosqueLabel(settings.language)}",
+                                    "Synced to ${activeLoc.mosqueLabel(settings.language)}",
+                                    "Alineado con ${activeLoc.mosqueLabel(settings.language)}"
+                                )
                             } else {
                                 pickLang(
                                     settings.language,
@@ -437,12 +472,30 @@ private fun DailyPrayerScheduleTab(
                                 )
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.72f),
+                            color = Color.White.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.align(Alignment.CenterHorizontally)
                         )
                     }
                 }
             }
+        }
+
+        // Nearest Mosque Auto-Sync Card
+        item {
+            com.example.ui.components.NearestMosqueSyncCard(
+                settings = settings,
+                activeLoc = activeLoc,
+                syncState = syncState,
+                nearbyMosques = nearbyMosques,
+                onToggleAutoSync = { enabled ->
+                    viewModel.setAutoSyncNearestMosque(enabled)
+                    if (enabled) onSyncNearestMosque()
+                },
+                onSyncNow = onSyncNearestMosque,
+                onSelectMosque = { mosque -> viewModel.selectNearbyMosque(mosque) },
+            )
         }
 
         // Salaat First Date Stepper Bar (< Hijri · Gregorian >)

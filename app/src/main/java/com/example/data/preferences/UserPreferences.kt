@@ -21,12 +21,12 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 
 data class UserSettings(
     val language: AppLanguage = AppLanguage.AR,
-    val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val themePalette: ThemePalette = ThemePalette.SAGE_GREEN,
-    val arabicFont: ArabicFontChoice = ArabicFontChoice.AMIRI,
-    val arabicFontSizeSp: Float = 28f,
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val themePalette: ThemePalette = ThemePalette.CORDOBA_GOLD,
+    val arabicFont: ArabicFontChoice = ArabicFontChoice.READEX_PRO,
+    val arabicFontSizeSp: Float = 26f,
     val latinFontScale: Float = 1.0f,
-    val lineHeightMultiplier: Float = 1.95f,
+    val lineHeightMultiplier: Float = 1.85f,
     val highContrast: Boolean = false,
     val nightComfortWarmth: Boolean = false,
     val showTranslationFr: Boolean = false,
@@ -258,7 +258,25 @@ data class UserSettings(
     val geminiVoiceName: String = "Charon",
     // LOT 9: Personal Hadith study notes (JSON map: "colId_num" -> note text)
     val hadithNotesJson: String = "",
+    // Nearest mosque automatic prayer synchronization (OpenStreetMap / Overpass)
+    val autoSyncNearestMosque: Boolean = true,
+    val nearestMosqueActive: Boolean = false,
+    val nearestMosqueName: String = "",
+    val nearestMosqueNameAr: String = "",
+    val nearestMosqueLat: Double = 0.0,
+    val nearestMosqueLng: Double = 0.0,
+    val nearestMosqueDistanceMeters: Int = -1,
+    val nearestMosqueUpdatedAtMs: Long = 0L,
+    val nearestMosqueAddress: String = "",
 ) {
+    fun isNearestMosqueSynced(): Boolean =
+        autoSyncNearestMosque &&
+            nearestMosqueActive &&
+            nearestMosqueLat.isFinite() &&
+            nearestMosqueLng.isFinite() &&
+            nearestMosqueLat in -90.0..90.0 &&
+            nearestMosqueLng in -180.0..180.0
+
     fun adhanModeFor(prayer: com.example.domain.PrayerName): String = when (prayer) {
         com.example.domain.PrayerName.FAJR -> adhanModeFajr
         com.example.domain.PrayerName.DHUHR -> adhanModeDhuhr
@@ -490,17 +508,26 @@ class UserPreferencesRepository(private val context: Context) {
         val GEMINI_STT_MODEL = stringPreferencesKey("l8_gemini_stt_model")
         val GEMINI_VOICE_NAME = stringPreferencesKey("l8_gemini_voice_name")
         val HADITH_NOTES_JSON = stringPreferencesKey("l9_hadith_notes_json")
+        val AUTO_SYNC_NEAREST_MOSQUE = booleanPreferencesKey("nm_auto_sync_enabled")
+        val NEAREST_MOSQUE_ACTIVE = booleanPreferencesKey("nm_active")
+        val NEAREST_MOSQUE_NAME = stringPreferencesKey("nm_name")
+        val NEAREST_MOSQUE_NAME_AR = stringPreferencesKey("nm_name_ar")
+        val NEAREST_MOSQUE_LAT = stringPreferencesKey("nm_lat")
+        val NEAREST_MOSQUE_LNG = stringPreferencesKey("nm_lng")
+        val NEAREST_MOSQUE_DIST_M = intPreferencesKey("nm_distance_meters")
+        val NEAREST_MOSQUE_UPDATED_MS = longPreferencesKey("nm_updated_ms")
+        val NEAREST_MOSQUE_ADDRESS = stringPreferencesKey("nm_address")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { p ->
         UserSettings(
             language = AppLanguage.fromCode(p[Keys.LANGUAGE] ?: "ar"),
-            themeMode = ThemeMode.fromKey(p[Keys.THEME_MODE] ?: "system"),
-            themePalette = ThemePalette.fromKey(p[Keys.THEME_PALETTE] ?: ThemePalette.SAGE_GREEN.key),
-            arabicFont = ArabicFontChoice.fromKey(p[Keys.ARABIC_FONT] ?: "amiri"),
-            arabicFontSizeSp = p[Keys.ARABIC_SIZE] ?: 28f,
+            themeMode = ThemeMode.fromKey(p[Keys.THEME_MODE] ?: ThemeMode.DARK.key),
+            themePalette = ThemePalette.fromKey(p[Keys.THEME_PALETTE] ?: ThemePalette.CORDOBA_GOLD.key),
+            arabicFont = ArabicFontChoice.fromKey(p[Keys.ARABIC_FONT] ?: ArabicFontChoice.READEX_PRO.key),
+            arabicFontSizeSp = p[Keys.ARABIC_SIZE] ?: 26f,
             latinFontScale = p[Keys.LATIN_SCALE] ?: 1.0f,
-            lineHeightMultiplier = p[Keys.LINE_HEIGHT] ?: 1.95f,
+            lineHeightMultiplier = p[Keys.LINE_HEIGHT] ?: 1.85f,
             highContrast = p[Keys.HIGH_CONTRAST] ?: false,
             nightComfortWarmth = p[Keys.NIGHT_COMFORT] ?: false,
             showTranslationFr = p[Keys.SHOW_TR_FR] ?: false,
@@ -602,7 +629,7 @@ class UserPreferencesRepository(private val context: Context) {
                 ?.toSet()
                 ?: emptySet(),
             onboardingCompleted = p[Keys.ONBOARDING_DONE] ?: false,
-            previousThemePaletteKey = p[Keys.PREV_THEME_PALETTE] ?: ThemePalette.SAGE_GREEN.key,
+            previousThemePaletteKey = p[Keys.PREV_THEME_PALETTE] ?: ThemePalette.CORDOBA_GOLD.key,
             floatingMenuEnabled = p[Keys.FLOATING_MENU_ENABLED] ?: true,
             floatingMenuShortcuts = p[Keys.FLOATING_MENU_SHORTCUTS]
                 ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
@@ -732,6 +759,15 @@ class UserPreferencesRepository(private val context: Context) {
             geminiSttModel = p[Keys.GEMINI_STT_MODEL] ?: "gemini-transcribe-live-1",
             geminiVoiceName = p[Keys.GEMINI_VOICE_NAME] ?: "Charon",
             hadithNotesJson = p[Keys.HADITH_NOTES_JSON] ?: "",
+            autoSyncNearestMosque = p[Keys.AUTO_SYNC_NEAREST_MOSQUE] ?: true,
+            nearestMosqueActive = p[Keys.NEAREST_MOSQUE_ACTIVE] ?: false,
+            nearestMosqueName = p[Keys.NEAREST_MOSQUE_NAME] ?: "",
+            nearestMosqueNameAr = p[Keys.NEAREST_MOSQUE_NAME_AR] ?: "",
+            nearestMosqueLat = p[Keys.NEAREST_MOSQUE_LAT]?.toDoubleOrNull() ?: 0.0,
+            nearestMosqueLng = p[Keys.NEAREST_MOSQUE_LNG]?.toDoubleOrNull() ?: 0.0,
+            nearestMosqueDistanceMeters = p[Keys.NEAREST_MOSQUE_DIST_M] ?: -1,
+            nearestMosqueUpdatedAtMs = p[Keys.NEAREST_MOSQUE_UPDATED_MS] ?: 0L,
+            nearestMosqueAddress = p[Keys.NEAREST_MOSQUE_ADDRESS] ?: "",
         )
     }
 
@@ -750,7 +786,7 @@ class UserPreferencesRepository(private val context: Context) {
     }
     suspend fun setThemeMode(mode: ThemeMode) = context.dataStore.edit { it[Keys.THEME_MODE] = mode.key }
     suspend fun setThemePalette(palette: ThemePalette) = context.dataStore.edit { p ->
-        val current = p[Keys.THEME_PALETTE] ?: ThemePalette.SAGE_GREEN.key
+        val current = p[Keys.THEME_PALETTE] ?: ThemePalette.CORDOBA_GOLD.key
         if (current != palette.key) p[Keys.PREV_THEME_PALETTE] = current
         p[Keys.THEME_PALETTE] = palette.key
     }
@@ -918,6 +954,7 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setCity(cityId: String) = context.dataStore.edit {
         it[Keys.CITY_ID] = cityId
         it[Keys.USE_CUSTOM_LOCATION] = false
+        it[Keys.NEAREST_MOSQUE_ACTIVE] = false
     }
     suspend fun setCustomLocation(
         countryCode: String,
@@ -933,6 +970,7 @@ class UserPreferencesRepository(private val context: Context) {
         use24Hour: Boolean? = null,
     ) = context.dataStore.edit { p ->
         p[Keys.USE_CUSTOM_LOCATION] = true
+        p[Keys.NEAREST_MOSQUE_ACTIVE] = false
         p[Keys.CUSTOM_COUNTRY_CODE] = countryCode.uppercase(java.util.Locale.ROOT)
         p[Keys.CUSTOM_REGION_NAME] = regionName
         p[Keys.CUSTOM_CITY_NAME] = cityNameLatin
@@ -945,6 +983,39 @@ class UserPreferencesRepository(private val context: Context) {
             asrJuristic?.let { p[Keys.ASR_JURISTIC] = it }
             use24Hour?.let { p[Keys.USE_24H_FORMAT] = it }
         }
+    }
+    suspend fun setAutoSyncNearestMosque(enabled: Boolean) = context.dataStore.edit { p ->
+        p[Keys.AUTO_SYNC_NEAREST_MOSQUE] = enabled
+        if (!enabled) {
+            p[Keys.NEAREST_MOSQUE_ACTIVE] = false
+        }
+    }
+    suspend fun saveNearestMosque(
+        name: String,
+        nameAr: String,
+        latitude: Double,
+        longitude: Double,
+        distanceMeters: Int,
+        address: String = "",
+        updatedAtMs: Long = System.currentTimeMillis(),
+    ) = context.dataStore.edit { p ->
+        p[Keys.AUTO_SYNC_NEAREST_MOSQUE] = true
+        p[Keys.NEAREST_MOSQUE_ACTIVE] = true
+        p[Keys.NEAREST_MOSQUE_NAME] = name
+        p[Keys.NEAREST_MOSQUE_NAME_AR] = nameAr
+        p[Keys.NEAREST_MOSQUE_LAT] = latitude.toString()
+        p[Keys.NEAREST_MOSQUE_LNG] = longitude.toString()
+        p[Keys.NEAREST_MOSQUE_DIST_M] = distanceMeters.coerceAtLeast(0)
+        p[Keys.NEAREST_MOSQUE_UPDATED_MS] = updatedAtMs
+        p[Keys.NEAREST_MOSQUE_ADDRESS] = address
+    }
+    suspend fun clearNearestMosque() = context.dataStore.edit { p ->
+        p[Keys.NEAREST_MOSQUE_ACTIVE] = false
+        p[Keys.NEAREST_MOSQUE_NAME] = ""
+        p[Keys.NEAREST_MOSQUE_NAME_AR] = ""
+        p[Keys.NEAREST_MOSQUE_DIST_M] = -1
+        p[Keys.NEAREST_MOSQUE_UPDATED_MS] = 0L
+        p[Keys.NEAREST_MOSQUE_ADDRESS] = ""
     }
     suspend fun setUse24HourFormat(use24h: Boolean) = context.dataStore.edit { it[Keys.USE_24H_FORMAT] = use24h }
     suspend fun setPrayerSource(source: String) = context.dataStore.edit {
@@ -1352,16 +1423,16 @@ class UserPreferencesRepository(private val context: Context) {
      */
     suspend fun restoreBackupPreferences(p: org.json.JSONObject) = context.dataStore.edit { prefs ->
         if (p.has("language")) prefs[Keys.LANGUAGE] = AppLanguage.fromCode(p.optString("language", "ar")).code
-        if (p.has("themeMode")) prefs[Keys.THEME_MODE] = ThemeMode.fromKey(p.optString("themeMode", "system")).key
-        if (p.has("themePalette")) prefs[Keys.THEME_PALETTE] = ThemePalette.fromKey(p.optString("themePalette", ThemePalette.SAGE_GREEN.key)).key
+        if (p.has("themeMode")) prefs[Keys.THEME_MODE] = ThemeMode.fromKey(p.optString("themeMode", ThemeMode.DARK.key)).key
+        if (p.has("themePalette")) prefs[Keys.THEME_PALETTE] = ThemePalette.fromKey(p.optString("themePalette", ThemePalette.CORDOBA_GOLD.key)).key
         if (p.has("highContrast")) prefs[Keys.HIGH_CONTRAST] = p.optBoolean("highContrast", false)
         if (p.has("nightComfortWarmth")) prefs[Keys.NIGHT_COMFORT] = p.optBoolean("nightComfortWarmth", false)
         if (p.has("mushafModeEnabled")) prefs[Keys.MUSHAF_MODE] = p.optBoolean("mushafModeEnabled", false)
         if (p.has("asrJuristic")) prefs[Keys.ASR_JURISTIC] = p.optString("asrJuristic", "STANDARD")
-        if (p.has("arabicFont")) prefs[Keys.ARABIC_FONT] = ArabicFontChoice.fromKey(p.optString("arabicFont", "amiri")).key
-        if (p.has("arabicFontSizeSp")) prefs[Keys.ARABIC_SIZE] = p.optDouble("arabicFontSizeSp", 28.0).toFloat().coerceIn(18f, 44f)
+        if (p.has("arabicFont")) prefs[Keys.ARABIC_FONT] = ArabicFontChoice.fromKey(p.optString("arabicFont", ArabicFontChoice.READEX_PRO.key)).key
+        if (p.has("arabicFontSizeSp")) prefs[Keys.ARABIC_SIZE] = p.optDouble("arabicFontSizeSp", 26.0).toFloat().coerceIn(18f, 44f)
         if (p.has("latinFontScale")) prefs[Keys.LATIN_SCALE] = p.optDouble("latinFontScale", 1.0).toFloat().coerceIn(0.85f, 1.3f)
-        if (p.has("lineHeightMultiplier")) prefs[Keys.LINE_HEIGHT] = p.optDouble("lineHeightMultiplier", 1.95).toFloat().coerceIn(1.5f, 2.6f)
+        if (p.has("lineHeightMultiplier")) prefs[Keys.LINE_HEIGHT] = p.optDouble("lineHeightMultiplier", 1.85).toFloat().coerceIn(1.5f, 2.6f)
         if (p.has("ayahSpacingDp")) prefs[Keys.AYAH_SPACING_DP] = p.optDouble("ayahSpacingDp", 12.0).toFloat().coerceIn(6f, 28f)
         if (p.has("showTranslationFr")) prefs[Keys.SHOW_TR_FR] = p.optBoolean("showTranslationFr", false)
         if (p.has("showTranslationEn")) prefs[Keys.SHOW_TR_EN] = p.optBoolean("showTranslationEn", false)
@@ -1420,6 +1491,11 @@ class UserPreferencesRepository(private val context: Context) {
         if (p.has("aiTone")) prefs[Keys.AI_TONE] = p.optString("aiTone", "neutral")
         if (p.has("aiDepth")) prefs[Keys.AI_DEPTH] = p.optString("aiDepth", "standard")
         if (p.has("hadithNotesJson")) prefs[Keys.HADITH_NOTES_JSON] = p.optString("hadithNotesJson", "")
+        if (p.has("autoSyncNearestMosque")) {
+            val enabled = p.optBoolean("autoSyncNearestMosque", true)
+            prefs[Keys.AUTO_SYNC_NEAREST_MOSQUE] = enabled
+            if (!enabled) prefs[Keys.NEAREST_MOSQUE_ACTIVE] = false
+        }
     }
 
     companion object {

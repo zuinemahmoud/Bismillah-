@@ -732,26 +732,26 @@ private val PaletteTokenMap: Map<ThemePalette, PaletteTokens> = mapOf(
 )
 
 val RafiqShapes = Shapes(
-    small = RoundedCornerShape(6.dp),
-    medium = RoundedCornerShape(8.dp),
-    large = RoundedCornerShape(10.dp),
-    extraLarge = RoundedCornerShape(12.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(22.dp),
 )
 
 data class ReadingVisuals(
-    val arabicFontChoice: ArabicFontChoice = ArabicFontChoice.AMIRI_QURAN,
-    val arabicFontSizeSp: Float = 28f,
-    val lineHeightMultiplier: Float = 1.95f,
+    val arabicFontChoice: ArabicFontChoice = ArabicFontChoice.READEX_PRO,
+    val arabicFontSizeSp: Float = 26f,
+    val lineHeightMultiplier: Float = 1.85f,
     val nightComfortWarmth: Boolean = false,
     val highContrast: Boolean = false,
-    val isDark: Boolean = false,
-    val palette: ThemePalette = ThemePalette.SAGE_GREEN,
-    val mushafPaper: Color = SageMushafPaperLight,
-    val mushafBorder: Color = SageMushafBorderLight,
-    val mushafAccent: Color = SageSecondaryLight,
-    val heroScrimStart: Color = Color(0xF01C3B30),
-    val heroScrimMid: Color = Color(0xD92D604E),
-    val heroScrimEnd: Color = Color(0x452D604E),
+    val isDark: Boolean = true,
+    val palette: ThemePalette = ThemePalette.CORDOBA_GOLD,
+    val mushafPaper: Color = Color(0xFF110F0B),
+    val mushafBorder: Color = Color(0xFFE2B84A),
+    val mushafAccent: Color = Color(0xFFD9AE3F),
+    val heroScrimStart: Color = Color(0xF00D0B08),
+    val heroScrimMid: Color = Color(0xD91A1610),
+    val heroScrimEnd: Color = Color(0x551A1610),
 )
 
 val LocalReadingVisuals = staticCompositionLocalOf { ReadingVisuals() }
@@ -867,8 +867,8 @@ fun resolveThemePalette(
 
 @Composable
 fun RafiqIslamTheme(
-    themeMode: ThemeMode = ThemeMode.SYSTEM,
-    themePalette: ThemePalette = ThemePalette.SAGE_GREEN,
+    themeMode: ThemeMode = ThemeMode.DARK,
+    themePalette: ThemePalette = ThemePalette.CORDOBA_GOLD,
     isArabicUi: Boolean = false,
     latinScale: Float = 1.0f,
     highContrast: Boolean = false,

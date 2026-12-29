@@ -45,9 +45,11 @@ class MissionGlobaleTest {
     }
 
     @Test
-    fun authenticArabicFontsInclude10UniqueScripts() {
-        assertEquals(10, ArabicFontChoice.entries.size)
-        assertEquals(10, ArabicFontChoice.entries.map { it.key }.toSet().size)
+    fun authenticArabicFontsInclude12UniqueScripts() {
+        assertEquals(12, ArabicFontChoice.entries.size)
+        assertEquals(12, ArabicFontChoice.entries.map { it.key }.toSet().size)
+        assertEquals(ArabicFontChoice.READEX_PRO, ArabicFontChoice.fromKey("readex_pro"))
+        assertEquals(ArabicFontChoice.NOTO_SANS_ARABIC, ArabicFontChoice.fromKey("noto_sans_arabic"))
         assertEquals(ArabicFontChoice.AMIRI_QURAN, ArabicFontChoice.fromKey("amiri_quran"))
         assertEquals(ArabicFontChoice.HARMATTAN, ArabicFontChoice.fromKey("harmattan"))
         assertEquals(ArabicFontChoice.LATEEF, ArabicFontChoice.fromKey("lateef"))

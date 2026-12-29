@@ -8,11 +8,32 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
 
+val NunitoFontFamily = FontFamily(
+    Font(R.font.nunito, FontWeight.Normal),
+    Font(R.font.nunito, FontWeight.Medium),
+    Font(R.font.nunito, FontWeight.SemiBold),
+    Font(R.font.nunito, FontWeight.Bold),
+)
+
 val PlusJakartaSansFamily = FontFamily(
     Font(R.font.plus_jakarta_sans, FontWeight.Normal),
     Font(R.font.plus_jakarta_sans, FontWeight.Medium),
     Font(R.font.plus_jakarta_sans, FontWeight.SemiBold),
     Font(R.font.plus_jakarta_sans, FontWeight.Bold),
+)
+
+val ReadexProFontFamily = FontFamily(
+    Font(R.font.readex_pro, FontWeight.Normal),
+    Font(R.font.readex_pro, FontWeight.Medium),
+    Font(R.font.readex_pro, FontWeight.SemiBold),
+    Font(R.font.readex_pro, FontWeight.Bold),
+)
+
+val NotoSansArabicFamily = FontFamily(
+    Font(R.font.noto_sans_arabic, FontWeight.Normal),
+    Font(R.font.noto_sans_arabic, FontWeight.Medium),
+    Font(R.font.noto_sans_arabic, FontWeight.SemiBold),
+    Font(R.font.noto_sans_arabic, FontWeight.Bold),
 )
 
 val AmiriQuranFamily = FontFamily(
@@ -80,6 +101,16 @@ enum class ArabicFontChoice(
     val styleTagAr: String,
     val isQuranRecommended: Boolean = true,
 ) {
+    READEX_PRO(
+        "readex_pro", "Readex Pro (Modern Rounded)",
+        "ريدكس برو (عصري وناعم)", "Readex Pro (Moderne arrondi)", "Readex Pro (Modern rounded)",
+        "Moderne & doux", "Modern & rounded", "عصري ومريح", true
+    ),
+    NOTO_SANS_ARABIC(
+        "noto_sans_arabic", "Noto Sans Arabic (Clean)",
+        "نوتو سانس (حديث وواضح)", "Noto Sans Arabic (Épuré)", "Noto Sans Arabic (Clean)",
+        "Épuré & net", "Clean & crisp", "بسيط وواضح", true
+    ),
     AMIRI_QURAN(
         "amiri_quran", "Amiri Quran (Uthmani)",
         "أميري قرآن (عثماني أصيل)", "Amiri Quran (Mushaf authentique)", "Amiri Quran (Authentic Mushaf)",
@@ -132,6 +163,8 @@ enum class ArabicFontChoice(
     );
 
     fun toFontFamily(): FontFamily = when (this) {
+        READEX_PRO -> ReadexProFontFamily
+        NOTO_SANS_ARABIC -> NotoSansArabicFamily
         AMIRI_QURAN -> AmiriQuranFamily
         AMIRI -> AmiriFontFamily
         HARMATTAN -> HarmattanFontFamily
@@ -148,6 +181,8 @@ enum class ArabicFontChoice(
         "ar" -> labelAr
         "en" -> labelEn
         "es" -> when (this) {
+            READEX_PRO -> "Readex Pro (Moderno redondeado)"
+            NOTO_SANS_ARABIC -> "Noto Sans Arabic (Limpio)"
             AMIRI_QURAN -> "Amiri Quran (Mushaf auténtico)"
             AMIRI -> "Amiri (Naskh clásico)"
             HARMATTAN -> "Harmattan (Estilo magrebí)"
@@ -166,6 +201,8 @@ enum class ArabicFontChoice(
         "ar" -> styleTagAr
         "en" -> styleTagEn
         "es" -> when (this) {
+            READEX_PRO -> "Moderno y suave"
+            NOTO_SANS_ARABIC -> "Limpio y nítido"
             AMIRI_QURAN, AMIRI -> "Recomendado Corán"
             HARMATTAN -> "Estilo magrebí claro"
             LATEEF -> "Lectura larga"
@@ -180,12 +217,12 @@ enum class ArabicFontChoice(
     }
 
     companion object {
-        fun fromKey(key: String): ArabicFontChoice = entries.find { it.key == key } ?: AMIRI
+        fun fromKey(key: String): ArabicFontChoice = entries.find { it.key == key } ?: READEX_PRO
     }
 }
 
 fun buildAppTypography(isArabicUi: Boolean, latinScale: Float = 1.0f): Typography {
-    val uiFamily = if (isArabicUi) NotoNaskhArabicFamily else PlusJakartaSansFamily
+    val uiFamily = if (isArabicUi) ReadexProFontFamily else NunitoFontFamily
     return Typography(
         displayLarge = TextStyle(
             fontFamily = uiFamily,

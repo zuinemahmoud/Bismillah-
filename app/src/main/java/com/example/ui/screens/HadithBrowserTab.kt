@@ -112,7 +112,6 @@ fun HadithBrowserContent(
             "canonical_six" -> HadithCatalog.allCollections.filter { it.traditionTag == "canonical_six" }
             "classical" -> HadithCatalog.allCollections.filter { it.traditionTag == "classical_sunni" }
             "forty_adab" -> HadithCatalog.allCollections.filter { it.traditionTag == "forty_and_adab" }
-            "other_schools" -> HadithCatalog.otherSchoolsCollections
             else -> HadithCatalog.allCollections
         }
     }
@@ -205,7 +204,6 @@ fun HadithBrowserContent(
                 "canonical_six" to pickLang(lang, "الكتب الستة", "Les 6 canoniques", "Canonical 6", "6 canónicos"),
                 "classical" to pickLang(lang, "الموطأ والمسند", "Muwatta / Musnad", "Muwatta / Ahmad", "Muwatta / Ahmad"),
                 "forty_adab" to pickLang(lang, "الأربعون والأذكار", "40 / Adab / Adhkar", "40 / Adab / Adhkar", "40 / Adab / Adhkar"),
-                "other_schools" to pickLang(lang, "مدارس أخرى", "Autres écoles", "Other schools", "Otras escuelas"),
             )
             items(traditions) { (key, label) ->
                 FilterChip(
@@ -216,7 +214,6 @@ fun HadithBrowserContent(
                             "canonical_six" -> HadithCatalog.allCollections.firstOrNull { it.traditionTag == "canonical_six" }
                             "classical" -> HadithCatalog.allCollections.firstOrNull { it.traditionTag == "classical_sunni" }
                             "forty_adab" -> HadithCatalog.allCollections.firstOrNull { it.traditionTag == "forty_and_adab" }
-                            "other_schools" -> HadithCatalog.otherSchoolsCollections.firstOrNull()
                             else -> HadithCatalog.allCollections.firstOrNull()
                         }
                         if (nextFirst != null) {

@@ -135,6 +135,12 @@ fun LeafletMapLocationPicker(
         settings.customLat,
         settings.customLng,
         settings.customTimeZoneId,
+        settings.autoSyncNearestMosque,
+        settings.nearestMosqueActive,
+        settings.nearestMosqueLat,
+        settings.nearestMosqueLng,
+        settings.nearestMosqueName,
+        settings.nearestMosqueDistanceMeters,
     ) { WorldRegionsCatalog.resolveActiveLocation(settings) }
 
     var inputMode by remember { mutableStateOf("list") } // "list" | "map"

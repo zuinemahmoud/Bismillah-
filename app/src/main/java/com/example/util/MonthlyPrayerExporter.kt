@@ -79,7 +79,12 @@ object MonthlyPrayerExporter {
         val method = PrayerMethod.fromId(settings.calculationMethodId)
         val juristic = AsrJuristic.fromId(settings.asrJuristic)
         val highLat = HighLatitudeRule.fromId(settings.highLatitudeRule)
-        val cityLabel = if (lang == AppLanguage.AR) city.nameAr else city.nameLatin
+        val activeLoc = com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(settings)
+        val cityLabel = if (activeLoc.isNearestMosqueSynced) {
+            activeLoc.locationWithMosqueLabel(lang, useArabicDigits)
+        } else {
+            if (lang == AppLanguage.AR) city.nameAr else city.nameLatin
+        }
         val countryLabel = city.country
 
         val rawOffsets = listOf(
@@ -118,13 +123,23 @@ object MonthlyPrayerExporter {
             useArabicDigits,
         )
 
-        val offlineNote = pickLang(
-            lang,
-            "محسوب فلكيًا دون إنترنت — يرجى مراعاة إعلانات المسجد المحلي ورؤية الهلال.",
-            "Calcul astronomique hors ligne — à comparer avec les horaires officiels de votre mosquée locale.",
-            "Computed offline astronomically — cross-check with your local mosque and lunar sighting.",
-            "Calculado sin conexión — contraste con los horarios de su mezquita local.",
-        )
+        val offlineNote = if (activeLoc.isNearestMosqueSynced) {
+            pickLang(
+                lang,
+                "مضبوط على إحداثيات المسجد الأقرب (${activeLoc.mosqueLabel(lang)} — OpenStreetMap) — قد تختلف أوقات الإقامة داخل المسجد.",
+                "Aligné sur les coordonnées de la mosquée la plus proche (${activeLoc.mosqueLabel(lang)} — OpenStreetMap) — l'iqamah local peut varier.",
+                "Aligned to the nearest mosque coordinates (${activeLoc.mosqueLabel(lang)} — OpenStreetMap) — local iqamah may vary.",
+                "Alineado con la mezquita más cercana (${activeLoc.mosqueLabel(lang)} — OpenStreetMap) — la iqamah local puede variar.",
+            )
+        } else {
+            pickLang(
+                lang,
+                "محسوب فلكيًا دون إنترنت — يرجى مراعاة إعلانات المسجد المحلي ورؤية الهلال.",
+                "Calcul astronomique hors ligne — à comparer avec les horaires officiels de votre mosquée locale.",
+                "Computed offline astronomically — cross-check with your local mosque and lunar sighting.",
+                "Calculado sin conexión — contraste con los horarios de su mezquita local.",
+            )
+        }
 
         return MonthlyCalendarMeta(
             cityLabel = cityLabel,

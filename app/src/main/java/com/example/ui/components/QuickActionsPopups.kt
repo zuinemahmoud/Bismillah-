@@ -43,6 +43,7 @@ import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Brightness4
 import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.LocalLibrary
 import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.Palette
@@ -363,6 +364,8 @@ fun QuickThemePopupDialog(
 fun QuickPrayerPopupDialog(
     settings: UserSettings,
     prayerTimes: DailyPrayerTimes,
+    syncState: com.example.data.remote.NearestMosqueSyncState = com.example.data.remote.NearestMosqueSyncState.Idle,
+    onSyncNearestMosque: () -> Unit = {},
     onTogglePrayerChecked: (String) -> Unit,
     onOpenQibla: () -> Unit,
     onOpenFullPrayers: () -> Unit,
@@ -371,6 +374,13 @@ fun QuickPrayerPopupDialog(
     val lang = settings.language
     val s = LocalStrings.current
     val goldAccent = Color(0xFFD4AF37)
+    val activeLoc = remember(
+        settings.useCustomLocation, settings.selectedCityId,
+        settings.customCountryCode, settings.customCityName, settings.customCityNameAr, settings.customTimeZoneId,
+        settings.autoSyncNearestMosque, settings.nearestMosqueActive, settings.nearestMosqueLat,
+        settings.nearestMosqueLng, settings.nearestMosqueName, settings.nearestMosqueNameAr,
+        settings.nearestMosqueDistanceMeters,
+    ) { com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(settings) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -443,6 +453,16 @@ fun QuickPrayerPopupDialog(
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        com.example.ui.components.NearestMosqueBadgePill(
+                            activeLoc = activeLoc,
+                            syncState = syncState,
+                            lang = lang,
+                            useArabicDigits = settings.useArabicIndicNumerals,
+                            goldAccent = goldAccent,
+                            onClick = onSyncNearestMosque,
+                            testTag = "quick_prayer_mosque_badge",
                         )
                     }
                     IconButton(onClick = onDismiss) {
@@ -1242,6 +1262,7 @@ fun SmartIntelligentPopupDialog(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(
                         Triple("quick_themes", Icons.Outlined.Palette, pickLang(lang, "الثيمات", "Thèmes", "Themes", "Temas")),
+                        Triple("quick_typography", Icons.Outlined.FormatSize, pickLang(lang, "الخط", "Texte", "Font", "Letra")),
                         Triple("quick_prayers", Icons.Outlined.AccessTime, pickLang(lang, "الصلوات", "Prières", "Prayers", "Horas")),
                         Triple("quick_dua", Icons.Outlined.VolunteerActivism, pickLang(lang, "الأدعية", "Douas", "Duas", "Súplicas")),
                         Triple("radio_popup", Icons.Outlined.Radio, pickLang(lang, "الراديو", "Radio", "Radio", "Radio")),

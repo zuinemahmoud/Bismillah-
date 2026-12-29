@@ -42,7 +42,7 @@ import com.example.ui.components.formatLocalizedDigits
 /**
  * LOT 8 — Unified Al-Faqih Studio Dialog:
  * - Personality, tone, and depth controls
- * - Jurisprudence school orientation (reuses pluralistic `FiqhSchoolCatalog`)
+ * - Jurisprudence school orientation (reuses 4 Sunni schools in `FiqhSchoolCatalog`)
  * - Verified Gemini TTS/STT model selectors (`ai.google.dev/gemini-api/docs`) + calm male voice presets
  * - Honest local `ArabicSpeechManager` fallback when no Gemini API key/network is active
  */
