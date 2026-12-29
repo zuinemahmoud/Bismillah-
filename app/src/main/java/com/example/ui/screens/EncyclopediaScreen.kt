@@ -183,13 +183,14 @@ fun EncyclopediaScreen(
     settings: UserSettings,
     onOpenQuranRef: (surah: Int, ayah: Int) -> Unit,
     onExplainWithAi: (label: String, excerpt: String, question: String) -> Unit = { _, _, _ -> },
+    initialTab: Int = 0,
     onBack: () -> Unit,
 ) {
     BackHandler { onBack() }
     val favorites by viewModel.encyclopediaFavorites.collectAsStateWithLifecycle()
     val favIds = remember(favorites) { favorites.map { it.itemId }.toSet() }
 
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 4)) }
     var search by remember { mutableStateOf("") }
     var parallelTrilingual by remember { mutableStateOf(false) }
     var kidsMode by remember { mutableStateOf(false) }
@@ -269,8 +270,12 @@ fun EncyclopediaScreen(
         }
     }
 
+    com.example.ui.components.SoberScreenBackdrop(
+        darkImageRes = com.example.R.drawable.img_bg_arch_courtyard,
+        darkAlpha = 0.24f,
+    ) {
     Column(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+        modifier = Modifier.fillMaxSize()
     ) {
         Row(modifier = Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.testTag("encyclopedia_back_btn")) {
@@ -279,7 +284,7 @@ fun EncyclopediaScreen(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     pickLang(appLang, "موسوعة الإسلام", "Encyclopédie de l'Islam", "Encyclopedia of Islam", "Enciclopedia del Islam"),
-                    fontFamily = if (appLang == AppLanguage.AR) AmiriFontFamily else null,
+                    fontFamily = if (appLang == AppLanguage.AR) com.example.ui.theme.LocalReadingVisuals.current.arabicFontChoice.toFontFamily() else null,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -405,7 +410,7 @@ fun EncyclopediaScreen(
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(comp.nameAr, fontFamily = AmiriFontFamily, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                        Text(comp.nameAr, fontFamily = com.example.ui.theme.LocalReadingVisuals.current.arabicFontChoice.toFontFamily(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                         if (appLang != AppLanguage.AR || parallelTrilingual) {
                                             Text(
                                                 if (parallelTrilingual) "${comp.nameFr} · ${comp.nameEn}"
@@ -474,7 +479,7 @@ fun EncyclopediaScreen(
                                     modifier = Modifier.width(34.dp)
                                 )
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(prophet.nameAr, fontFamily = AmiriFontFamily, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    Text(prophet.nameAr, fontFamily = com.example.ui.theme.LocalReadingVisuals.current.arabicFontChoice.toFontFamily(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                     if (appLang != AppLanguage.AR || parallelTrilingual) {
                                         Text(
                                             if (parallelTrilingual) "${prophet.nameFr} · ${prophet.nameEn}"
@@ -523,7 +528,7 @@ fun EncyclopediaScreen(
                         ) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 ProvenancePill(text = formatLocalizedDigits(ev.dateLabel.get(lang), arabicDigits))
-                                Text(ev.title.ar, fontFamily = AmiriFontFamily, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                                Text(ev.title.ar, fontFamily = com.example.ui.theme.LocalReadingVisuals.current.arabicFontChoice.toFontFamily(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                                 if (appLang != AppLanguage.AR || parallelTrilingual) {
                                     Text(
                                         if (parallelTrilingual) "${ev.title.fr} · ${ev.title.en}" else ev.title.get(lang),
@@ -569,7 +574,7 @@ fun EncyclopediaScreen(
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(b.name.ar, fontFamily = AmiriFontFamily, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                                        Text(b.name.ar, fontFamily = com.example.ui.theme.LocalReadingVisuals.current.arabicFontChoice.toFontFamily(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                                         if (appLang != AppLanguage.AR || parallelTrilingual) {
                                             Text(
                                                 if (parallelTrilingual) "${b.name.fr} · ${b.name.en}" else b.name.get(lang),
@@ -646,7 +651,7 @@ fun EncyclopediaScreen(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             region.name.ar,
-                                            fontFamily = AmiriFontFamily,
+                                            fontFamily = com.example.ui.theme.LocalReadingVisuals.current.arabicFontChoice.toFontFamily(),
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary
@@ -723,6 +728,7 @@ fun EncyclopediaScreen(
             onDismiss = { showUniversalSheet = false }
         )
     }
+    }
 }
 
 @Composable
@@ -783,7 +789,7 @@ private fun EncyclopediaDetailSheet(
             is SelectedEncyclopediaItem.Prophet -> {
                 val p = item.p
                 item {
-                    Text(p.nameAr, fontFamily = AmiriFontFamily, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text(p.nameAr, fontFamily = com.example.ui.theme.LocalReadingVisuals.current.arabicFontChoice.toFontFamily(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     val mentionStr = localizeCountNote(p.mentionedCountNote, appLang, arabicDigits)
                     if (showSecondary) {
                         Text("${p.nameFr} · ${p.nameEn} ($mentionStr)", style = MaterialTheme.typography.titleSmall)
@@ -798,7 +804,7 @@ private fun EncyclopediaDetailSheet(
                                 Text(sec.title.get(lang), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                                 ProvenancePill(text = sec.tag.label(lang))
                             }
-                            Text(formatLocalizedDigits(sec.body.ar, arabicDigits), fontFamily = AmiriFontFamily, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                            Text(formatLocalizedDigits(sec.body.ar, arabicDigits), fontFamily = com.example.ui.theme.LocalReadingVisuals.current.arabicFontChoice.toFontFamily(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                             if (showSecondary) {
                                 if (appLang == AppLanguage.FR || parallelTrilingual) {
                                     Text(formatLocalizedDigits(sec.body.fr, arabicDigits), style = MaterialTheme.typography.bodySmall)
@@ -856,7 +862,7 @@ private fun EncyclopediaDetailSheet(
             is SelectedEncyclopediaItem.Companion -> {
                 val c = item.c
                 item {
-                    Text(c.nameAr, fontFamily = AmiriFontFamily, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text(c.nameAr, fontFamily = com.example.ui.theme.LocalReadingVisuals.current.arabicFontChoice.toFontFamily(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     if (showSecondary) {
                         Text("${c.nameFr} · ${c.nameEn}", style = MaterialTheme.typography.titleSmall)
                     }
@@ -871,7 +877,7 @@ private fun EncyclopediaDetailSheet(
                     Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(sec.title.get(lang), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                            Text(formatLocalizedDigits(sec.body.ar, arabicDigits), fontFamily = AmiriFontFamily, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                            Text(formatLocalizedDigits(sec.body.ar, arabicDigits), fontFamily = com.example.ui.theme.LocalReadingVisuals.current.arabicFontChoice.toFontFamily(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                             if (showSecondary) {
                                 if (appLang == AppLanguage.FR || parallelTrilingual) {
                                     Text(formatLocalizedDigits(sec.body.fr, arabicDigits), style = MaterialTheme.typography.bodySmall)
@@ -894,7 +900,7 @@ private fun EncyclopediaDetailSheet(
                     items(c.transmittedHadiths) { h ->
                         Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(h.arabicText, fontFamily = AmiriFontFamily, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
+                                Text(h.arabicText, fontFamily = com.example.ui.theme.LocalReadingVisuals.current.arabicFontChoice.toFontFamily(), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
                                 if (showSecondary) {
                                     if (appLang == AppLanguage.FR || parallelTrilingual) {
                                         Text(h.translationFr, style = MaterialTheme.typography.bodySmall)
@@ -950,11 +956,11 @@ private fun EncyclopediaDetailSheet(
                 val h = item.h
                 item {
                     ProvenancePill(text = formatLocalizedDigits(h.dateLabel.get(lang), arabicDigits))
-                    Text(h.title.ar, fontFamily = AmiriFontFamily, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(h.title.ar, fontFamily = com.example.ui.theme.LocalReadingVisuals.current.arabicFontChoice.toFontFamily(), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
                     if (showSecondary) {
                         Text(if (parallelTrilingual) "${h.title.fr} · ${h.title.en}" else h.title.get(lang), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     }
-                    Text(formatLocalizedDigits(h.summary.ar, arabicDigits), fontFamily = AmiriFontFamily, style = MaterialTheme.typography.bodyMedium)
+                    Text(formatLocalizedDigits(h.summary.ar, arabicDigits), fontFamily = com.example.ui.theme.LocalReadingVisuals.current.arabicFontChoice.toFontFamily(), style = MaterialTheme.typography.bodyMedium)
                     if (showSecondary) {
                         Text(formatLocalizedDigits(h.summary.get(lang), arabicDigits), style = MaterialTheme.typography.bodyMedium)
                     }
@@ -999,7 +1005,7 @@ private fun EncyclopediaDetailSheet(
                 val b = item.b
                 item {
                     ProvenancePill(text = "${formatLocalizedDigits(b.dateLabel.get(lang), arabicDigits)} · ${b.tag.label(lang)}")
-                    Text(b.name.ar, fontFamily = AmiriFontFamily, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(b.name.ar, fontFamily = com.example.ui.theme.LocalReadingVisuals.current.arabicFontChoice.toFontFamily(), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
                     if (showSecondary) {
                         Text(if (parallelTrilingual) "${b.name.fr} · ${b.name.en}" else b.name.get(lang), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     }
@@ -1057,7 +1063,7 @@ private fun EncyclopediaDetailSheet(
                 val r = item.r
                 item {
                     ProvenancePill(text = r.sourceCoverageStatus.label(appLang))
-                    Text(r.name.ar, fontFamily = AmiriFontFamily, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text(r.name.ar, fontFamily = com.example.ui.theme.LocalReadingVisuals.current.arabicFontChoice.toFontFamily(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     if (showSecondary) {
                         Text(
                             if (parallelTrilingual) "${r.name.fr} · ${r.name.en}" else r.name.get(appLang),
@@ -1109,7 +1115,7 @@ private fun EncyclopediaDetailSheet(
                                     Text(heading, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                                     Text(
                                         formatLocalizedDigits(content.ar, arabicDigits),
-                                        fontFamily = AmiriFontFamily,
+                                        fontFamily = com.example.ui.theme.LocalReadingVisuals.current.arabicFontChoice.toFontFamily(),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -1183,7 +1189,7 @@ private fun UniversalLibrarySheet(
             Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                 Text(
                     pickLang(appLang, "المكتبة الإسلامية الشاملة", "المكتبة الإسلامية الشاملة", "المكتبة الإسلامية الشاملة", "المكتبة الإسلامية الشاملة"),
-                    fontFamily = AmiriFontFamily,
+                    fontFamily = com.example.ui.theme.LocalReadingVisuals.current.arabicFontChoice.toFontFamily(),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -1276,7 +1282,7 @@ private fun UniversalLibrarySheet(
                                 ) {
                                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         ProvenancePill(text = res.type.label(appLang))
-                                        Text(res.titleAr, fontFamily = AmiriFontFamily, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                                        Text(res.titleAr, fontFamily = com.example.ui.theme.LocalReadingVisuals.current.arabicFontChoice.toFontFamily(), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                                         if (appLang != AppLanguage.AR && res.titleFr != res.titleAr) {
                                             Text(res.titleFr, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                         }
@@ -1300,7 +1306,7 @@ private fun UniversalLibrarySheet(
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                         ProvenancePill(text = path.levelLabel(appLang))
-                                        Text(path.titleAr, fontFamily = AmiriFontFamily, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                                        Text(path.titleAr, fontFamily = com.example.ui.theme.LocalReadingVisuals.current.arabicFontChoice.toFontFamily(), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                                     }
                                     if (appLang != AppLanguage.AR) {
                                         Text(path.title(appLang), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)

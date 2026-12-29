@@ -155,10 +155,13 @@ fun CompanionScreen(
         else relevantSunan.filter { it.category == selectedCategory }
     }
 
+    com.example.ui.components.SoberScreenBackdrop(
+        darkImageRes = com.example.R.drawable.img_card_hadith_book,
+        darkAlpha = 0.22f,
+    ) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
             .testTag("companion_screen"),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -925,6 +928,7 @@ fun CompanionScreen(
             },
             shape = RoundedCornerShape(10.dp)
         )
+    }
     }
 }
 

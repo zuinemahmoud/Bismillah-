@@ -137,10 +137,13 @@ fun SettingsScreen(
         SettingsSection.DIAGNOSTICS -> pickLang(lang, "فحوصات النظام", "Diagnostics système", "System Diagnostics", "Diagnóstico del sistema")
     }
 
+    com.example.ui.components.SoberScreenBackdrop(
+        darkImageRes = com.example.R.drawable.img_bg_dark_motif,
+        darkAlpha = 0.34f,
+    ) {
     LazyColumn(
         modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -928,6 +931,7 @@ fun SettingsScreen(
             },
             dismissButton = { TextButton(onClick = { showConfirmDelete = false }) { Text(s.cancelBtn) } }
         )
+    }
     }
 }
 

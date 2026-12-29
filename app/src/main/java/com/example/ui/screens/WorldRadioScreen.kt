@@ -148,13 +148,17 @@ fun WorldRadioScreen(
             )
         }
     ) { padding ->
-        WorldRadioContent(
-            viewModel = viewModel,
-            settings = settings,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-        )
+        com.example.ui.components.SoberScreenBackdrop(
+            darkImageRes = com.example.R.drawable.img_bg_dark_motif,
+            darkAlpha = 0.34f,
+            modifier = Modifier.padding(padding),
+        ) {
+            WorldRadioContent(
+                viewModel = viewModel,
+                settings = settings,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
     }
 }
 

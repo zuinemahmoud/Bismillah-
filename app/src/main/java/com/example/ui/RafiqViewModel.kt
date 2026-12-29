@@ -2445,6 +2445,13 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                 lastSectionIndex = lastSectionIndex,
             )
         )
+        if (section == "prophet") {
+            prefs.recordQuranStoryRead(itemId)
+        }
+    }
+
+    fun recordQuranStoryRead(storyId: String) = viewModelScope.launch {
+        prefs.recordQuranStoryRead(storyId)
     }
 
     // ---- On-Demand Tafsir Study Sheet (Offline-First Cache) ----
@@ -2520,6 +2527,19 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleDailyPrayerChecked(prayerKey: String) = viewModelScope.launch {
         prefs.toggleDailyPrayerChecked(prayerKey)
+    }
+
+    fun setPrayerForDate(isoDate: String, prayerKey: String, checked: Boolean) = viewModelScope.launch {
+        prefs.setPrayerForDate(isoDate, prayerKey, checked)
+    }
+
+    fun setDailyDhikrTarget(target: Int) = viewModelScope.launch {
+        prefs.setDailyDhikrTarget(target)
+        com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
+    }
+
+    fun setDailyGoalPages(pages: Int) = viewModelScope.launch {
+        prefs.setDailyGoal(pages)
     }
 
     fun toggleDailyTaskChecked(taskKey: String) = viewModelScope.launch {

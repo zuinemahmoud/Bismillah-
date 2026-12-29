@@ -110,10 +110,13 @@ fun DownloadsScreen(
     }
     val featuredSurahs = listOf(1, 2, 18, 36, 55, 56, 67, 78, 112, 113, 114)
 
+    com.example.ui.components.SoberScreenBackdrop(
+        darkImageRes = com.example.R.drawable.img_quran_mushaf_banner,
+        darkAlpha = 0.18f,
+    ) {
     LazyColumn(
         modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -496,6 +499,7 @@ fun DownloadsScreen(
         item {
             AuthorizedSourcesLicensesCard(lang = lang)
         }
+    }
     }
 }
 

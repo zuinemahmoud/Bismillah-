@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CloudDownload
@@ -153,6 +154,8 @@ fun HomeScreen(
     ),
     nearestMosqueSyncState: com.example.data.remote.NearestMosqueSyncState = com.example.data.remote.NearestMosqueSyncState.Idle,
     onSyncNearestMosque: () -> Unit = {},
+    encyclopediaReadProphetIds: Set<String> = emptySet(),
+    onMarkStoryRead: (String) -> Unit = {},
 ) {
     if (settings.homeMode != "student") {
         NormalHomeView(
@@ -165,6 +168,8 @@ fun HomeScreen(
             typographyActions = typographyActions,
             nearestMosqueSyncState = nearestMosqueSyncState,
             onSyncNearestMosque = onSyncNearestMosque,
+            encyclopediaReadProphetIds = encyclopediaReadProphetIds,
+            onMarkStoryRead = onMarkStoryRead,
         )
         return
     }
@@ -245,6 +250,7 @@ fun HomeScreen(
 
     val quickTools = remember(lang, s) {
         listOf(
+            QuickToolItem("dashboard", pickLang(lang, "التقدّم", "Graphiques", "Charts", "Gráficos"), Icons.Outlined.BarChart),
             QuickToolItem("audio_hub", pickLang(lang, "الصوتيات", "Audio", "Audio", "Audio"), Icons.Outlined.Headphones),
             QuickToolItem("radio", s.radio, Icons.Outlined.Radio),
             QuickToolItem("library", s.navLibrary, Icons.Outlined.LocalLibrary),
@@ -611,6 +617,23 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+
+        // Contextual Sunnah Moment (Morning Adhkar / Evening Adhkar / Friday Al-Kahf / Night Witr)
+        item(key = "home_sunnah_moment") {
+            val activeSunnahMoment = remember(prayerTimes, nowMs / 60_000L, activeLoc.timeZoneId) {
+                com.example.domain.SunnahMomentProvider.currentMoment(
+                    prayerTimes = prayerTimes,
+                    nowMs = nowMs,
+                    timeZoneId = activeLoc.timeZoneId,
+                )
+            }
+            com.example.ui.components.SunnahMomentCard(
+                moment = activeSunnahMoment,
+                lang = lang,
+                onOpenQuran = onOpenQuranReader,
+                onNavigateRoute = onNavigateRoute,
+            )
         }
 
         // Front & Center Dual Priority Access: QURAN & HADITH (Bukhari, Muslim, Muwatta, Nawawi...)

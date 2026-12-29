@@ -115,10 +115,13 @@ fun LibraryScreen(
         pickLang(lang, "علوم إسلامية", "Sciences", "Sciences", "Ciencias"),
     )
 
+    com.example.ui.components.SoberScreenBackdrop(
+        darkImageRes = com.example.R.drawable.img_card_hadith_book,
+        darkAlpha = 0.22f,
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
             Row(
@@ -576,6 +579,7 @@ fun LibraryScreen(
                 }
             }
         }
+    }
     }
 }
 

@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -159,6 +160,7 @@ val AllQuickMenuItems: List<QuickMenuItem> = listOf(
     QuickMenuItem("zakat", "الزكاة", "Zakat", "Zakat", Icons.Outlined.Calculate, "Zakat", "worship"),
     QuickMenuItem("encyclopedia", "الموسوعة", "Encyclopédie", "Encyclopedia", Icons.Outlined.GraphicEq, "Enciclopedia", "knowledge"),
     QuickMenuItem("learning", "التعلّم", "Apprendre", "Learning", Icons.Outlined.School, "Aprender", "knowledge"),
+    QuickMenuItem("dashboard", "التقدّم", "Graphiques", "Progress", Icons.Outlined.BarChart, "Progreso", "worship"),
     QuickMenuItem("search", "بحث", "Recherche", "Search", Icons.Outlined.Search, "Buscar", "core"),
     QuickMenuItem("widgets", "الودجات", "Widgets", "Widgets", Icons.Outlined.Widgets, "Widgets", "system"),
     QuickMenuItem("quick_themes", "ثيم سريع", "Thèmes", "Themes", Icons.Outlined.Palette, "Temas", "popup"),

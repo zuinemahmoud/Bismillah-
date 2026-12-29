@@ -83,6 +83,7 @@ import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.MemorizationScreen
 import com.example.ui.screens.PodcastsScreen
 import com.example.ui.screens.PrayerAndQiblaScreen
+import com.example.ui.screens.ProgressDashboardScreen
 import com.example.ui.screens.QuranHubScreen
 import com.example.ui.screens.QuranReaderScreen
 import com.example.ui.screens.RadioScreen
@@ -117,7 +118,8 @@ private sealed class ActiveScreen {
     data object IslamicCalendar : ActiveScreen()
     data object Learning : ActiveScreen()
     data class Podcasts(val openPlayer: Boolean = false) : ActiveScreen()
-    data object Encyclopedia : ActiveScreen()
+    data class Encyclopedia(val initialTab: Int = 0) : ActiveScreen()
+    data object Dashboard : ActiveScreen()
     data object Widgets : ActiveScreen()
     data object Onboarding : ActiveScreen()
 }
@@ -174,6 +176,10 @@ fun RafiqAppRoot(
     val isQuranCorpusReady by viewModel.isQuranCorpusReady.collectAsStateWithLifecycle()
     val toastMsg by viewModel.toastMessage.collectAsStateWithLifecycle()
     val nearestMosqueSyncState by viewModel.nearestMosqueSyncState.collectAsStateWithLifecycle()
+    val encyclopediaProgress by viewModel.encyclopediaProgress.collectAsStateWithLifecycle()
+    val readProphetIds = remember(encyclopediaProgress) {
+        encyclopediaProgress.filter { it.section == "prophet" }.map { it.itemId }.toSet()
+    }
 
     val locationPermLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
@@ -343,7 +349,9 @@ fun RafiqAppRoot(
             "zakat" -> activeScreen = ActiveScreen.Zakat
             "calendar" -> activeScreen = ActiveScreen.IslamicCalendar
             "learning" -> activeScreen = ActiveScreen.Learning
-            "encyclopedia" -> activeScreen = ActiveScreen.Encyclopedia
+            "encyclopedia" -> activeScreen = ActiveScreen.Encyclopedia(initialTab = 0)
+            "encyclopedia_prophets" -> activeScreen = ActiveScreen.Encyclopedia(initialTab = 1)
+            "dashboard", "progress" -> activeScreen = ActiveScreen.Dashboard
             "widgets" -> activeScreen = ActiveScreen.Widgets
             "onboarding" -> activeScreen = ActiveScreen.Onboarding
             "settings" -> activeScreen = ActiveScreen.Settings
@@ -606,6 +614,8 @@ fun RafiqAppRoot(
                                 ),
                                 nearestMosqueSyncState = nearestMosqueSyncState,
                                 onSyncNearestMosque = requestNearestMosqueSync,
+                                encyclopediaReadProphetIds = readProphetIds,
+                                onMarkStoryRead = { storyId -> viewModel.recordQuranStoryRead(storyId) },
                             )
                         }
 
@@ -843,7 +853,7 @@ fun RafiqAppRoot(
                             onOpenMemorization = { activeScreen = ActiveScreen.Memorization },
                             onOpenQuran = { navigateToRootTab(1) },
                             onOpenLibrary = { navigateToRootTab(2, libraryInitialTab = 3) },
-                            onOpenEncyclopedia = { activeScreen = ActiveScreen.Encyclopedia },
+                            onOpenEncyclopedia = { activeScreen = ActiveScreen.Encyclopedia(initialTab = 0) },
                             onBack = { navigateToRootTab(activeTab) }
                         )
                         is ActiveScreen.Podcasts -> PodcastsScreen(
@@ -861,7 +871,49 @@ fun RafiqAppRoot(
                                 viewModel.askContextualAi(l, ex, q)
                                 navigateToRootTab(4)
                             },
+                            initialTab = screen.initialTab,
                             onBack = { navigateToRootTab(activeTab) }
+                        )
+                        is ActiveScreen.Dashboard -> ProgressDashboardScreen(
+                            settings = settings,
+                            encyclopediaReadProphetIds = readProphetIds,
+                            onTogglePrayerChecked = { pKey -> viewModel.toggleDailyPrayerChecked(pKey) },
+                            onQuickIstighfarPlusOne = {
+                                val nextCount = settings.istighfarCount + 1
+                                viewModel.saveIstighfar(nextCount, settings.istighfarTarget, settings.istighfarPhraseIndex)
+                                if (settings.tasbihVibrate) {
+                                    com.example.util.AndroidCompatHelper.triggerSoberHaptic(
+                                        context,
+                                        isStrong = settings.istighfarTarget > 0 && nextCount % settings.istighfarTarget == 0
+                                    )
+                                }
+                                if (settings.floatingNotifSoundEnabled && !settings.muteAllNotifications) {
+                                    com.example.service.SoberSoundNotifier.playBeep(
+                                        context = context,
+                                        kind = if (settings.istighfarTarget > 0 && nextCount % settings.istighfarTarget == 0) {
+                                            com.example.service.SoberBeepKind.SUCCESS
+                                        } else {
+                                            com.example.service.SoberBeepKind.SUBTLE_TICK
+                                        },
+                                        muteAllNotifications = settings.muteAllNotifications,
+                                        floatingNotifSoundEnabled = settings.floatingNotifSoundEnabled,
+                                    )
+                                }
+                            },
+                            onNavigateRoute = ::navigateRoute,
+                            onBack = { navigateToRootTab(activeTab) },
+                            onSetPrayerForDate = { iso, pKey, checked ->
+                                viewModel.setPrayerForDate(iso, pKey, checked)
+                            },
+                            onUpdateDhikrTarget = { newTarget ->
+                                viewModel.setDailyDhikrTarget(newTarget)
+                            },
+                            onUpdateQuranGoalPages = { newPages ->
+                                viewModel.setDailyGoalPages(newPages)
+                            },
+                            onSetMuteAllNotifications = { muted ->
+                                viewModel.setMuteAllNotifications(muted)
+                            },
                         )
                     }
 
@@ -890,6 +942,7 @@ fun RafiqAppRoot(
                             is ActiveScreen.Asma -> "asma"
                             is ActiveScreen.Zakat -> "zakat"
                             is ActiveScreen.Encyclopedia -> "encyclopedia"
+                            is ActiveScreen.Dashboard -> "dashboard"
                             is ActiveScreen.Learning -> "learning"
                             is ActiveScreen.Widgets -> "widgets"
                             is ActiveScreen.Settings -> "settings"

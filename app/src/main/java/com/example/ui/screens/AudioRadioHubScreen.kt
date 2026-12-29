@@ -100,10 +100,13 @@ fun AudioRadioHubScreen(
         ),
     )
 
+    com.example.ui.components.SoberScreenBackdrop(
+        darkImageRes = com.example.R.drawable.img_bg_dark_motif,
+        darkAlpha = 0.34f,
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
     ) {
         Row(
             modifier = Modifier
@@ -190,6 +193,7 @@ fun AudioRadioHubScreen(
                 modifier = Modifier.weight(1f).fillMaxWidth()
             )
         }
+    }
     }
 }
 

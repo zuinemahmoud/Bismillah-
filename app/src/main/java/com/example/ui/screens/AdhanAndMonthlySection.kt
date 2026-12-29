@@ -42,8 +42,8 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TableRows
 import androidx.compose.material.icons.filled.Vibration
-import androidx.compose.material.icons.filled.VolumeOff
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -498,9 +498,9 @@ fun AdhanAndRemindersPanel(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                             ) {
                                 listOf(
-                                    Triple("silent", Icons.Filled.VolumeOff, pickLang(lang, "صامت", "Sil.", "Mute", "Sil.")),
+                                    Triple("silent", Icons.AutoMirrored.Filled.VolumeOff, pickLang(lang, "صامت", "Sil.", "Mute", "Sil.")),
                                     Triple("vibrate", Icons.Filled.Vibration, pickLang(lang, "اهتزاز", "Vib.", "Vib.", "Vib.")),
-                                    Triple("full", Icons.Filled.VolumeUp, pickLang(lang, "كامل", "Son", "Full", "Son.")),
+                                    Triple("full", Icons.AutoMirrored.Filled.VolumeUp, pickLang(lang, "كامل", "Son", "Full", "Son.")),
                                 ).forEach { (mode, icon, lbl) ->
                                     FilterChip(
                                         selected = currentMode == mode,

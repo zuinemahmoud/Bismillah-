@@ -316,7 +316,12 @@ fun HomeUniversalSearchSheet(
                         ) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 ProvenancePill(text = res.type.label(appLang))
-                                Text(res.titleAr, fontFamily = AmiriFontFamily, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(
+                                    res.titleAr,
+                                    fontFamily = com.example.ui.theme.LocalReadingVisuals.current.arabicFontChoice.toFontFamily(),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
                                 if (appLang != AppLanguage.AR && res.titleFr.isNotBlank()) {
                                     Text(res.titleFr, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                 }

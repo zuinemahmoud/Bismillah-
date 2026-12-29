@@ -37,10 +37,12 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.HistoryEdu
 import androidx.compose.material.icons.outlined.Home
@@ -86,7 +88,9 @@ import androidx.annotation.DrawableRes
 import com.example.R
 import com.example.ui.components.InlineTypographyBar
 import com.example.ui.components.SoberGeometricMotifOverlay
+import com.example.ui.components.SunnahMomentCard
 import com.example.ui.components.TypographyQuickActions
+import com.example.domain.SunnahMomentProvider
 import com.example.data.catalog.QuranCatalog
 import com.example.data.catalog.WorldRegionsCatalog
 import com.example.data.preferences.UserSettings
@@ -210,6 +214,8 @@ fun NormalHomeView(
     ),
     nearestMosqueSyncState: com.example.data.remote.NearestMosqueSyncState = com.example.data.remote.NearestMosqueSyncState.Idle,
     onSyncNearestMosque: () -> Unit = {},
+    encyclopediaReadProphetIds: Set<String> = emptySet(),
+    onMarkStoryRead: (String) -> Unit = {},
 ) {
     val s = LocalStrings.current
     val lang = settings.language
@@ -521,6 +527,23 @@ fun NormalHomeView(
             }
         }
 
+        // 1b. CONTEXTUAL SUNNAH MOMENT (Matin / Soir / Vendredi Sourate Al-Kahf / Nuit)
+        item {
+            val activeSunnahMoment = remember(prayerTimes, nowMs / 60_000L, activeLoc.timeZoneId) {
+                SunnahMomentProvider.currentMoment(
+                    prayerTimes = prayerTimes,
+                    nowMs = nowMs,
+                    timeZoneId = activeLoc.timeZoneId,
+                )
+            }
+            SunnahMomentCard(
+                moment = activeSunnahMoment,
+                lang = lang,
+                onOpenQuran = onOpenQuranReader,
+                onNavigateRoute = onNavigateRoute,
+            )
+        }
+
         // 2. CENTER: VERIFIED RANDOM CONTENT (Hadith, Hijri-linked Sîra, Short Stories)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -788,25 +811,66 @@ fun NormalHomeView(
                                     }
                                 }
 
-                                shown.quranTarget?.let { (surahNum, ayahNum) ->
-                                    Button(
-                                        onClick = { onOpenQuranReader(surahNum, ayahNum) },
-                                        shape = RoundedCornerShape(8.dp),
-                                        modifier = Modifier.heightIn(min = 48.dp),
+                                val isProphetStory = shown.kind == InspirationKind.PROPHET_STORY
+                                val isStoryAlreadyRead = isProphetStory && (
+                                    shown.id in settings.readQuranStoryIds || shown.id in encyclopediaReadProphetIds
+                                )
+                                if (shown.quranTarget != null || isProphetStory) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(
-                                            fmt(
-                                                pickLang(
-                                                    lang,
-                                                    "قراءة السورة ($surahNum:$ayahNum)",
-                                                    "Ouvrir le verset ($surahNum:$ayahNum)",
-                                                    "Open verse ($surahNum:$ayahNum)",
-                                                    "Abrir versículo ($surahNum:$ayahNum)"
+                                        shown.quranTarget?.let { (surahNum, ayahNum) ->
+                                            Button(
+                                                onClick = { onOpenQuranReader(surahNum, ayahNum) },
+                                                shape = RoundedCornerShape(8.dp),
+                                                modifier = Modifier.heightIn(min = 48.dp),
+                                            ) {
+                                                Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                Spacer(Modifier.width(8.dp))
+                                                Text(
+                                                    fmt(
+                                                        pickLang(
+                                                            lang,
+                                                            "قراءة السورة ($surahNum:$ayahNum)",
+                                                            "Ouvrir le verset ($surahNum:$ayahNum)",
+                                                            "Open verse ($surahNum:$ayahNum)",
+                                                            "Abrir versículo ($surahNum:$ayahNum)"
+                                                        )
+                                                    )
                                                 )
-                                            )
-                                        )
+                                            }
+                                        }
+                                        if (isProphetStory) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    if (!isStoryAlreadyRead) {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        onMarkStoryRead(shown.id)
+                                                    }
+                                                },
+                                                shape = RoundedCornerShape(8.dp),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("normal_home_mark_story_read_btn"),
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isStoryAlreadyRead) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
+                                                    contentDescription = null,
+                                                    tint = if (isStoryAlreadyRead) Color(0xFF34A87F) else MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(
+                                                    text = if (isStoryAlreadyRead) {
+                                                        pickLang(lang, "مقروء", "Lu", "Read", "Leído")
+                                                    } else {
+                                                        pickLang(lang, "تحديد كمقروء", "Marquer lu", "Mark read", "Marcar leído")
+                                                    },
+                                                    color = if (isStoryAlreadyRead) Color(0xFF34A87F) else MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                                 }
@@ -1000,6 +1064,15 @@ fun NormalHomeView(
                     }
                 }
             }
+        }
+
+        // 4. Compact live progress dashboard preview card
+        item {
+            DashboardPreviewCard(
+                settings = settings,
+                encyclopediaReadProphetIds = encyclopediaReadProphetIds,
+                onClick = { onNavigateRoute("dashboard") },
+            )
         }
         }
     }

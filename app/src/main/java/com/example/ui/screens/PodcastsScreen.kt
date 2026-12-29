@@ -108,17 +108,20 @@ fun PodcastsScreen(
     onBack: () -> Unit,
 ) {
     BackHandler { onBack() }
-    PodcastsContent(
-        viewModel = viewModel,
-        settings = settings,
-        audioState = audioState,
-        openPlayerInitially = openPlayerInitially,
-        showHeader = true,
-        onBack = onBack,
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    )
+    com.example.ui.components.SoberScreenBackdrop(
+        darkImageRes = com.example.R.drawable.img_card_desert_stars,
+        darkAlpha = 0.24f,
+    ) {
+        PodcastsContent(
+            viewModel = viewModel,
+            settings = settings,
+            audioState = audioState,
+            openPlayerInitially = openPlayerInitially,
+            showHeader = true,
+            onBack = onBack,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)

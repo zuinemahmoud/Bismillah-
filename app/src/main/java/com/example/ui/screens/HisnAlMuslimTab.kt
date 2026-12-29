@@ -41,11 +41,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.catalog.HisnCategory
@@ -280,7 +278,6 @@ private fun HisnEntryCard(
     onActiveSpeakingChange: (String?) -> Unit,
 ) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val haptic = LocalHapticFeedback.current
     val isSpeaking by speechManager.isSpeaking.collectAsState()
     val targetCount = entry.raw.repeatCount.coerceAtLeast(1)
@@ -446,7 +443,10 @@ private fun HisnEntryCard(
                     }
                     append("\n(${entry.raw.sourceLabel(lang, arabicDigits)})")
                 }
-                IconButton(onClick = { clipboard.setText(AnnotatedString(shareTxt)) }) {
+                IconButton(onClick = {
+                    context.getSystemService(android.content.ClipboardManager::class.java)
+                        ?.setPrimaryClip(android.content.ClipData.newPlainText("adhkar", shareTxt))
+                }) {
                     Icon(
                         Icons.Filled.ContentCopy,
                         contentDescription = pickLang(lang, "نسخ", "Copier", "Copy", "Copiar")

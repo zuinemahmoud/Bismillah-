@@ -230,10 +230,13 @@ fun AssistantScreen(
         }
     }
 
+    com.example.ui.components.SoberScreenBackdrop(
+        darkImageRes = com.example.R.drawable.img_bg_dark_motif,
+        darkAlpha = 0.34f,
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
     ) {
         // Header: الفقيه — Al-Faqih
         Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 2.dp) {
@@ -848,5 +851,6 @@ fun AssistantScreen(
             speechRate = speechRate,
             onDismiss = { showVoiceDialog = false }
         )
+    }
     }
 }

@@ -114,10 +114,13 @@ fun TasbihScreen(
     val progress = (count.toFloat() / target.coerceAtLeast(1)).coerceIn(0f, 1f)
     val activeDhikrAr = customPhrase.ifBlank { phrases[phraseIdx].first }
 
+    com.example.ui.components.SoberScreenBackdrop(
+        darkImageRes = com.example.R.drawable.img_card_desert_stars,
+        darkAlpha = 0.28f,
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
@@ -165,7 +168,7 @@ fun TasbihScreen(
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 text = activeDhikrAr,
-                fontFamily = AmiriFontFamily,
+                fontFamily = com.example.ui.theme.LocalReadingVisuals.current.arabicFontChoice.toFontFamily(),
                 fontSize = 32.sp,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -293,6 +296,7 @@ fun TasbihScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -358,7 +362,12 @@ fun AsmaUlHusnaScreen(settings: UserSettings, onBack: () -> Unit) {
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(name.arabic, fontFamily = AmiriFontFamily, fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                name.arabic,
+                                fontFamily = com.example.ui.theme.LocalReadingVisuals.current.arabicFontChoice.toFontFamily(),
+                                fontSize = 26.sp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                             if (showTranslations) {
                                 Text(name.transliteration, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                                 Text(

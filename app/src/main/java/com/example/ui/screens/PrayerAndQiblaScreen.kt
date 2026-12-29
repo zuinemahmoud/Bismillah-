@@ -204,10 +204,13 @@ fun PrayerAndQiblaScreen(
         }
     }
 
+    com.example.ui.components.SoberScreenBackdrop(
+        darkImageRes = R.drawable.img_bg_dark_motif,
+        darkAlpha = 0.34f,
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(4.dp)) {
             IconButton(onClick = onBack, modifier = Modifier.testTag("prayer_back_btn")) {
@@ -282,6 +285,7 @@ fun PrayerAndQiblaScreen(
                 useArabicDigits = useArabicDigits
             )
         }
+    }
     }
 }
 

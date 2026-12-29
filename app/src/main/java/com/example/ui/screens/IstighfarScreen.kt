@@ -32,7 +32,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -61,11 +61,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -118,10 +116,13 @@ fun IstighfarScreen(
         loadedVerses.value = viewModel.loadAyahsByRefs(refs)
     }
 
+    com.example.ui.components.SoberScreenBackdrop(
+        darkImageRes = com.example.R.drawable.img_card_sira_lantern,
+        darkAlpha = 0.24f,
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
     ) {
         Row(
             modifier = Modifier
@@ -193,6 +194,7 @@ fun IstighfarScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -230,8 +232,8 @@ private fun IstighfarCounterTab(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
+                border = BorderStroke(0.9.dp, androidx.compose.ui.graphics.Color(0xFFD4AF37).copy(alpha = 0.35f))
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
@@ -240,7 +242,7 @@ private fun IstighfarCounterTab(
                 ) {
                     Text(
                         text = formula.arabic,
-                        fontFamily = AmiriFontFamily,
+                        fontFamily = LocalReadingVisuals.current.arabicFontChoice.toFontFamily(),
                         fontSize = 30.sp,
                         lineHeight = 46.sp,
                         color = MaterialTheme.colorScheme.primary,
@@ -598,7 +600,6 @@ private fun IstighfarSourcesTab(
 ) {
     val lang = settings.language
     val arabicIndic = settings.useArabicIndicNumerals
-    val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     var selectedCat by remember { mutableStateOf(IstighfarCategory.ALL) }
     var query by remember { mutableStateOf("") }
@@ -690,7 +691,10 @@ private fun IstighfarSourcesTab(
                     isFav = ref.key in settings.favoriteDhikrIds,
                     onToggleFav = { viewModel.toggleFavoriteDhikr(ref.key) },
                     onOpenQuran = { onOpenQuranRef(ref.surah, ref.ayah) },
-                    onCopy = { txt -> clipboard.setText(AnnotatedString(txt)) },
+                    onCopy = { txt ->
+                        context.getSystemService(android.content.ClipboardManager::class.java)
+                            ?.setPrimaryClip(android.content.ClipData.newPlainText("istighfar", txt))
+                    },
                     onShare = { txt ->
                         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
@@ -780,7 +784,7 @@ private fun QuranRefCard(
                 ProvenancePill(text = pickLang(lang, "سورة $coordLabel", "Coran $coordLabel", "Quran $coordLabel", "Corán $coordLabel"))
                 Row {
                     IconButton(onClick = onOpenQuran) {
-                        Icon(Icons.Filled.MenuBook, contentDescription = pickLang(lang, "فتح في المصحف", "Ouvrir dans le Coran", "Open in Quran", "Abrir en el Corán"))
+                        Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = pickLang(lang, "فتح في المصحف", "Ouvrir dans le Coran", "Open in Quran", "Abrir en el Corán"))
                     }
                     IconButton(onClick = onToggleFav) {
                         Icon(

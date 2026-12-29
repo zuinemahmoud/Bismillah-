@@ -143,10 +143,13 @@ fun QuranHubScreen(
     }
     val tabs = listOf(s.tabSurahs, s.tabJuz, s.tabBookmarks, s.tabCollections)
 
+    com.example.ui.components.SoberScreenBackdrop(
+        darkImageRes = com.example.R.drawable.img_quran_mushaf_banner,
+        darkAlpha = 0.22f,
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             androidx.compose.foundation.layout.Row(
@@ -644,6 +647,7 @@ fun QuranHubScreen(
             },
             onDismiss = { showKhatmaSheet = false }
         )
+    }
     }
 }
 

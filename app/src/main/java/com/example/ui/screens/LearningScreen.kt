@@ -492,10 +492,13 @@ fun LearningScreen(
     var score by remember { mutableIntStateOf(0) }
     var finished by remember { mutableStateOf(false) }
 
+    com.example.ui.components.SoberScreenBackdrop(
+        darkImageRes = com.example.R.drawable.img_bg_arch_courtyard,
+        darkAlpha = 0.22f,
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(4.dp)) {
             IconButton(onClick = onBack, modifier = Modifier.testTag("learning_back_btn")) {
@@ -1088,6 +1091,7 @@ fun LearningScreen(
                 }
             }
         }
+    }
     }
 }
 

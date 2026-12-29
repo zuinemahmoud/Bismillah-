@@ -268,6 +268,9 @@ data class UserSettings(
     val nearestMosqueDistanceMeters: Int = -1,
     val nearestMosqueUpdatedAtMs: Long = 0L,
     val nearestMosqueAddress: String = "",
+    // Progress Dashboard rolling 90-day history & distinct Quranic stories read
+    val progressHistoryJson: String = "",
+    val readQuranStoryIds: Set<String> = emptySet(),
 ) {
     fun isNearestMosqueSynced(): Boolean =
         autoSyncNearestMosque &&
@@ -517,6 +520,8 @@ class UserPreferencesRepository(private val context: Context) {
         val NEAREST_MOSQUE_DIST_M = intPreferencesKey("nm_distance_meters")
         val NEAREST_MOSQUE_UPDATED_MS = longPreferencesKey("nm_updated_ms")
         val NEAREST_MOSQUE_ADDRESS = stringPreferencesKey("nm_address")
+        val PROGRESS_HISTORY_JSON = stringPreferencesKey("pd_progress_history_json")
+        val READ_QURAN_STORY_IDS = stringPreferencesKey("pd_read_quran_story_ids")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { p ->
@@ -768,6 +773,10 @@ class UserPreferencesRepository(private val context: Context) {
             nearestMosqueDistanceMeters = p[Keys.NEAREST_MOSQUE_DIST_M] ?: -1,
             nearestMosqueUpdatedAtMs = p[Keys.NEAREST_MOSQUE_UPDATED_MS] ?: 0L,
             nearestMosqueAddress = p[Keys.NEAREST_MOSQUE_ADDRESS] ?: "",
+            progressHistoryJson = p[Keys.PROGRESS_HISTORY_JSON] ?: "",
+            readQuranStoryIds = p[Keys.READ_QURAN_STORY_IDS]
+                ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
+                ?: emptySet(),
         )
     }
 
@@ -938,6 +947,11 @@ class UserPreferencesRepository(private val context: Context) {
         p[Keys.LAST_AYAH] = ayah
         p[Keys.LAST_PAGE] = page.coerceIn(1, 604)
         p[Keys.PAGES_TODAY] = todaySet.size
+        p[Keys.PROGRESS_HISTORY_JSON] = com.example.domain.ProgressHistoryCodec.upsertQuranPages(
+            rawJson = p[Keys.PROGRESS_HISTORY_JSON].orEmpty(),
+            isoDate = today,
+            pagesToday = todaySet.size,
+        )
 
         if (newlyReadToday && isNewDistinctKhatmaPage) {
             val total = if (distinctKhatmaTotal >= 0) distinctKhatmaTotal else (p[Keys.TOTAL_PAGES] ?: 0) + 1
@@ -1129,9 +1143,16 @@ class UserPreferencesRepository(private val context: Context) {
         it[Keys.ISHA_OFFSET] = isha
     }
     suspend fun saveTasbih(count: Int, target: Int, phraseIndex: Int) = context.dataStore.edit {
-        it[Keys.TASBIH_COUNT] = count
+        val today = currentIsoDate()
+        val safeCount = count.coerceAtLeast(0)
+        it[Keys.TASBIH_COUNT] = safeCount
         it[Keys.TASBIH_TARGET] = target
         it[Keys.TASBIH_PHRASE] = phraseIndex
+        it[Keys.PROGRESS_HISTORY_JSON] = com.example.domain.ProgressHistoryCodec.upsertTasbihCount(
+            rawJson = it[Keys.PROGRESS_HISTORY_JSON].orEmpty(),
+            isoDate = today,
+            count = safeCount,
+        )
     }
     suspend fun saveIstighfar(count: Int, target: Int, phraseIndex: Int) = context.dataStore.edit {
         val safeCount = count.coerceAtLeast(0)
@@ -1279,6 +1300,64 @@ class UserPreferencesRepository(private val context: Context) {
         if (!current.add(prayerKey)) current.remove(prayerKey)
         p[Keys.DAILY_PRAYERS_DATE] = today
         p[Keys.DAILY_PRAYERS_SET] = current.joinToString(",")
+        p[Keys.PROGRESS_HISTORY_JSON] = com.example.domain.ProgressHistoryCodec.upsertPrayerSet(
+            rawJson = p[Keys.PROGRESS_HISTORY_JSON].orEmpty(),
+            isoDate = today,
+            prayers = current,
+        )
+    }
+
+    suspend fun setPrayerForDate(isoDate: String, prayerKey: String, checked: Boolean) = context.dataStore.edit { p ->
+        val cleanDate = isoDate.trim()
+        val cleanKey = prayerKey.trim().uppercase(java.util.Locale.ROOT)
+        if (cleanDate.isBlank() || cleanKey !in com.example.domain.ProgressHistoryCodec.FIVE_PRAYERS) return@edit
+        val existingEntries = com.example.domain.ProgressHistoryCodec.decode(p[Keys.PROGRESS_HISTORY_JSON].orEmpty())
+        val existingSet = existingEntries.firstOrNull { it.isoDate == cleanDate }?.prayersDone?.toMutableSet() ?: mutableSetOf()
+        val today = currentIsoDate()
+        if (cleanDate == today && p[Keys.DAILY_PRAYERS_DATE] == today) {
+            p[Keys.DAILY_PRAYERS_SET]?.split(",")?.filter { it.isNotBlank() }?.forEach {
+                existingSet.add(it.uppercase(java.util.Locale.ROOT))
+            }
+        }
+        if (checked) existingSet.add(cleanKey) else existingSet.remove(cleanKey)
+        p[Keys.PROGRESS_HISTORY_JSON] = com.example.domain.ProgressHistoryCodec.upsertPrayerSet(
+            rawJson = p[Keys.PROGRESS_HISTORY_JSON].orEmpty(),
+            isoDate = cleanDate,
+            prayers = existingSet,
+        )
+        if (cleanDate == today) {
+            p[Keys.DAILY_PRAYERS_DATE] = today
+            p[Keys.DAILY_PRAYERS_SET] = existingSet.joinToString(",")
+        }
+    }
+
+    suspend fun setDailyDhikrTarget(target: Int) = context.dataStore.edit { p ->
+        val safeTarget = target.coerceIn(1, 10_000)
+        p[Keys.ISTIGHFAR_TARGET] = safeTarget
+        val today = currentIsoDate()
+        val currentCount = if (p[Keys.ISTIGHFAR_DATE] == today) (p[Keys.ISTIGHFAR_COUNT] ?: 0) else 0
+        p[Keys.ISTIGHFAR_HISTORY_JSON] = com.example.data.catalog.IstighfarHistoryCodec.upsertToday(
+            rawJson = p[Keys.ISTIGHFAR_HISTORY_JSON].orEmpty(),
+            isoDate = today,
+            count = currentCount,
+            target = safeTarget,
+        )
+    }
+
+    suspend fun recordQuranStoryRead(storyId: String) = context.dataStore.edit { p ->
+        val clean = storyId.trim()
+        if (clean.isBlank()) return@edit
+        val today = currentIsoDate()
+        val current = p[Keys.READ_QURAN_STORY_IDS]
+            ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toMutableSet()
+            ?: mutableSetOf()
+        current.add(clean)
+        p[Keys.READ_QURAN_STORY_IDS] = current.joinToString(",")
+        p[Keys.PROGRESS_HISTORY_JSON] = com.example.domain.ProgressHistoryCodec.recordStoryRead(
+            rawJson = p[Keys.PROGRESS_HISTORY_JSON].orEmpty(),
+            isoDate = today,
+            storyId = clean,
+        )
     }
 
     suspend fun toggleDailyTaskChecked(taskKey: String) = context.dataStore.edit { p ->
@@ -1482,6 +1561,8 @@ class UserPreferencesRepository(private val context: Context) {
         if (p.has("showTransliterationInDhikr")) prefs[Keys.SHOW_TRANSLITERATION_DHIKR] = p.optBoolean("showTransliterationInDhikr", false)
         if (p.has("autoIstighfarReminder")) prefs[Keys.AUTO_ISTIGHFAR_REMINDER] = p.optBoolean("autoIstighfarReminder", false)
         if (p.has("istighfarHistoryJson")) prefs[Keys.ISTIGHFAR_HISTORY_JSON] = p.optString("istighfarHistoryJson", "")
+        if (p.has("progressHistoryJson")) prefs[Keys.PROGRESS_HISTORY_JSON] = p.optString("progressHistoryJson", "")
+        if (p.has("readQuranStoryIds")) prefs[Keys.READ_QURAN_STORY_IDS] = p.optString("readQuranStoryIds", "")
         if (p.has("favoriteDhikrIds")) {
             prefs[Keys.FAVORITE_DHIKR_IDS] = p.optString("favoriteDhikrIds", "")
         }

@@ -314,10 +314,13 @@ fun IslamicCalendarScreen(
         }
     }
 
+    com.example.ui.components.SoberScreenBackdrop(
+        darkImageRes = com.example.R.drawable.img_card_sira_lantern,
+        darkAlpha = 0.24f,
+    ) {
     LazyColumn(
         modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -655,6 +658,7 @@ fun IslamicCalendarScreen(
                 }
             }
         }
+    }
     }
 }
 
