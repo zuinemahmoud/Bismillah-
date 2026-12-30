@@ -61,6 +61,7 @@ import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.LocalLibrary
 import androidx.compose.material.icons.outlined.Mosque
+import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Podcasts
 import androidx.compose.material.icons.outlined.Radio
@@ -177,13 +178,7 @@ fun HomeScreen(
     var showSearchSheet by remember { mutableStateOf(false) }
     var showCustomizeSheet by remember { mutableStateOf(false) }
     var showInlineTypography by remember { mutableStateOf(false) }
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(30_000L)
-            nowMs = System.currentTimeMillis()
-        }
-    }
+    val nowMs = com.example.ui.components.rememberLifecycleTimeMillis(30_000L)
 
     val lang = settings.language
     val arabicDigits = settings.useArabicIndicNumerals
@@ -251,6 +246,8 @@ fun HomeScreen(
     val quickTools = remember(lang, s) {
         listOf(
             QuickToolItem("dashboard", pickLang(lang, "التقدّم", "Graphiques", "Charts", "Gráficos"), Icons.Outlined.BarChart),
+            QuickToolItem("ramadan", pickLang(lang, "رمضان", "Ramadan", "Ramadan", "Ramadán"), Icons.Outlined.NightsStay),
+            QuickToolItem("hajj_umrah", pickLang(lang, "الحج والعمرة", "Hajj & Omra", "Hajj & Umrah", "Hajj y Umrah"), Icons.Outlined.Mosque),
             QuickToolItem("audio_hub", pickLang(lang, "الصوتيات", "Audio", "Audio", "Audio"), Icons.Outlined.Headphones),
             QuickToolItem("radio", s.radio, Icons.Outlined.Radio),
             QuickToolItem("library", s.navLibrary, Icons.Outlined.LocalLibrary),
@@ -633,6 +630,20 @@ fun HomeScreen(
                 lang = lang,
                 onOpenQuran = onOpenQuranReader,
                 onNavigateRoute = onNavigateRoute,
+            )
+        }
+
+        // Ramadan & Hajj/Omra Seasonal Hub Cards
+        item(key = "home_seasonal_modules") {
+            com.example.ui.components.SeasonalModulesRow(
+                prayerTimes = prayerTimes,
+                timeZoneId = activeLoc.timeZoneId,
+                hijriOffsetDays = settings.hijriOffsetDays,
+                nowMs = nowMs,
+                lang = lang,
+                useArabicIndic = settings.useArabicIndicNumerals,
+                onOpenRamadan = { onNavigateRoute("ramadan") },
+                onOpenHajjUmrah = { onNavigateRoute("hajj_umrah") },
             )
         }
 

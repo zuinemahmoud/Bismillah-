@@ -457,7 +457,7 @@ fun AyahStudySheet(
                                             Text(pickLang(appLang, "جاري التحميل من المصدر المعتمد...", "Chargement depuis la source officielle...", "Loading from official source...", "Cargando desde fuente oficial..."), style = MaterialTheme.typography.bodySmall)
                                         }
                                     } else if (activeOnlineTafsir != null) {
-                                        val t = activeOnlineTafsir!!
+                                        val t = activeOnlineTafsir ?: return@Column
                                         if (t.language == "ar") {
                                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                                 ArabicQuranText(text = t.text, fontSizeOverrideSp = 19f)
@@ -486,8 +486,9 @@ fun AyahStudySheet(
                                             Text(pickLang(appLang, "تحديث / حفظ دون اتصال", "Actualiser / enregistrer hors ligne", "Refresh / cache offline", "Actualizar / guardar sin conexión"))
                                         }
                                     } else {
-                                        if (tafsirError != null) {
-                                            Text(tafsirError!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                        val errText = tafsirError
+                                        if (errText != null) {
+                                            Text(errText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                                         } else {
                                             Text(
                                                 pickLang(

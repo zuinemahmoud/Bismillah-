@@ -946,8 +946,8 @@ private fun MushafJumpDialog(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                if (errorMsg != null) {
-                    Text(errorMsg!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                errorMsg?.let { err ->
+                    Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { onJumpToPage(1) }, modifier = Modifier.weight(1f)) {

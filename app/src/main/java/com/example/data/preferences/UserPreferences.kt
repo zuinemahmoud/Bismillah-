@@ -271,6 +271,10 @@ data class UserSettings(
     // Progress Dashboard rolling 90-day history & distinct Quranic stories read
     val progressHistoryJson: String = "",
     val readQuranStoryIds: Set<String> = emptySet(),
+    // Ramadan module persistent tracker (fasts, Tarawih, 30-Juz Khatm, last 10 nights, Zakat al-Fitr)
+    val ramadanStateJson: String = "",
+    // Hajj & Omra interactive step tracker & Tawaf/Sa'i live counters
+    val hajjUmrahStateJson: String = "",
 ) {
     fun isNearestMosqueSynced(): Boolean =
         autoSyncNearestMosque &&
@@ -522,6 +526,8 @@ class UserPreferencesRepository(private val context: Context) {
         val NEAREST_MOSQUE_ADDRESS = stringPreferencesKey("nm_address")
         val PROGRESS_HISTORY_JSON = stringPreferencesKey("pd_progress_history_json")
         val READ_QURAN_STORY_IDS = stringPreferencesKey("pd_read_quran_story_ids")
+        val RAMADAN_STATE_JSON = stringPreferencesKey("ramadan_state_json")
+        val HAJJ_UMRAH_STATE_JSON = stringPreferencesKey("hajj_umrah_state_json")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { p ->
@@ -777,6 +783,8 @@ class UserPreferencesRepository(private val context: Context) {
             readQuranStoryIds = p[Keys.READ_QURAN_STORY_IDS]
                 ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
                 ?: emptySet(),
+            ramadanStateJson = p[Keys.RAMADAN_STATE_JSON] ?: "",
+            hajjUmrahStateJson = p[Keys.HAJJ_UMRAH_STATE_JSON] ?: "",
         )
     }
 
@@ -1344,6 +1352,14 @@ class UserPreferencesRepository(private val context: Context) {
         )
     }
 
+    suspend fun saveRamadanStateJson(json: String) = context.dataStore.edit { p ->
+        p[Keys.RAMADAN_STATE_JSON] = json
+    }
+
+    suspend fun saveHajjUmrahStateJson(json: String) = context.dataStore.edit { p ->
+        p[Keys.HAJJ_UMRAH_STATE_JSON] = json
+    }
+
     suspend fun recordQuranStoryRead(storyId: String) = context.dataStore.edit { p ->
         val clean = storyId.trim()
         if (clean.isBlank()) return@edit
@@ -1563,6 +1579,8 @@ class UserPreferencesRepository(private val context: Context) {
         if (p.has("istighfarHistoryJson")) prefs[Keys.ISTIGHFAR_HISTORY_JSON] = p.optString("istighfarHistoryJson", "")
         if (p.has("progressHistoryJson")) prefs[Keys.PROGRESS_HISTORY_JSON] = p.optString("progressHistoryJson", "")
         if (p.has("readQuranStoryIds")) prefs[Keys.READ_QURAN_STORY_IDS] = p.optString("readQuranStoryIds", "")
+        if (p.has("ramadanStateJson")) prefs[Keys.RAMADAN_STATE_JSON] = p.optString("ramadanStateJson", "")
+        if (p.has("hajjUmrahStateJson")) prefs[Keys.HAJJ_UMRAH_STATE_JSON] = p.optString("hajjUmrahStateJson", "")
         if (p.has("favoriteDhikrIds")) {
             prefs[Keys.FAVORITE_DHIKR_IDS] = p.optString("favoriteDhikrIds", "")
         }

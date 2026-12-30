@@ -202,14 +202,8 @@ fun WidgetGalleryScreen(
     var feedback by remember { mutableStateOf<String?>(null) }
     var selectedPreviewId by remember { mutableStateOf("prayer") }
 
-    // Live countdown ticker inside the interactive studio preview
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1000L)
-            nowMs = System.currentTimeMillis()
-        }
-    }
+    // Live countdown ticker inside the interactive studio preview (pauses when backgrounded)
+    val nowMs = com.example.ui.components.rememberLifecycleTimeMillis(1_000L)
 
     val infiniteTransition = rememberInfiniteTransition(label = "widget_motif_preview")
     val motifAngle by infiniteTransition.animateFloat(

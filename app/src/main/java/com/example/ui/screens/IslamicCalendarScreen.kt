@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -279,6 +280,7 @@ private val islamicKeyEvents = listOf(
 fun IslamicCalendarScreen(
     viewModel: RafiqViewModel,
     settings: UserSettings,
+    onNavigateRoute: (String) -> Unit = {},
     onBack: () -> Unit,
 ) {
     BackHandler { onBack() }
@@ -437,6 +439,35 @@ fun IslamicCalendarScreen(
                             )
                         }
                     }
+                }
+            }
+        }
+
+        // Quick links to Ramadan & Hajj/Omra modules
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    onClick = { onNavigateRoute("ramadan") },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("calendar_open_ramadan_btn"),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text(pickLang(lang, "رمضان", "Ramadan", "Ramadan", "Ramadán"), maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = { onNavigateRoute("hajj_umrah") },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("calendar_open_hajj_btn"),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text(pickLang(lang, "الحج والعمرة", "Hajj & Omra", "Hajj & Umrah", "Hajj y Umrah"), maxLines = 1)
                 }
             }
         }

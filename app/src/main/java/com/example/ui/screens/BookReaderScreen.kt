@@ -195,10 +195,13 @@ fun BookReaderScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = when {
-                            book == null -> pickLang(lang, "قراءة", "Lecture", "Reading", "Lectura")
-                            lang == AppLanguage.AR -> formatLocalizedDigits(book!!.titleAr.ifBlank { book!!.titleLatin }, arabicDigits)
-                            else -> formatLocalizedDigits(book!!.titleLatin.ifBlank { book!!.titleAr }, arabicDigits)
+                        text = run {
+                            val currentBook = book
+                            when {
+                                currentBook == null -> pickLang(lang, "قراءة", "Lecture", "Reading", "Lectura")
+                                lang == AppLanguage.AR -> formatLocalizedDigits(currentBook.titleAr.ifBlank { currentBook.titleLatin }, arabicDigits)
+                                else -> formatLocalizedDigits(currentBook.titleLatin.ifBlank { currentBook.titleAr }, arabicDigits)
+                            }
                         },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
@@ -630,8 +633,9 @@ fun BookReaderScreen(
         }
     }
 
-    if (showInfo && book != null) {
-        val info = book!!
+    val infoBook = book
+    if (showInfo && infoBook != null) {
+        val info = infoBook
         val titleDisp = if (lang == AppLanguage.AR) info.titleAr.ifBlank { info.titleLatin } else info.titleLatin.ifBlank { info.titleAr }
         val authorDisp = if (lang == AppLanguage.AR) info.authorAr.ifBlank { info.authorLatin } else "${info.authorAr} (${info.authorLatin})"
         val srcDisp = if (lang == AppLanguage.AR) "مكتبة بسم الله المحلية" else info.sourceName
@@ -676,8 +680,9 @@ fun BookReaderScreen(
         )
     }
 
-    if (showDeleteConfirm && book != null) {
-        val delTitle = if (lang == AppLanguage.AR) book!!.titleAr.ifBlank { book!!.titleLatin } else book!!.titleLatin.ifBlank { book!!.titleAr }
+    val deleteBook = book
+    if (showDeleteConfirm && deleteBook != null) {
+        val delTitle = if (lang == AppLanguage.AR) deleteBook.titleAr.ifBlank { deleteBook.titleLatin } else deleteBook.titleLatin.ifBlank { deleteBook.titleAr }
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text(pickLang(lang, "حذف الكتاب؟", "Supprimer l'ouvrage ?", "Delete book?", "¿Eliminar el libro?")) },
@@ -694,7 +699,7 @@ fun BookReaderScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.deleteLibraryBook(book!!)
+                    viewModel.deleteLibraryBook(deleteBook)
                     showDeleteConfirm = false
                     onBack()
                 }) { Text(pickLang(lang, "حذف", "Supprimer", "Delete", "Eliminar"), color = MaterialTheme.colorScheme.error) }
@@ -766,8 +771,9 @@ private fun PdfPageReader(
             contentAlignment = Alignment.Center
         ) {
             val bmp = bitmap
+            val err = errorMsg
             when {
-                errorMsg != null -> Text(errorMsg!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
+                err != null -> Text(err, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
                 bmp == null -> CircularProgressIndicator()
                 else -> Image(
                     bitmap = bmp.asImageBitmap(),

@@ -558,7 +558,7 @@ fun QuranReaderScreen(
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = if (fetchError != null) fetchError!! else s.onlineRequired,
+                        text = fetchError ?: s.onlineRequired,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )

@@ -73,10 +73,18 @@ class IslamicAiAssistant(
 
     private val firebaseSystemInstruction: Content = content { text(systemPromptText) }
 
-    private fun createFirebaseModel(modelName: String, level: ThinkingLevel): GenerativeModel =
+    private fun createFirebaseModel(
+        modelName: String,
+        level: ThinkingLevel,
+        systemInstructionText: String = systemPromptText,
+    ): GenerativeModel =
         Firebase.ai.generativeModel(
             modelName = modelName,
-            systemInstruction = firebaseSystemInstruction,
+            systemInstruction = if (systemInstructionText == systemPromptText) {
+                firebaseSystemInstruction
+            } else {
+                content { text(systemInstructionText) }
+            },
             generationConfig = generationConfig {
                 thinkingConfig = thinkingConfig { thinkingLevel = level }
             }
@@ -88,6 +96,31 @@ class IslamicAiAssistant(
 
     private val firebaseFallback by lazy {
         createFirebaseModel(modelName = "gemini-3.5-flash-lite", level = ThinkingLevel.MINIMAL)
+    }
+
+    @Volatile
+    private var lastCustomPromptKey: String = ""
+    @Volatile
+    private var cachedCustomPrimary: GenerativeModel? = null
+    @Volatile
+    private var cachedCustomFallback: GenerativeModel? = null
+
+    private fun resolveFirebaseModels(activeSystemPrompt: String): Pair<GenerativeModel, GenerativeModel> {
+        val clean = activeSystemPrompt.trim()
+        if (clean.isBlank() || clean == systemPromptText) {
+            return firebasePrimary to firebaseFallback
+        }
+        val cachedP = cachedCustomPrimary
+        val cachedF = cachedCustomFallback
+        if (clean == lastCustomPromptKey && cachedP != null && cachedF != null) {
+            return cachedP to cachedF
+        }
+        val p = createFirebaseModel("gemini-4-hydrogen", ThinkingLevel.LOW, clean)
+        val f = createFirebaseModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, clean)
+        lastCustomPromptKey = clean
+        cachedCustomPrimary = p
+        cachedCustomFallback = f
+        return p to f
     }
 
     suspend fun askWithConnections(
@@ -149,12 +182,12 @@ class IslamicAiAssistant(
 
         // If primary is disabled but fallback is enabled, use fallback directly
         if (!primaryProfile.enabled) {
-            val text = executeProfile(fallbackProfile, fallbackApiKey, history, prompt, activeSysPrompt, onChunk)
+            val text = executeProfile(fallbackProfile, fallbackApiKey, history, prompt, activeSysPrompt, lang, onChunk)
             return AiReplyResult(text, labelFor(fallbackProfile), didFailover = false)
         }
 
         try {
-            val text = executeProfile(primaryProfile, primaryApiKey, history, prompt, activeSysPrompt, onChunk)
+            val text = executeProfile(primaryProfile, primaryApiKey, history, prompt, activeSysPrompt, lang, onChunk)
             return AiReplyResult(text, labelFor(primaryProfile), didFailover = false)
         } catch (e: CancellationException) {
             throw e
@@ -164,7 +197,7 @@ class IslamicAiAssistant(
                 throw e
             }
             Log.w(TAG, "Primary AI provider failed transiently (${e.message}); failing over to backup")
-            val text = executeProfile(fallbackProfile, fallbackApiKey, history, prompt, activeSysPrompt, onChunk)
+            val text = executeProfile(fallbackProfile, fallbackApiKey, history, prompt, activeSysPrompt, lang, onChunk)
             return AiReplyResult(text, "${labelFor(fallbackProfile)} (secours)", didFailover = true)
         }
     }
@@ -175,6 +208,7 @@ class IslamicAiAssistant(
         history: List<AiChatMessage>,
         userPrompt: String,
         activeSystemPrompt: String,
+        lang: AppLanguage,
         onChunk: (String) -> Unit,
     ): String {
         return when (profile.type) {
@@ -197,7 +231,8 @@ class IslamicAiAssistant(
             AiProviderType.FIREBASE_GEMINI -> askFirebaseStream(
                 history = history,
                 userPrompt = userPrompt,
-                lang = if (userPrompt.contains("العربية")) AppLanguage.AR else AppLanguage.FR,
+                activeSystemPrompt = activeSystemPrompt,
+                lang = lang,
                 onChunk = onChunk,
             )
         }
@@ -206,6 +241,7 @@ class IslamicAiAssistant(
     private suspend fun askFirebaseStream(
         history: List<AiChatMessage>,
         userPrompt: String,
+        activeSystemPrompt: String,
         lang: AppLanguage,
         onChunk: (String) -> Unit,
     ): String {
@@ -225,21 +261,22 @@ class IslamicAiAssistant(
                 cause = e,
             )
         }
+        val (primaryModel, fallbackModel) = resolveFirebaseModels(activeSystemPrompt)
         val chatHistory = history.takeLast(8).map { msg ->
             content(if (msg.isUser) "user" else "model") { text(msg.text) }
         }
         return try {
-            withTimeout(PRIMARY_TIMEOUT_MS) { streamWith(firebasePrimary, chatHistory, userPrompt, onChunk) }
+            withTimeout(PRIMARY_TIMEOUT_MS) { streamWith(primaryModel, chatHistory, userPrompt, onChunk) }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
             Log.w(TAG, "Primary Firebase AI timed out after ${PRIMARY_TIMEOUT_MS}ms; failing over")
-            withTimeout(FALLBACK_TIMEOUT_MS) { streamWith(firebaseFallback, chatHistory, userPrompt, onChunk) }
+            withTimeout(FALLBACK_TIMEOUT_MS) { streamWith(fallbackModel, chatHistory, userPrompt, onChunk) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (!isTransientError(e)) throw e
             Log.w(TAG, "Primary Firebase AI hit transient error; failing over", e)
-            withTimeout(FALLBACK_TIMEOUT_MS) { streamWith(firebaseFallback, chatHistory, userPrompt, onChunk) }
+            withTimeout(FALLBACK_TIMEOUT_MS) { streamWith(fallbackModel, chatHistory, userPrompt, onChunk) }
         }
     }
 

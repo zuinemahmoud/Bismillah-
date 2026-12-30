@@ -520,6 +520,8 @@ class BackupManager(
                 put("istighfarHistoryJson", settings.istighfarHistoryJson)
                 put("progressHistoryJson", settings.progressHistoryJson)
                 put("readQuranStoryIds", settings.readQuranStoryIds.joinToString(","))
+                put("ramadanStateJson", settings.ramadanStateJson)
+                put("hajjUmrahStateJson", settings.hajjUmrahStateJson)
                 put("autoSyncNearestMosque", settings.autoSyncNearestMosque)
                 put("favoriteDhikrIds", settings.favoriteDhikrIds.joinToString(","))
                 put("audioPlaylistsJson", settings.audioPlaylistsJson)

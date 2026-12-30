@@ -49,6 +49,8 @@ import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Mosque
+import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.FormatSize
@@ -156,6 +158,8 @@ val AllQuickMenuItems: List<QuickMenuItem> = listOf(
     QuickMenuItem("memorization", "الحفظ", "Hifz", "Hifz", Icons.Outlined.RecordVoiceOver, "Memorización", "knowledge"),
     QuickMenuItem("tajwid", "التجويد", "Tajwid", "Tajwid", Icons.Outlined.Palette, "Tajwid", "knowledge"),
     QuickMenuItem("calendar", "التقويم", "Calendrier", "Calendar", Icons.Outlined.CalendarMonth, "Calendario", "worship"),
+    QuickMenuItem("ramadan", "رمضان", "Ramadan", "Ramadan", Icons.Outlined.NightsStay, "Ramadán", "worship"),
+    QuickMenuItem("hajj_umrah", "الحج والعمرة", "Hajj & Omra", "Hajj & Umrah", Icons.Outlined.Mosque, "Hajj y Umrah", "worship"),
     QuickMenuItem("asma", "أسماء الله", "99 Noms", "99 Names", Icons.Outlined.StarOutline, "99 Nombres", "knowledge"),
     QuickMenuItem("zakat", "الزكاة", "Zakat", "Zakat", Icons.Outlined.Calculate, "Zakat", "worship"),
     QuickMenuItem("encyclopedia", "الموسوعة", "Encyclopédie", "Encyclopedia", Icons.Outlined.GraphicEq, "Enciclopedia", "knowledge"),

@@ -381,13 +381,7 @@ fun QuickPrayerPopupDialog(
         settings.nearestMosqueLng, settings.nearestMosqueName, settings.nearestMosqueNameAr,
         settings.nearestMosqueDistanceMeters,
     ) { com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(settings) }
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(30_000L)
-            nowMs = System.currentTimeMillis()
-        }
-    }
+    val nowMs = rememberLifecycleTimeMillis(30_000L)
     val (nextPrayerName, nextPrayerMs) = prayerTimes.nextPrayer(nowMs)
     val remMin = ((nextPrayerMs - nowMs).coerceAtLeast(0L) / 60_000L)
     val countdown = convertDigits(
@@ -894,13 +888,7 @@ fun SmartIntelligentPopupDialog(
     val s = LocalStrings.current
     val goldAccent = Color(0xFFD4AF37)
 
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(30_000L)
-            nowMs = System.currentTimeMillis()
-        }
-    }
+    val nowMs = rememberLifecycleTimeMillis(30_000L)
 
     val (nextPrayerName, nextPrayerMs) = prayerTimes.nextPrayer(nowMs)
     val remMin = ((nextPrayerMs - nowMs).coerceAtLeast(0L) / 60_000L)

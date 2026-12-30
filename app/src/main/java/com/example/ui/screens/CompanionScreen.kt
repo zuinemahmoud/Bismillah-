@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Mosque
+import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Nightlight
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
@@ -774,6 +775,8 @@ fun CompanionScreen(
                 Triple("podcasts", pickLang(lang, "البودكاست والقصص الإسلامية", "Podcasts & Histoires islamiques", "Islamic Podcasts & Stories", "Pódcasts e Historias Islámicas"), Icons.Filled.Podcasts),
                 Triple("encyclopedia", pickLang(lang, "موسوعة الإسلام", "Encyclopédie islamique", "Islamic Encyclopedia", "Enciclopedia Islámica"), Icons.Filled.AutoStories),
                 Triple("calendar", s.hijriCalendar, Icons.Filled.CalendarMonth),
+                Triple("ramadan", pickLang(lang, "رمضان (الصيام والختمة وزكاة الفطر)", "Module Ramadan (Jeûne, Khatm & Fitr)", "Ramadan Hub (Fast, Khatm & Fitr)", "Módulo Ramadán"), Icons.Filled.NightsStay),
+                Triple("hajj_umrah", pickLang(lang, "الحج والعمرة (مناسك وعدّاد الطواف)", "Hajj & Omra (Guide & Compteurs)", "Hajj & Umrah (Guide & Counters)", "Hajj y Umrah"), Icons.Filled.Mosque),
                 Triple("learning", pickLang(lang, "التعلم التفاعلي (الوضوء والصلاة والاختبارات)", "Apprentissage (Ablutions, Prière & Quiz)", "Learning (Wudu, Prayer & Quiz)", "Aprendizaje (Wudu, Oración y Quiz)"), Icons.Filled.School),
                 Triple("tajwid", s.tajwid, Icons.Filled.Palette),
                 Triple("memorization", s.memorization, Icons.Filled.RecordVoiceOver),
@@ -829,8 +832,7 @@ fun CompanionScreen(
     }
 
     // ---- RITUAL DIALOG (Sleep or Friday step-by-step modal) ----
-    if (activeRitualDialog != null) {
-        val ritualType = activeRitualDialog!!
+    activeRitualDialog?.let { ritualType ->
         val steps = if (ritualType == RitualType.SLEEP) PropheticCompanionModel.sleepRitualSteps else PropheticCompanionModel.fridayRitualSteps
         val title = if (ritualType == RitualType.SLEEP) {
             pickLang(lang, "دليل سُنَّة النوم النبوية", "Le Coucher Prophétique (Pas-à-pas)", "The Prophetic Sleep Guide", "Guía del Sueño Profético")

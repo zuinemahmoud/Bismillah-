@@ -85,13 +85,16 @@ fun PersistentPrayerNotificationCard(
         }
     }
 
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1_000L)
-            nowMs = System.currentTimeMillis()
-            hasNotifPermission = AndroidCompatHelper.hasNotificationPermission(context)
+    val nowMs = com.example.ui.components.rememberLifecycleTimeMillis(1_000L)
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner, context) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                hasNotifPermission = AndroidCompatHelper.hasNotificationPermission(context)
+            }
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val previewState = remember(

@@ -305,16 +305,9 @@ private fun DailyPrayerScheduleTab(
 ) {
     val s = LocalStrings.current
     val context = LocalContext.current
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val nowMs = com.example.ui.components.rememberLifecycleTimeMillis(1_000L)
     var dayOffset by remember { mutableIntStateOf(0) }
     var showHadithQuoteModal by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            nowMs = System.currentTimeMillis()
-            delay(1000L)
-        }
-    }
 
     val cityTz = remember(city.timeZoneId) { TimeZone.getTimeZone(city.timeZoneId) }
     val selectedCal = remember(dayOffset, city.timeZoneId) {

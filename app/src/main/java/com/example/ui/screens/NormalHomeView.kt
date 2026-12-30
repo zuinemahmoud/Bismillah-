@@ -228,13 +228,7 @@ fun NormalHomeView(
     var showInlineTypography by remember { mutableStateOf(false) }
 
     // Tick every second for crisp live countdown
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1_000L)
-            nowMs = System.currentTimeMillis()
-        }
-    }
+    val nowMs = com.example.ui.components.rememberLifecycleTimeMillis(1_000L)
 
     val activeLoc = remember(
         settings.useCustomLocation, settings.selectedCityId,
@@ -541,6 +535,20 @@ fun NormalHomeView(
                 lang = lang,
                 onOpenQuran = onOpenQuranReader,
                 onNavigateRoute = onNavigateRoute,
+            )
+        }
+
+        // 1c. RAMADAN & HAJJ/OMRA QUICK ACCESS CARDS
+        item {
+            com.example.ui.components.SeasonalModulesRow(
+                prayerTimes = prayerTimes,
+                timeZoneId = activeLoc.timeZoneId,
+                hijriOffsetDays = settings.hijriOffsetDays,
+                nowMs = nowMs,
+                lang = lang,
+                useArabicIndic = arabicDigits,
+                onOpenRamadan = { onNavigateRoute("ramadan") },
+                onOpenHajjUmrah = { onNavigateRoute("hajj_umrah") },
             )
         }
 

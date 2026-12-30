@@ -120,6 +120,8 @@ private sealed class ActiveScreen {
     data class Podcasts(val openPlayer: Boolean = false) : ActiveScreen()
     data class Encyclopedia(val initialTab: Int = 0) : ActiveScreen()
     data object Dashboard : ActiveScreen()
+    data object Ramadan : ActiveScreen()
+    data object HajjUmrah : ActiveScreen()
     data object Widgets : ActiveScreen()
     data object Onboarding : ActiveScreen()
 }
@@ -352,6 +354,8 @@ fun RafiqAppRoot(
             "encyclopedia" -> activeScreen = ActiveScreen.Encyclopedia(initialTab = 0)
             "encyclopedia_prophets" -> activeScreen = ActiveScreen.Encyclopedia(initialTab = 1)
             "dashboard", "progress" -> activeScreen = ActiveScreen.Dashboard
+            "ramadan" -> activeScreen = ActiveScreen.Ramadan
+            "hajj_umrah", "hajj", "omra", "umrah" -> activeScreen = ActiveScreen.HajjUmrah
             "widgets" -> activeScreen = ActiveScreen.Widgets
             "onboarding" -> activeScreen = ActiveScreen.Onboarding
             "settings" -> activeScreen = ActiveScreen.Settings
@@ -845,7 +849,12 @@ fun RafiqAppRoot(
                             onBack = { navigateToRootTab(activeTab) }
                         )
                         is ActiveScreen.Radio -> WorldRadioScreen(viewModel, settings) { navigateToRootTab(activeTab) }
-                        is ActiveScreen.IslamicCalendar -> IslamicCalendarScreen(viewModel, settings) { navigateToRootTab(activeTab) }
+                        is ActiveScreen.IslamicCalendar -> IslamicCalendarScreen(
+                            viewModel = viewModel,
+                            settings = settings,
+                            onNavigateRoute = ::navigateRoute,
+                            onBack = { navigateToRootTab(activeTab) },
+                        )
                         is ActiveScreen.Learning -> LearningScreen(
                             viewModel = viewModel,
                             settings = settings,
@@ -915,6 +924,24 @@ fun RafiqAppRoot(
                                 viewModel.setMuteAllNotifications(muted)
                             },
                         )
+                        is ActiveScreen.Ramadan -> com.example.ui.screens.RamadanScreen(
+                            settings = settings,
+                            prayerTimes = prayerTimes,
+                            onSaveState = { st -> viewModel.saveRamadanState(st) },
+                            onSetSuhurIftarReminder = { enabled ->
+                                viewModel.setEventReminders(suhurIftar = enabled)
+                            },
+                            onOpenQuranReader = { surah, ayah ->
+                                activeScreen = ActiveScreen.QuranReader(surah, ayah)
+                            },
+                            onBack = { navigateToRootTab(activeTab) },
+                        )
+                        is ActiveScreen.HajjUmrah -> com.example.ui.screens.HajjUmrahScreen(
+                            settings = settings,
+                            onSaveState = { st -> viewModel.saveHajjUmrahState(st) },
+                            onOpenQibla = { activeScreen = ActiveScreen.Prayer(startOnQibla = true) },
+                            onBack = { navigateToRootTab(activeTab) },
+                        )
                     }
 
                     // Intelligent, fully integrated Floating Quick Menu (available across screens, hidden in fullscreen/Onboarding/Assistant)
@@ -943,6 +970,8 @@ fun RafiqAppRoot(
                             is ActiveScreen.Zakat -> "zakat"
                             is ActiveScreen.Encyclopedia -> "encyclopedia"
                             is ActiveScreen.Dashboard -> "dashboard"
+                            is ActiveScreen.Ramadan -> "ramadan"
+                            is ActiveScreen.HajjUmrah -> "hajj_umrah"
                             is ActiveScreen.Learning -> "learning"
                             is ActiveScreen.Widgets -> "widgets"
                             is ActiveScreen.Settings -> "settings"
@@ -1118,8 +1147,8 @@ fun RafiqAppRoot(
                             },
                             onToggleFavorite = {
                                 val key = com.example.ui.components.buildFavoriteAudioKey(audioState)
-                                if (audioState.isRadio && !audioState.activeRadioId.isNullOrBlank()) {
-                                    viewModel.toggleFavoriteRadio(audioState.activeRadioId!!)
+                                if (audioState.isRadio) {
+                                    audioState.activeRadioId?.takeIf { it.isNotBlank() }?.let { viewModel.toggleFavoriteRadio(it) }
                                 }
                                 if (key != null) {
                                     viewModel.toggleFavoriteAudioKey(key)
