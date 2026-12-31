@@ -16,10 +16,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.Calendar
 import java.util.TimeZone
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class Lot14RamadanAndHajjTest {
 
     private fun samplePrayerTimes(baseMs: Long): DailyPrayerTimes = DailyPrayerTimes(

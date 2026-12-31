@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
 import android.Manifest
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.content.Context
 import android.content.Intent
@@ -1588,7 +1591,8 @@ private fun QiblaCompassView(
     val animatedAzimuth by animateFloatAsState(targetValue = -azimuth, animationSpec = spring(), label = "azimuth")
     val view = LocalView.current
 
-    DisposableEffect(context) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(context, lifecycleOwner) {
         val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
         val dm = context.getSystemService(DisplayManager::class.java)
         val rotSensor = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
@@ -1602,6 +1606,7 @@ private fun QiblaCompassView(
         val orient = FloatArray(3)
         var hasLast = false
         var smoothedDeg = 0f
+        var registered = false
 
         fun updateSmoothed(rawDeg: Float) {
             val normalized = (rawDeg + 360f) % 360f
@@ -1656,13 +1661,39 @@ private fun QiblaCompassView(
                 lowAccuracy = accuracy
             }
         }
-        if (rotSensor != null) {
-            sm.registerListener(listener, rotSensor, SensorManager.SENSOR_DELAY_UI)
-        } else if (accel != null && mag != null) {
-            sm.registerListener(listener, accel, SensorManager.SENSOR_DELAY_UI)
-            sm.registerListener(listener, mag, SensorManager.SENSOR_DELAY_UI)
+
+        fun registerSensors() {
+            if (registered) return
+            if (rotSensor != null) {
+                registered = sm.registerListener(listener, rotSensor, SensorManager.SENSOR_DELAY_UI)
+            } else if (accel != null && mag != null) {
+                val okA = sm.registerListener(listener, accel, SensorManager.SENSOR_DELAY_UI)
+                val okM = sm.registerListener(listener, mag, SensorManager.SENSOR_DELAY_UI)
+                registered = okA || okM
+            }
         }
-        onDispose { sm.unregisterListener(listener) }
+
+        fun unregisterSensors() {
+            if (!registered) return
+            sm.unregisterListener(listener)
+            registered = false
+        }
+
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            registerSensors()
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> registerSensors()
+                Lifecycle.Event.ON_PAUSE -> unregisterSensors()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            unregisterSensors()
+        }
     }
 
     val diffToQibla = abs(((azimuth - qiblaBearing + 540f) % 360f) - 180f)

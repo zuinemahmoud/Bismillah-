@@ -52,7 +52,7 @@ data class TafsirEditionInfo(
  * Strips HTML tags safely and preserves scholar/source/license metadata.
  */
 class TafsirStudyClient(
-    private val httpClient: OkHttpClient = OkHttpClient.Builder()
+    private val httpClient: OkHttpClient = AppHttpClients.newBuilder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .build()

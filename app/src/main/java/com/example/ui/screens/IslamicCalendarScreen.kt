@@ -443,31 +443,69 @@ fun IslamicCalendarScreen(
             }
         }
 
-        // Quick links to Ramadan & Hajj/Omra modules
+        // Quick links to Ramadan & Hajj/Omra modules (+ Special Ramadan banner when near/active)
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                OutlinedButton(
-                    onClick = { onNavigateRoute("ramadan") },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag("calendar_open_ramadan_btn"),
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Text(pickLang(lang, "رمضان", "Ramadan", "Ramadan", "Ramadán"), maxLines = 1)
+            val activeLoc = remember(settings.selectedCityId, settings.useCustomLocation, settings.customTimeZoneId) {
+                com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(settings)
+            }
+            val nowMs = remember { System.currentTimeMillis() }
+            val fallbackTimes = remember(nowMs, activeLoc.timeZoneId) {
+                com.example.domain.DailyPrayerTimes(
+                    imsakMillis = nowMs,
+                    fajrMillis = nowMs,
+                    sunriseMillis = nowMs,
+                    dhuhrMillis = nowMs,
+                    asrMillis = nowMs,
+                    maghribMillis = nowMs,
+                    ishaMillis = nowMs,
+                    iftarMillis = nowMs,
+                    timeZoneId = activeLoc.timeZoneId,
+                    method = com.example.domain.PrayerMethod.MWL,
+                )
+            }
+            val ramadanMoment = remember(settings.hijriOffsetDays, activeLoc.timeZoneId) {
+                com.example.domain.RamadanCalculator.computeMoment(
+                    prayerTimes = fallbackTimes,
+                    nowMs = nowMs,
+                    timeZoneId = activeLoc.timeZoneId,
+                    hijriOffsetDays = settings.hijriOffsetDays,
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (com.example.domain.RamadanCalculator.isRamadanSpecialSeason(ramadanMoment)) {
+                    com.example.ui.components.SpecialRamadanBanner(
+                        ramadanMoment = ramadanMoment,
+                        lang = lang,
+                        useArabicIndic = arabicIndic,
+                        onOpenRamadan = { onNavigateRoute("ramadan") },
+                        onOpenRamadanGuide = { onNavigateRoute("ramadan_guide") },
+                        onOpenLearning = { onNavigateRoute("learning") },
+                    )
                 }
-                OutlinedButton(
-                    onClick = { onNavigateRoute("hajj_umrah") },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag("calendar_open_hajj_btn"),
-                    shape = RoundedCornerShape(12.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(pickLang(lang, "الحج والعمرة", "Hajj & Omra", "Hajj & Umrah", "Hajj y Umrah"), maxLines = 1)
+                    OutlinedButton(
+                        onClick = { onNavigateRoute("ramadan") },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("calendar_open_ramadan_btn"),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text(pickLang(lang, "رمضان", "Ramadan", "Ramadan", "Ramadán"), maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = { onNavigateRoute("hajj_umrah") },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("calendar_open_hajj_btn"),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text(pickLang(lang, "الحج والعمرة", "Hajj & Omra", "Hajj & Umrah", "Hajj y Umrah"), maxLines = 1)
+                    }
                 }
             }
         }

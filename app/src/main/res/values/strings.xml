@@ -1,17 +1,17 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="app_name">Bismillah</string>
-    <string name="widget_brand_title">بِسْمِ اللَّهِ</string>
-    <string name="widget_city_placeholder">—</string>
-    <string name="widget_next_prayer_placeholder">الظهر · 12:30</string>
-    <string name="widget_all_prayers_placeholder" tools:ignore="TypographyDashes">الفجر --:-- · الظهر --:-- · العصر --:-- · المغرب --:-- · العشاء --:--</string>
-    <string name="widget_desc_prayer">Horaires de prière, grand compte à rebours en direct, date hégirienne et raccourcis (hors ligne).</string>
-    <string name="widget_desc_prayer_compact">Bandeau compact 4×1 : prochaine prière, progression et date hégirienne.</string>
-    <string name="widget_desc_prayer_circle">Horloge circulaire 3×3 avec anneau de progression et date hégirienne.</string>
-    <string name="widget_desc_istighfar">Istighfar : texte vérifié, compteur quotidien, objectif personnel et barre de progression.</string>
-    <string name="widget_desc_hisn">Hisn al-Muslim : invocation du jour selon le moment avec source vérifiée.</string>
-    <string name="widget_desc_shortcuts">Raccourcis rapides : Coran, Prières, Qibla, Hisn, Istighfar et Recherche.</string>
-    <string name="widget_desc_quran_resume">Reprise directe de la dernière sourate et du dernier verset.</string>
-    <string name="widget_desc_tasbih">Compteur interactif de Tasbih (+1, changement de dhikr, remise à zéro).</string>
-    <string name="widget_desc_hadith_day">Hadith du jour vérifié avec recueil, degré d’authenticité et date hégirienne.</string>
-    <string name="widget_desc_al_faqih">Accès rapide vers Al-Faqih (micro jamais activé automatiquement).</string>
+    <string name="app_name" translatable="false">Bismillah</string>
+    <string name="widget_brand_title" translatable="false">بِسْمِ اللَّهِ</string>
+    <string name="widget_city_placeholder" translatable="false">—</string>
+    <string name="widget_next_prayer_placeholder" translatable="false">الظهر · 12:30</string>
+    <string name="widget_all_prayers_placeholder" translatable="false" tools:ignore="TypographyDashes">الفجر --:-- · الظهر --:-- · العصر --:-- · المغرب --:-- · العشاء --:--</string>
+    <string name="widget_desc_prayer">Prayer times, large live countdown, Hijri date, and quick shortcuts (offline).</string>
+    <string name="widget_desc_prayer_compact">Compact 4×1 strip: next prayer, progress bar, and Hijri date.</string>
+    <string name="widget_desc_prayer_circle">3×3 circular clock with progress ring and Hijri date.</string>
+    <string name="widget_desc_istighfar">Istighfar: verified wording, daily counter, personal target, and progress bar.</string>
+    <string name="widget_desc_hisn">Hisn al-Muslim: time-aware daily supplication with verified source.</string>
+    <string name="widget_desc_shortcuts">Quick shortcuts: Quran, Prayers, Qibla, Hisn, Istighfar, and Search.</string>
+    <string name="widget_desc_quran_resume">Resume reading from your last opened Surah and Ayah.</string>
+    <string name="widget_desc_tasbih">Interactive Tasbih counter (+1, switch dhikr, reset).</string>
+    <string name="widget_desc_hadith_day">Verified Hadith of the Day with collection, authenticity grade, and Hijri date.</string>
+    <string name="widget_desc_al_faqih">Quick access to Al-Faqih (microphone is never activated automatically).</string>
 </resources>

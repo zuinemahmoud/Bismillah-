@@ -32,7 +32,7 @@ import kotlin.coroutines.resumeWithException
  */
 class GeminiNativeClient {
 
-    private val baseClient: OkHttpClient = OkHttpClient.Builder()
+    private val baseClient: OkHttpClient = com.example.data.remote.AppHttpClients.newBuilder()
         .followSslRedirects(false)
         .addNetworkInterceptor { chain ->
             val req = chain.request()
@@ -50,7 +50,7 @@ class GeminiNativeClient {
             .writeTimeout(20, TimeUnit.SECONDS)
             .build()
 
-    fun validateGenerateUrl(baseUrl: String, modelId: String): Result<String> {
+    fun validateGenerateUrl(baseUrl: String, modelId: String, stream: Boolean = false): Result<String> {
         val rawBase = baseUrl.trim().ifBlank { DEFAULT_GEMINI_BASE_URL }.trimEnd('/')
         val cleanModel = modelId.trim().removePrefix("models/")
         if (cleanModel.isBlank()) {
@@ -63,7 +63,8 @@ class GeminiNativeClient {
         if (host.isBlank() || (scheme != "https" && !(scheme == "http" && OpenAiCompatibleClient.isLocalHost(host)))) {
             return Result.failure(AiProviderException("HTTPS obligatoire pour l'API Gemini.", isTransient = false))
         }
-        return Result.success("$rawBase/models/$cleanModel:generateContent")
+        val action = if (stream) "streamGenerateContent?alt=sse" else "generateContent"
+        return Result.success("$rawBase/models/$cleanModel:$action")
     }
 
     suspend fun discoverModels(baseUrl: String, apiKey: String, timeoutSeconds: Int = 20): Result<ModelDiscoveryResult> =
@@ -115,14 +116,16 @@ class GeminiNativeClient {
         userPrompt: String,
         onChunk: ((String) -> Unit)? = null,
     ): String = withContext(Dispatchers.IO) {
-        val url = validateGenerateUrl(profile.baseUrl, profile.modelId).getOrThrow()
+        val wantStream = onChunk != null
+        val url = validateGenerateUrl(profile.baseUrl, profile.modelId, stream = wantStream).getOrThrow()
         val trimmedKey = apiKey.trim()
         if (trimmedKey.isBlank()) {
             throw AiProviderException("Clé API Gemini manquante pour « ${profile.name.ifBlank { profile.slot }} ».", isTransient = false)
         }
 
+        val cleanHistory = AiRagQueryHelper.sanitizeChatHistory(history, currentUserQuestion = userPrompt)
         val contents = JSONArray().apply {
-            history.takeLast(8).forEach { msg ->
+            cleanHistory.forEach { msg ->
                 put(
                     JSONObject()
                         .put("role", if (msg.isUser) "user" else "model")
@@ -150,24 +153,14 @@ class GeminiNativeClient {
         val req = Request.Builder()
             .url(url)
             .header("Content-Type", "application/json")
+            .header("Accept", if (wantStream) "text/event-stream, application/json" else "application/json")
             .header("x-goog-api-key", trimmedKey)
             .post(payload.toString().toRequestBody(JSON_MEDIA))
             .build()
 
         val timeoutSec = profile.timeoutSeconds.coerceIn(5, 120).toLong()
         try {
-            val (code, rawBody) = execute(clientWithTimeout(timeoutSec), req)
-            if (code !in 200..299) {
-                throw AiProviderException(
-                    safeError(rawBody, code),
-                    isTransient = OpenAiCompatibleClient.isTransientHttpStatus(code),
-                    httpCode = code
-                )
-            }
-            val parsed = parseResponseText(rawBody)
-                ?: throw AiProviderException("Réponse Gemini vide ou format inattendu.", isTransient = false)
-            onChunk?.invoke(parsed)
-            parsed
+            executeChat(clientWithTimeout(timeoutSec), req, wantStream, onChunk)
         } catch (e: AiProviderException) {
             throw e
         } catch (e: SocketTimeoutException) {
@@ -234,9 +227,127 @@ class GeminiNativeClient {
             })
         }
 
+    private suspend fun executeChat(
+        client: OkHttpClient,
+        request: Request,
+        expectStream: Boolean,
+        onChunk: ((String) -> Unit)?,
+    ): String = suspendCancellableCoroutine { cont ->
+        val call = client.newCall(request)
+        cont.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) cont.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                response.use { resp ->
+                    try {
+                        val code = resp.code
+                        val body = resp.body
+                        if (code !in 200..299) {
+                            val errBody = body?.let { readCappedString(it.byteStream()) }.orEmpty()
+                            throw AiProviderException(
+                                safeError(errBody, code),
+                                isTransient = OpenAiCompatibleClient.isTransientHttpStatus(code),
+                                httpCode = code
+                            )
+                        }
+                        if (body == null) {
+                            throw AiProviderException("Réponse Gemini vide.", isTransient = false)
+                        }
+
+                        val isEventStream = resp.header("Content-Type").orEmpty().contains("event-stream", ignoreCase = true)
+                        if (!expectStream && !isEventStream) {
+                            val raw = readCappedString(body.byteStream())
+                            val parsed = parseResponseText(raw)
+                                ?: throw AiProviderException("Réponse Gemini vide ou format inattendu.", isTransient = false)
+                            onChunk?.invoke(parsed)
+                            if (cont.isActive) cont.resume(parsed)
+                            return
+                        }
+
+                        val acc = StringBuilder()
+                        val fallbackJsonBuf = StringBuilder()
+                        var seenSse = isEventStream
+                        var totalBytes = 0L
+                        var lastEmitAt = 0L
+                        var lastEmittedLen = 0
+
+                        body.byteStream().bufferedReader(Charsets.UTF_8).use { reader ->
+                            while (cont.isActive) {
+                                val line = reader.readLine() ?: break
+                                totalBytes += line.length.toLong() + 1L
+                                if (totalBytes > MAX_RESPONSE_BYTES) {
+                                    throw AiProviderException("Réponse Gemini trop volumineuse (> 4 Mo).", isTransient = false)
+                                }
+                                val trimmed = line.trim()
+                                if (trimmed.isEmpty()) continue
+                                if (!seenSse && (trimmed.startsWith("data:") || trimmed.startsWith("event:"))) {
+                                    seenSse = true
+                                }
+                                if (seenSse) {
+                                    if (!trimmed.startsWith("data:")) continue
+                                    val payload = trimmed.removePrefix("data:").trim()
+                                    if (payload == "[DONE]") break
+                                    val delta = parseStreamDelta(payload)
+                                    if (!delta.isNullOrEmpty()) {
+                                        acc.append(delta)
+                                        val now = System.currentTimeMillis()
+                                        if (lastEmittedLen == 0 || now - lastEmitAt >= STREAM_EMIT_INTERVAL_MS) {
+                                            onChunk?.invoke(acc.toString())
+                                            lastEmitAt = now
+                                            lastEmittedLen = acc.length
+                                        }
+                                    }
+                                } else {
+                                    fallbackJsonBuf.append(line).append('\n')
+                                }
+                            }
+                        }
+
+                        val finalText = if (seenSse) {
+                            val built = acc.toString().trim()
+                            if (built.isNotEmpty() && acc.length != lastEmittedLen) {
+                                onChunk?.invoke(built)
+                            }
+                            built.takeIf { it.isNotEmpty() }
+                        } else {
+                            val parsed = parseResponseText(fallbackJsonBuf.toString())
+                            if (!parsed.isNullOrBlank()) onChunk?.invoke(parsed)
+                            parsed
+                        } ?: throw AiProviderException("Réponse Gemini vide ou format inattendu.", isTransient = false)
+
+                        if (cont.isActive) cont.resume(finalText)
+                    } catch (e: Exception) {
+                        if (cont.isActive) cont.resumeWithException(e)
+                    }
+                }
+            }
+        })
+    }
+
+    private fun readCappedString(inp: java.io.InputStream): String {
+        val out = ByteArrayOutputStream()
+        inp.use { stream ->
+            val buf = ByteArray(16 * 1024)
+            var total = 0L
+            var read: Int
+            while (stream.read(buf).also { read = it } != -1) {
+                total += read
+                if (total > MAX_RESPONSE_BYTES) {
+                    throw AiProviderException("Réponse Gemini trop volumineuse (> 4 Mo).", isTransient = false)
+                }
+                out.write(buf, 0, read)
+            }
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
+
     companion object {
         const val DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
         private const val MAX_RESPONSE_BYTES = 4L * 1024L * 1024L
+        private const val STREAM_EMIT_INTERVAL_MS = 45L
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
 
         internal fun parseModels(rawJson: String): List<DiscoveredModel> = runCatching {
@@ -257,14 +368,41 @@ class GeminiNativeClient {
             }
         }.getOrDefault(emptyList())
 
-        internal fun parseResponseText(rawJson: String): String? = runCatching {
+        internal fun parseStreamDelta(rawJson: String): String? = runCatching {
             val candidates = JSONObject(rawJson).optJSONArray("candidates") ?: return@runCatching null
             if (candidates.length() == 0) return@runCatching null
             val parts = candidates.getJSONObject(0).optJSONObject("content")?.optJSONArray("parts")
                 ?: return@runCatching null
             val sb = StringBuilder()
             for (i in 0 until parts.length()) {
-                val txt = parts.optJSONObject(i)?.optString("text").orEmpty()
+                val part = parts.optJSONObject(i) ?: continue
+                if (part.optBoolean("thought", false)) continue
+                val txt = part.optString("text").orEmpty()
+                if (txt.isNotEmpty()) sb.append(txt)
+            }
+            sb.toString().takeIf { it.isNotEmpty() }
+        }.getOrNull()
+
+        internal fun parseResponseText(rawJson: String): String? = runCatching {
+            val trimmed = rawJson.trim()
+            if (trimmed.startsWith("[")) {
+                val arr = JSONArray(trimmed)
+                val sb = StringBuilder()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    parseStreamDelta(obj.toString())?.let { sb.append(it) }
+                }
+                return@runCatching sb.toString().trim().takeIf { it.isNotEmpty() }
+            }
+            val candidates = JSONObject(trimmed).optJSONArray("candidates") ?: return@runCatching null
+            if (candidates.length() == 0) return@runCatching null
+            val parts = candidates.getJSONObject(0).optJSONObject("content")?.optJSONArray("parts")
+                ?: return@runCatching null
+            val sb = StringBuilder()
+            for (i in 0 until parts.length()) {
+                val part = parts.optJSONObject(i) ?: continue
+                if (part.optBoolean("thought", false)) continue
+                val txt = part.optString("text").orEmpty()
                 if (txt.isNotBlank()) sb.append(txt)
             }
             sb.toString().trim().takeIf { it.isNotEmpty() }

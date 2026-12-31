@@ -73,7 +73,7 @@ object NearestMosqueClient {
     )
 
     private val http: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        AppHttpClients.newBuilder()
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(12, TimeUnit.SECONDS)
             .writeTimeout(8, TimeUnit.SECONDS)

@@ -129,25 +129,33 @@ class AudioPlayerController(private val context: Context) {
     private val _state = MutableStateFlow(AudioPlaybackState())
     val state: StateFlow<AudioPlaybackState> = _state.asStateFlow()
 
-    init {
-        connectController()
-    }
+    private var controllerFuture: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
+    private val pendingOnConnected = mutableListOf<() -> Unit>()
 
     private fun connectController(onConnected: (() -> Unit)? = null) {
-        if (controller != null) {
+        val existing = controller
+        if (existing != null) {
             onConnected?.invoke()
             return
         }
+        if (onConnected != null) pendingOnConnected.add(onConnected)
+        if (controllerFuture != null) return
         val token = SessionToken(context, ComponentName(context, QuranAudioService::class.java))
         val future = MediaController.Builder(context, token).buildAsync()
+        controllerFuture = future
         future.addListener({
             runCatching {
                 val c = future.get()
                 controller = c
+                controllerFuture = null
                 c.addListener(playerListener)
                 syncFromPlayer(c)
-                onConnected?.invoke()
+                val callbacks = pendingOnConnected.toList()
+                pendingOnConnected.clear()
+                callbacks.forEach { it.invoke() }
             }.onFailure {
+                controllerFuture = null
+                pendingOnConnected.clear()
                 _state.update { it.copy(errorMessage = "AUDIO_SERVICE_UNAVAILABLE") }
             }
         }, ContextCompat.getMainExecutor(context))
@@ -243,7 +251,7 @@ class AudioPlayerController(private val context: Context) {
                         }
                     }
                 }
-                delay(500L)
+                delay(1_000L)
             }
         }
     }
@@ -703,6 +711,9 @@ class AudioPlayerController(private val context: Context) {
     fun release() {
         progressJob?.cancel()
         sleepJob?.cancel()
+        pendingOnConnected.clear()
+        controllerFuture?.cancel(false)
+        controllerFuture = null
         controller?.release()
         controller = null
     }

@@ -1,5 +1,8 @@
 package com.example.domain
 
+import com.example.i18n.AppLanguage
+import com.example.i18n.convertDigits
+import com.example.i18n.pickLang
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -43,6 +46,7 @@ data class RamadanTrackerState(
     val taraweehDays: Set<Int> = emptySet(),
     val khatmJuzDone: Set<Int> = emptySet(),
     val nightChecklist: Map<Int, Set<String>> = emptyMap(),
+    val prepChecklist: Set<String> = emptySet(),
     val zakatFitrPeopleCount: Int = 1,
     val zakatFitrAmountPerPerson: Double = 7.0,
     val zakatFitrCurrency: String = "€",
@@ -76,7 +80,16 @@ data class RamadanMomentInfo(
     val lastThirdStartMillis: Long,
     val nextMilestoneKind: RamadanMilestoneKind,
     val nextMilestoneMillis: Long,
-)
+) {
+    val isNearRamadanWindow: Boolean
+        get() = isRamadanNow || daysUntilRamadan in 0..RamadanCalculator.RAMADAN_APPROACH_WINDOW_DAYS
+
+    val remainingMonthsEstimate: Int
+        get() = if (isRamadanNow) 0 else daysUntilRamadan.coerceAtLeast(0) / 30
+
+    val remainingDaysAfterMonths: Int
+        get() = if (isRamadanNow) 0 else daysUntilRamadan.coerceAtLeast(0) % 30
+}
 
 enum class RamadanMilestoneKind {
     IMSAK,
@@ -101,6 +114,9 @@ object RamadanStateCodec {
             }
         }
         root.put("nightChecklist", nightsObj)
+        if (state.prepChecklist.isNotEmpty()) {
+            root.put("prepChecklist", JSONArray(state.prepChecklist.filter { it.isNotBlank() }.sorted()))
+        }
         root.put("zakatFitrPeopleCount", state.zakatFitrPeopleCount.coerceIn(1, 50))
         root.put("zakatFitrAmountPerPerson", state.zakatFitrAmountPerPerson.coerceIn(0.0, 5000.0))
         root.put("zakatFitrCurrency", state.zakatFitrCurrency.ifBlank { "€" }.take(6))
@@ -133,6 +149,14 @@ object RamadanStateCodec {
                     if (items.isNotEmpty()) nights[n] = items
                 }
             }
+            val prepArr = root.optJSONArray("prepChecklist")
+            val prep = mutableSetOf<String>()
+            if (prepArr != null) {
+                for (i in 0 until prepArr.length()) {
+                    val s = prepArr.optString(i).trim()
+                    if (s.isNotEmpty()) prep.add(s)
+                }
+            }
             val amtRaw = root.optDouble("zakatFitrAmountPerPerson", 7.0)
             val safeAmt = if (amtRaw.isFinite() && amtRaw >= 0.0) amtRaw.coerceAtMost(5000.0) else 7.0
             RamadanTrackerState(
@@ -142,6 +166,7 @@ object RamadanStateCodec {
                 taraweehDays = taraweeh,
                 khatmJuzDone = khatm,
                 nightChecklist = nights,
+                prepChecklist = prep,
                 zakatFitrPeopleCount = root.optInt("zakatFitrPeopleCount", 1).coerceIn(1, 50),
                 zakatFitrAmountPerPerson = safeAmt,
                 zakatFitrCurrency = root.optString("zakatFitrCurrency", "€").ifBlank { "€" }.take(6),
@@ -343,6 +368,89 @@ object RamadanCalculator {
         )
     }
 
+    /** Threshold in days (~4 lunar/gregorian months) when Ramadan appears in Simple/Normal mode too. */
+    const val RAMADAN_APPROACH_WINDOW_DAYS = 120
+
+    fun isRamadanNearOrActive(
+        moment: RamadanMomentInfo,
+        thresholdDays: Int = RAMADAN_APPROACH_WINDOW_DAYS,
+    ): Boolean = moment.isRamadanNow || moment.daysUntilRamadan in 0..thresholdDays
+
+    /**
+     * Adaptive visibility rule:
+     * - Student mode ("student"): ALWAYS visible so the student can inspect, prepare & revise year-round.
+     * - Simple/Normal mode (!= "student"): visible ONLY when Ramadan is within ~3-4 months (<= 120 days) or active.
+     */
+    fun shouldShowRamadanModule(
+        homeMode: String,
+        moment: RamadanMomentInfo,
+        thresholdDays: Int = RAMADAN_APPROACH_WINDOW_DAYS,
+    ): Boolean = homeMode == "student" || isRamadanNearOrActive(moment, thresholdDays)
+
+    /**
+     * Whether the transversal "Spécial Ramadan" enrichments across the program are active:
+     * active whenever Ramadan is within the approach window (<= 4 months) or underway.
+     */
+    fun isRamadanSpecialSeason(
+        moment: RamadanMomentInfo,
+        thresholdDays: Int = RAMADAN_APPROACH_WINDOW_DAYS,
+    ): Boolean = isRamadanNearOrActive(moment, thresholdDays)
+
+    fun countdownToRamadanFraction(daysUntil: Int): Float =
+        ((355 - daysUntil.coerceIn(0, 355)) / 355f).coerceIn(0f, 1f)
+
+    fun formatRemainingUntilRamadan(
+        moment: RamadanMomentInfo,
+        lang: AppLanguage,
+        arabicDigits: Boolean,
+    ): String {
+        val raw = if (moment.isRamadanNow) {
+            val remDays = (30 - moment.currentRamadanDay).coerceAtLeast(0)
+            pickLang(
+                lang,
+                "اليوم ${moment.currentRamadanDay}/30 من رمضان · متبقٍ $remDays يومًا",
+                "Jour ${moment.currentRamadanDay}/30 · Encore $remDays j avant l'Aïd",
+                "Day ${moment.currentRamadanDay}/30 · $remDays d left until Eid",
+                "Día ${moment.currentRamadanDay}/30 · Quedan $remDays d para el Eid",
+            )
+        } else {
+            val total = moment.daysUntilRamadan.coerceAtLeast(0)
+            val m = total / 30
+            val d = total % 30
+            when {
+                m >= 1 && d > 0 -> pickLang(
+                    lang,
+                    "متبقٍ $m شهر و$d يومًا (≈ $total يومًا)",
+                    "Dans $m mois et $d j (≈ $total jours)",
+                    "In $m mo & $d d (~$total days)",
+                    "Faltan $m meses y $d d (~$total días)",
+                )
+                m >= 1 -> pickLang(
+                    lang,
+                    "متبقٍ $m شهر بالضبط (≈ $total يومًا)",
+                    "Dans $m mois environ ($total jours)",
+                    "In ~$m months ($total days)",
+                    "En ~$m meses ($total días)",
+                )
+                total == 0 -> pickLang(
+                    lang,
+                    "يبدأ رمضان قريبًا بإذن الله",
+                    "Ramadan commence très bientôt",
+                    "Ramadan starts very soon",
+                    "Ramadán comienza muy pronto",
+                )
+                else -> pickLang(
+                    lang,
+                    "متبقٍ $total يومًا على رمضان",
+                    "Dans $total jours avant Ramadan",
+                    "In $total days until Ramadan",
+                    "Faltan $total días para Ramadán",
+                )
+            }
+        }
+        return convertDigits(raw, arabicDigits)
+    }
+
     /** Ensure state belongs to the target Ramadan year; preserves currency/people/amount settings on new year. */
     fun ensureYear(state: RamadanTrackerState, targetYear: Int): RamadanTrackerState {
         if (state.hijriYear == 0 || state.hijriYear == targetYear) {
@@ -355,6 +463,7 @@ object RamadanCalculator {
             taraweehDays = emptySet(),
             khatmJuzDone = emptySet(),
             nightChecklist = emptyMap(),
+            prepChecklist = emptySet(),
             zakatFitrPaid = false,
         )
     }

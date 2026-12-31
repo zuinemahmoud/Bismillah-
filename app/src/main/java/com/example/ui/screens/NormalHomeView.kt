@@ -538,7 +538,7 @@ fun NormalHomeView(
             )
         }
 
-        // 1c. RAMADAN & HAJJ/OMRA QUICK ACCESS CARDS
+        // 1c. RAMADAN (shown in Simple mode only within 3-4 months or active) & HAJJ/OMRA QUICK ACCESS CARDS
         item {
             com.example.ui.components.SeasonalModulesRow(
                 prayerTimes = prayerTimes,
@@ -549,7 +549,32 @@ fun NormalHomeView(
                 useArabicIndic = arabicDigits,
                 onOpenRamadan = { onNavigateRoute("ramadan") },
                 onOpenHajjUmrah = { onNavigateRoute("hajj_umrah") },
+                homeMode = settings.homeMode,
             )
+        }
+
+        // 1d. SPÉCIAL RAMADAN BANNER (Simple mode: ONLY when Ramadan is within ~3-4 months or active)
+        item {
+            val ramadanMoment = remember(prayerTimes, nowMs / 60_000L, activeLoc.timeZoneId, settings.hijriOffsetDays) {
+                com.example.domain.RamadanCalculator.computeMoment(
+                    prayerTimes = prayerTimes,
+                    nowMs = nowMs,
+                    timeZoneId = activeLoc.timeZoneId,
+                    hijriOffsetDays = settings.hijriOffsetDays,
+                )
+            }
+            if (com.example.domain.RamadanCalculator.shouldShowRamadanModule(settings.homeMode, ramadanMoment) &&
+                com.example.domain.RamadanCalculator.isRamadanSpecialSeason(ramadanMoment)
+            ) {
+                com.example.ui.components.SpecialRamadanBanner(
+                    ramadanMoment = ramadanMoment,
+                    lang = lang,
+                    useArabicIndic = arabicDigits,
+                    onOpenRamadan = { onNavigateRoute("ramadan") },
+                    onOpenRamadanGuide = { onNavigateRoute("ramadan_guide") },
+                    onOpenLearning = { onNavigateRoute("learning") },
+                )
+            }
         }
 
         // 2. CENTER: VERIFIED RANDOM CONTENT (Hadith, Hijri-linked Sîra, Short Stories)

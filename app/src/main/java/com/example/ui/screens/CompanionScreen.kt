@@ -297,6 +297,44 @@ fun CompanionScreen(
             }
         }
 
+        // ---- 1b. SPÉCIAL RAMADAN (quand actif ou proche 3-4 mois) ----
+        item {
+            val activeLoc = remember(settings.selectedCityId, settings.useCustomLocation, settings.customTimeZoneId) {
+                com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(settings)
+            }
+            val nowMs = remember { System.currentTimeMillis() }
+            val effectiveTimes = prayerTimes ?: DailyPrayerTimes(
+                imsakMillis = nowMs,
+                fajrMillis = nowMs,
+                sunriseMillis = nowMs,
+                dhuhrMillis = nowMs,
+                asrMillis = nowMs,
+                maghribMillis = nowMs,
+                ishaMillis = nowMs,
+                iftarMillis = nowMs,
+                timeZoneId = activeLoc.timeZoneId,
+                method = com.example.domain.PrayerMethod.MWL,
+            )
+            val ramadanMoment = remember(effectiveTimes, settings.hijriOffsetDays, activeLoc.timeZoneId) {
+                com.example.domain.RamadanCalculator.computeMoment(
+                    prayerTimes = effectiveTimes,
+                    nowMs = nowMs,
+                    timeZoneId = activeLoc.timeZoneId,
+                    hijriOffsetDays = settings.hijriOffsetDays,
+                )
+            }
+            if (com.example.domain.RamadanCalculator.isRamadanSpecialSeason(ramadanMoment)) {
+                com.example.ui.components.SpecialRamadanBanner(
+                    ramadanMoment = ramadanMoment,
+                    lang = lang,
+                    useArabicIndic = settings.useArabicIndicNumerals,
+                    onOpenRamadan = { onNavigateRoute("ramadan") },
+                    onOpenRamadanGuide = { onNavigateRoute("ramadan_guide") },
+                    onOpenLearning = { onNavigateRoute("learning") },
+                )
+            }
+        }
+
         // ---- 2. CARTE AUTONOME DU MOMENT PRÉSENT (Instant Prophétique) ----
         item {
             Surface(

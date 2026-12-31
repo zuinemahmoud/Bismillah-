@@ -1,5 +1,6 @@
 package com.example.data.catalog
 
+import com.example.data.remote.AppHttpClients
 import com.example.i18n.AppLanguage
 import com.example.i18n.pickLang
 import kotlinx.coroutines.Dispatchers
@@ -64,7 +65,7 @@ object IslamicRadioCatalog {
     const val MAX_CATALOG_BYTES = 1_024 * 1024 // 1 MB safety limit against oversized responses
 
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        AppHttpClients.newBuilder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(12, TimeUnit.SECONDS)
             .followRedirects(false)

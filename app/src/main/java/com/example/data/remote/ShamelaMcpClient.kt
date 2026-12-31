@@ -44,7 +44,7 @@ data class ShamelaPage(
 
 class ShamelaMcpClient(
     private val endpoint: String = OFFICIAL_MCP_ENDPOINT,
-    private val httpClient: OkHttpClient = OkHttpClient.Builder()
+    private val httpClient: OkHttpClient = AppHttpClients.newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
         .build()

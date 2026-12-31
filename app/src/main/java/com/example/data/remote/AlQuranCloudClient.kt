@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit
  * Every downloaded Surah is verified against the canonical ayah count in QuranCatalog.
  */
 class AlQuranCloudClient(
-    private val httpClient: OkHttpClient = OkHttpClient.Builder()
+    private val httpClient: OkHttpClient = AppHttpClients.newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
         .build()

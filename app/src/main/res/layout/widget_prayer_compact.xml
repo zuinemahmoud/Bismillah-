@@ -73,6 +73,7 @@
         android:layout_height="match_parent"
         android:orientation="horizontal"
         android:gravity="center_vertical"
+        android:baselineAligned="false"
         android:padding="10dp">
 
         <!-- Main Prayer + Countdown + Elapsed Progress Bar -->
@@ -81,6 +82,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical"
+            android:paddingStart="0dp"
             android:paddingEnd="8dp">
 
             <LinearLayout

@@ -1,21 +1,32 @@
-name: Build Bismillah APK
+name: Build & Release Bismillah Android
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
   workflow_dispatch:
+    inputs:
+      version_code:
+        description: 'Version code optionnel (défaut: github.run_number)'
+        required: false
+        default: ''
+      version_name:
+        description: 'Version name optionnelle (défaut: 1.0.<run_number>)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
 
 concurrency:
-  group: build-apk-${{ github.ref }}
+  group: build-release-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build-apk:
+  build-release:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
@@ -91,57 +102,82 @@ jobs:
           mkdir -p "$SDK_ROOT"
           echo "Using SDK_ROOT=$SDK_ROOT"
 
-          SDKMANAGER=""
-          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
-            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
-          else
-            FOUND="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
-            if [ -n "$FOUND" ] && [ -x "$FOUND" ]; then
-              SDKMANAGER="$FOUND"
-            elif command -v sdkmanager >/dev/null 2>&1; then
-              SDKMANAGER="$(command -v sdkmanager)"
+          locate_sdkmanager() {
+            if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+              printf '%s\n' "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+              return 0
             fi
-          fi
+            local found
+            found="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
+            if [ -n "$found" ] && [ -x "$found" ]; then
+              printf '%s\n' "$found"
+              return 0
+            fi
+            if command -v sdkmanager >/dev/null 2>&1; then
+              command -v sdkmanager
+              return 0
+            fi
+            return 1
+          }
 
-          if [ -z "$SDKMANAGER" ]; then
-            echo "sdkmanager not found; downloading official Android commandlinetools..."
-            TMP_ZIP="/tmp/commandlinetools-linux.zip"
-            TMP_DIR="/tmp/cmdline-tools-extract"
-            rm -rf "$TMP_ZIP" "$TMP_DIR"
-            mkdir -p "$TMP_DIR" "$SDK_ROOT/cmdline-tools"
-            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o "$TMP_ZIP"
-            unzip -q "$TMP_ZIP" -d "$TMP_DIR"
+          install_fresh_cmdline_tools() {
+            echo "Installing official Android commandlinetools..."
+            local tmp_zip="/tmp/commandlinetools-linux.zip"
+            local tmp_dir="/tmp/cmdline-tools-extract"
+            rm -rf "$tmp_zip" "$tmp_dir"
+            mkdir -p "$tmp_dir" "$SDK_ROOT/cmdline-tools"
+            if ! curl -fsSL --retry 4 --retry-delay 3 \
+              "https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip" -o "$tmp_zip"; then
+              curl -fsSL --retry 4 --retry-delay 3 \
+                "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o "$tmp_zip"
+            fi
+            unzip -q "$tmp_zip" -d "$tmp_dir"
             rm -rf "$SDK_ROOT/cmdline-tools/latest"
-            mv "$TMP_DIR/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
+            mv "$tmp_dir/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
             chmod +x "$SDK_ROOT/cmdline-tools/latest/bin/"*
-            rm -rf "$TMP_ZIP" "$TMP_DIR"
+            rm -rf "$tmp_zip" "$tmp_dir"
+          }
+
+          SDKMANAGER="$(locate_sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            install_fresh_cmdline_tools
             SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           fi
-
           [ -x "$SDKMANAGER" ] || { echo "::error::Android sdkmanager could not be located or installed."; exit 1; }
+
+          SDK_LIST_FILE="$(mktemp)"
+          trap 'rm -f "$SDK_LIST_FILE"' EXIT
+
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
+          set -o pipefail
+
+          if ! "$SDKMANAGER" --sdk_root="$SDK_ROOT" --list > "$SDK_LIST_FILE" 2>&1 || \
+             ! grep -qE 'platforms;android-37(\.0)?\b' "$SDK_LIST_FILE"; then
+            echo "::warning::Pre-installed sdkmanager did not list API 37; refreshing commandlinetools..."
+            install_fresh_cmdline_tools
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+            set +o pipefail
+            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null
+            set -o pipefail
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" --list > "$SDK_LIST_FILE"
+          fi
 
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
 
-          set +o pipefail
-          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null
-          set -o pipefail
-
-          SDK_LIST_FILE="$(mktemp)"
-          trap 'rm -f "$SDK_LIST_FILE"' EXIT
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --list > "$SDK_LIST_FILE" 2>/dev/null || true
-
           PLATFORM_PKG=""
           for candidate in "platforms;android-37.0" "platforms;android-37"; do
-            if [ -d "$SDK_ROOT/platforms/${candidate#platforms;}" ] || grep -qF "$candidate" "$SDK_LIST_FILE"; then
+            if [ -d "$SDK_ROOT/platforms/${candidate#platforms;}" ] || grep -qE "${candidate}\b" "$SDK_LIST_FILE"; then
               PLATFORM_PKG="$candidate"
               break
             fi
           done
           if [ -z "$PLATFORM_PKG" ]; then
             echo "::error::Android API 37 platform package is not available."
+            tail -n 40 "$SDK_LIST_FILE" || true
             exit 1
           fi
 
@@ -166,7 +202,7 @@ jobs:
           chmod +x gradlew
           WRAPPER_VERSION_OUT="$(./gradlew --version)"
           echo "$WRAPPER_VERSION_OUT"
-          if ! printf '%s\n' "$WRAPPER_VERSION_OUT" | grep -qE '^Gradle 9\.3\.1$'; then
+          if ! printf '%s\n' "$WRAPPER_VERSION_OUT" | grep -qE '^Gradle 9\.3\.1[[:space:]]*$'; then
             echo "::error::Expected Gradle 9.3.1."
             exit 1
           fi
@@ -183,39 +219,85 @@ jobs:
             echo "Using existing debug.keystore."
           fi
 
+      - name: Configure Release Signing Keystore
+        id: release_signing
+        env:
+          SECRET_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          SECRET_STORE_PASS: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          SECRET_KEY_PASS: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          RELEASE_JKS="${RUNNER_TEMP}/release-upload.jks"
+          rm -f "$RELEASE_JKS"
+
+          if [ -n "$SECRET_KEYSTORE_B64" ] && [ -n "$SECRET_STORE_PASS" ] && [ -n "$SECRET_KEY_PASS" ]; then
+            echo "::add-mask::$SECRET_STORE_PASS"
+            echo "::add-mask::$SECRET_KEY_PASS"
+            printf '%s' "$SECRET_KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > "$RELEASE_JKS"
+
+            if ! keytool -list -keystore "$RELEASE_JKS" -storepass "$SECRET_STORE_PASS" -alias upload >/dev/null 2>&1; then
+              echo "::error::The RELEASE_KEYSTORE_BASE64 secret must contain keyAlias 'upload' (required by app/build.gradle.kts)."
+              rm -f "$RELEASE_JKS"
+              exit 1
+            fi
+
+            echo "KEYSTORE_PATH=$RELEASE_JKS" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=$SECRET_STORE_PASS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$SECRET_KEY_PASS" >> "$GITHUB_ENV"
+            echo "signing_mode=secret" >> "$GITHUB_OUTPUT"
+            echo "Configured persistent Release keystore from GitHub Secrets (alias 'upload' verified)."
+          else
+            echo "::warning::GitHub Secrets RELEASE_KEYSTORE_BASE64 / RELEASE_STORE_PASSWORD / RELEASE_KEY_PASSWORD ne sont pas définis ; génération d'un keystore Release CI éphémère (alias 'upload')."
+            CI_PASS="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
+            echo "::add-mask::$CI_PASS"
+            keytool -genkeypair -keystore "$RELEASE_JKS" \
+              -storetype PKCS12 \
+              -storepass "$CI_PASS" -alias upload -keypass "$CI_PASS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Bismillah CI Release,O=Bismillah,C=FR" >/dev/null 2>&1
+
+            echo "KEYSTORE_PATH=$RELEASE_JKS" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=$CI_PASS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$CI_PASS" >> "$GITHUB_ENV"
+            echo "signing_mode=ephemeral_ci" >> "$GITHUB_OUTPUT"
+            echo "Generated ephemeral Release keystore for CI (alias 'upload')."
+          fi
+
       - name: Cache Robolectric Android SDK dependencies (~/.m2)
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/org/robolectric
-          key: ${{ runner.os }}-robolectric-sdk-v1-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: ${{ runner.os }}-robolectric-sdks-v2-${{ hashFiles('gradle/libs.versions.toml') }}
           restore-keys: |
-            ${{ runner.os }}-robolectric-sdk-v1-
+            ${{ runner.os }}-robolectric-sdks-v2-
 
-      - name: Pre-fetch & verify Robolectric Android 16 SDK (API 36)
+      - name: Pre-fetch & verify Robolectric Android SDKs (API 34, 35, 36)
         shell: bash
         run: |
           set -euo pipefail
 
-          ROBO_SDK_COORD="16-robolectric-13921718-i7"
-          M2_DIR="${HOME}/.m2/repository/org/robolectric/android-all-instrumented/${ROBO_SDK_COORD}"
-          PRIMARY_BASE="https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented/${ROBO_SDK_COORD}"
-          FALLBACK_BASE="https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/${ROBO_SDK_COORD}"
-          mkdir -p "$M2_DIR"
+          ROBO_COORDS=(
+            "14-robolectric-10818077-i7"
+            "15-robolectric-13954326-i7"
+            "16-robolectric-13921718-i7"
+          )
 
           download_with_retry() {
-            local rel="$1"
-            local dest="$2"
+            local primary_url="$1"
+            local fallback_url="$2"
+            local dest="$3"
             local tmp="${dest}.tmp"
             rm -f "$tmp"
             if curl -fsSL --retry 6 --retry-delay 5 --retry-all-errors --connect-timeout 20 --max-time 300 \
-              -A "Bismillah-CI-Gradle/1.0" "${PRIMARY_BASE}/${rel}" -o "$tmp"; then
+              -A "Bismillah-CI-Gradle/1.0" "$primary_url" -o "$tmp"; then
               mv "$tmp" "$dest"
               return 0
             fi
-            echo "::warning::Primary Maven Central fetch failed for ${rel}; trying fallback mirror..."
+            echo "::warning::Primary Maven Central fetch failed for ${primary_url}; trying fallback mirror..."
             rm -f "$tmp"
             curl -fsSL --retry 6 --retry-delay 5 --retry-all-errors --connect-timeout 20 --max-time 300 \
-              -A "Bismillah-CI-Gradle/1.0" "${FALLBACK_BASE}/${rel}" -o "$tmp"
+              -A "Bismillah-CI-Gradle/1.0" "$fallback_url" -o "$tmp"
             mv "$tmp" "$dest"
           }
 
@@ -229,27 +311,34 @@ jobs:
             [ -n "$expected" ] && [ "$expected" = "$actual" ]
           }
 
-          for ext in pom jar; do
-            ART="android-all-instrumented-${ROBO_SDK_COORD}.${ext}"
-            LOCAL_ART="${M2_DIR}/${ART}"
-            LOCAL_SHA="${LOCAL_ART}.sha512"
+          for COORD in "${ROBO_COORDS[@]}"; do
+            M2_DIR="${HOME}/.m2/repository/org/robolectric/android-all-instrumented/${COORD}"
+            PRIMARY_BASE="https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented/${COORD}"
+            FALLBACK_BASE="https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/${COORD}"
+            mkdir -p "$M2_DIR"
 
-            if verify_sha512 "$LOCAL_ART"; then
-              echo "Cached & SHA-512 verified: ${ART}"
-              continue
-            fi
+            for ext in pom jar; do
+              ART="android-all-instrumented-${COORD}.${ext}"
+              LOCAL_ART="${M2_DIR}/${ART}"
+              LOCAL_SHA="${LOCAL_ART}.sha512"
 
-            echo "Fetching ${ART} + SHA-512 from Apache Maven Central..."
-            rm -f "$LOCAL_ART" "$LOCAL_SHA"
-            download_with_retry "${ART}.sha512" "$LOCAL_SHA"
-            download_with_retry "${ART}" "$LOCAL_ART"
+              if verify_sha512 "$LOCAL_ART"; then
+                echo "Cached & SHA-512 verified: ${ART}"
+                continue
+              fi
 
-            if ! verify_sha512 "$LOCAL_ART"; then
-              echo "::error::SHA-512 verification failed for ${ART}; purging corrupt file."
+              echo "Fetching ${ART} + SHA-512 from Apache Maven Central..."
               rm -f "$LOCAL_ART" "$LOCAL_SHA"
-              exit 1
-            fi
-            echo "Verified ${ART} ($(du -h "$LOCAL_ART" | cut -f1))."
+              download_with_retry "${PRIMARY_BASE}/${ART}.sha512" "${FALLBACK_BASE}/${ART}.sha512" "$LOCAL_SHA"
+              download_with_retry "${PRIMARY_BASE}/${ART}" "${FALLBACK_BASE}/${ART}" "$LOCAL_ART"
+
+              if ! verify_sha512 "$LOCAL_ART"; then
+                echo "::error::SHA-512 verification failed for ${ART}; purging corrupt file."
+                rm -f "$LOCAL_ART" "$LOCAL_SHA"
+                exit 1
+              fi
+              echo "Verified ${ART} ($(du -h "$LOCAL_ART" | cut -f1))."
+            done
           done
 
       - name: Verify & restore bundled Quran corpora (114 surahs / 6236 ayahs)
@@ -258,17 +347,19 @@ jobs:
           set -euo pipefail
           python3 scripts/ensure_quran_assets.py
 
-      - name: Verify Kotlin compilation
+      - name: Verify Kotlin compilation (Debug & Release)
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew :app:compileDebugKotlin --no-daemon --stacktrace
+          ./gradlew :app:compileDebugKotlin :app:compileReleaseKotlin \
+            --no-daemon -Dorg.gradle.workers.max=2 --stacktrace
 
-      - name: Run unit & Robolectric tests (API 36 on JDK 21)
+      - name: Run unit & Robolectric tests (API 34, 35, 36 on JDK 21)
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace \
+          ./gradlew :app:testDebugUnitTest \
+            --no-daemon -Dorg.gradle.workers.max=2 --stacktrace \
             -Drobolectric.dependency.repo.id=mavenCentral \
             -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2 \
             -Dmaven.repo.local="${HOME}/.m2/repository"
@@ -288,7 +379,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew :app:lintDebug --no-daemon
+          ./gradlew :app:lintDebug --no-daemon -Dorg.gradle.workers.max=2
 
       - name: Upload Android Lint report on failure
         if: failure()
@@ -301,41 +392,66 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
-      - name: Build Debug APK
+      - name: Build Signed Release APK & Release AAB
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+          RAW_CODE="${{ inputs.version_code }}"
+          RAW_NAME="${{ inputs.version_name }}"
+          VERSION_CODE="${RAW_CODE:-${GITHUB_RUN_NUMBER}}"
+          VERSION_NAME="${RAW_NAME:-1.0.${GITHUB_RUN_NUMBER}}"
+          echo "Building Release with versionCode=${VERSION_CODE}, versionName=${VERSION_NAME}"
+          ./gradlew :app:assembleRelease :app:bundleRelease \
+            --no-daemon -Dorg.gradle.workers.max=2 --stacktrace \
+            -PversionCode="${VERSION_CODE}" \
+            -PversionName="${VERSION_NAME}"
 
-      - name: Validate APK integrity, package ID, label, and SHA-256
-        id: validate_apk
+      - name: Validate Release APK & AAB integrity, assets, signing, and SHA-256
+        id: validate_release
+        env:
+          SIGNING_MODE: ${{ steps.release_signing.outputs.signing_mode }}
         shell: bash
         run: |
           set -euo pipefail
-          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
-          SHA_FILE="app/build/outputs/apk/debug/app-debug.apk.sha256"
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          APK_SHA_FILE="app/build/outputs/apk/release/app-release.apk.sha256"
+          AAB_PATH="app/build/outputs/bundle/release/app-release.aab"
+          AAB_SHA_FILE="app/build/outputs/bundle/release/app-release.aab.sha256"
           EXPECTED_PKG="com.aistudio.rafiqislam.kqmwzp"
 
-          [ -f "$APK_PATH" ] && [ -s "$APK_PATH" ] || { echo "::error::APK missing or empty: $APK_PATH"; exit 1; }
+          [ -f "$APK_PATH" ] && [ -s "$APK_PATH" ] || { echo "::error::Release APK missing or empty: $APK_PATH"; exit 1; }
+          [ -f "$AAB_PATH" ] && [ -s "$AAB_PATH" ] || { echo "::error::Release AAB missing or empty: $AAB_PATH"; exit 1; }
+
           unzip -t "$APK_PATH" > /dev/null
+          unzip -t "$AAB_PATH" > /dev/null
+
           python3 -c '
           import sys, zipfile
-          with zipfile.ZipFile(sys.argv[1]) as zf:
-              names = set(zf.namelist())
+          apk_path, aab_path = sys.argv[1], sys.argv[2]
           required = ["quran_hafs", "quran_warsh", "quran_fr_hamidullah", "quran_en_sahih"]
+          with zipfile.ZipFile(apk_path) as zf:
+              apk_names = set(zf.namelist())
+          with zipfile.ZipFile(aab_path) as zf:
+              aab_names = set(zf.namelist())
           for base in required:
-              candidates = [f"assets/{base}.json", f"assets/{base}.json.gz"]
-              match = next((c for c in candidates if c in names), None)
-              assert match, f"Missing Quran corpus in APK: {candidates}"
-              print("APK Quran asset verified:", match)
-          ' "$APK_PATH"
+              apk_match = next((f"assets/{base}{ext}" for ext in (".json", ".json.gz") if f"assets/{base}{ext}" in apk_names), None)
+              assert apk_match, f"Missing Quran corpus in Release APK: {base}"
+              aab_match = next((f"base/assets/{base}{ext}" for ext in (".json", ".json.gz") if f"base/assets/{base}{ext}" in aab_names), None)
+              assert aab_match, f"Missing Quran corpus in Release AAB: {base}"
+              print(f"Verified Quran asset: {apk_match} & {aab_match}")
+          ' "$APK_PATH" "$AAB_PATH"
 
           AAPT2="$(find "${ANDROID_SDK_ROOT}/build-tools" -name aapt2 2>/dev/null | sort -V | tail -n 1 || true)"
           [ -x "$AAPT2" ] || { echo "::error::aapt2 not found"; exit 1; }
           APKSIGNER="$(find "${ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
           [ -x "$APKSIGNER" ] || { echo "::error::apksigner not found"; exit 1; }
+
+          echo "=== Verifying Release APK Signature ==="
           CERTS_OUT="$("$APKSIGNER" verify --print-certs "$APK_PATH")"
           printf '%s\n' "$CERTS_OUT" | sed -n '1,6p'
+
+          echo "=== Verifying Release AAB Signature ==="
+          jarsigner -verify "$AAB_PATH"
 
           BADGING_FULL="$("$AAPT2" dump badging "$APK_PATH")"
           printf '%s\n' "$BADGING_FULL" | sed -n '1,10p'
@@ -345,96 +461,160 @@ jobs:
             exit 1
           fi
 
+          VERSION_CODE="$(printf '%s\n' "$BADGING_FULL" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" | sed -n '1p')"
+          VERSION_NAME="$(printf '%s\n' "$BADGING_FULL" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | sed -n '1p')"
           APP_LABEL="$(printf '%s\n' "$BADGING_FULL" | sed -n "s/^application-label:'\([^']*\)'.*/\1/p" | sed -n '1p')"
+
           APK_SIZE_BYTES="$(stat -c%s "$APK_PATH")"
           APK_SIZE_HUMAN="$(du -h "$APK_PATH" | cut -f1)"
           APK_SHA256="$(sha256sum "$APK_PATH" | awk '{print $1}')"
-          printf '%s  app-debug.apk\n' "$APK_SHA256" > "$SHA_FILE"
+          printf '%s  app-release.apk\n' "$APK_SHA256" > "$APK_SHA_FILE"
+
+          AAB_SIZE_BYTES="$(stat -c%s "$AAB_PATH")"
+          AAB_SIZE_HUMAN="$(du -h "$AAB_PATH" | cut -f1)"
+          AAB_SHA256="$(sha256sum "$AAB_PATH" | awk '{print $1}')"
+          printf '%s  app-release.aab\n' "$AAB_SHA256" > "$AAB_SHA_FILE"
+
           SHORT_SHA="${GITHUB_SHA::7}"
 
           echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
-          echo "sha_file=$SHA_FILE" >> "$GITHUB_OUTPUT"
+          echo "apk_sha_file=$APK_SHA_FILE" >> "$GITHUB_OUTPUT"
+          echo "aab_path=$AAB_PATH" >> "$GITHUB_OUTPUT"
+          echo "aab_sha_file=$AAB_SHA_FILE" >> "$GITHUB_OUTPUT"
           echo "apk_label=$APP_LABEL" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "apk_size=$APK_SIZE_HUMAN ($APK_SIZE_BYTES bytes)" >> "$GITHUB_OUTPUT"
+          echo "aab_size=$AAB_SIZE_HUMAN ($AAB_SIZE_BYTES bytes)" >> "$GITHUB_OUTPUT"
           echo "apk_sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
+          echo "aab_sha256=$AAB_SHA256" >> "$GITHUB_OUTPUT"
           echo "apk_package=$ACTUAL_PKG" >> "$GITHUB_OUTPUT"
           echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
 
+          SIGNING_DESC="Secret GitHub permanent (\`upload\`)"
+          if [ "$SIGNING_MODE" != "secret" ]; then
+            SIGNING_DESC="Clé CI éphémère (ajoutez \`RELEASE_KEYSTORE_BASE64\`, \`RELEASE_STORE_PASSWORD\`, \`RELEASE_KEY_PASSWORD\` dans Repository Secrets pour une signature permanente)"
+          fi
+
           {
-            echo "## Bismillah — بسم الله · Debug APK Build Summary"
+            echo "## Bismillah — بسم الله · Release Build Summary"
             echo ""
             echo "| Field | Value |"
             echo "| :--- | :--- |"
-            echo "| Status | **Success (validated)** |"
+            echo "| Status | **Release Success (R8 minified + signed + validated)** |"
             echo "| App Label | \`$APP_LABEL\` |"
             echo "| Package ID | \`$ACTUAL_PKG\` |"
+            echo "| Version | \`$VERSION_NAME\` (\`versionCode=$VERSION_CODE\`) |"
+            echo "| Signing | $SIGNING_DESC |"
             echo "| Commit | \`$GITHUB_SHA\` |"
-            echo "| Size | \`$APK_SIZE_HUMAN\` ($APK_SIZE_BYTES bytes) |"
-            echo "| SHA-256 | \`$APK_SHA256\` |"
-            echo "| Artifact | \`bismillah-debug-apk\` (30 days retention) |"
-            echo "| Release Download | \`https://github.com/${GITHUB_REPOSITORY}/releases/download/latest/app-debug.apk\` |"
+            echo "| Release APK | \`$APK_SIZE_HUMAN\` ($APK_SIZE_BYTES bytes) · SHA-256: \`$APK_SHA256\` |"
+            echo "| Release AAB | \`$AAB_SIZE_HUMAN\` ($AAB_SIZE_BYTES bytes) · SHA-256: \`$AAB_SHA256\` |"
+            echo "| Artifacts | \`bismillah-release-apk\` & \`bismillah-release-aab\` (30 days retention) |"
+            echo "| Direct APK | \`https://github.com/${GITHUB_REPOSITORY}/releases/download/latest/app-release.apk\` |"
+            echo "| Direct AAB | \`https://github.com/${GITHUB_REPOSITORY}/releases/download/latest/app-release.aab\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
-          echo "APK validated: $APP_LABEL ($ACTUAL_PKG) | $APK_SIZE_HUMAN | SHA-256: $APK_SHA256"
+          echo "Release validated: $APP_LABEL ($ACTUAL_PKG) v$VERSION_NAME ($VERSION_CODE) | APK=$APK_SIZE_HUMAN | AAB=$AAB_SIZE_HUMAN"
 
-      - name: Upload APK & SHA-256 Artifact
+      - name: Upload Release APK & SHA-256 Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: bismillah-debug-apk
+          name: bismillah-release-apk
           path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/debug/app-debug.apk.sha256
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/release/app-release.apk.sha256
           retention-days: 30
           if-no-files-found: error
 
-      - name: Publish Durable GitHub Release (latest + commit archive)
-        if: github.ref == 'refs/heads/main'
+      - name: Upload Release AAB & SHA-256 Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bismillah-release-aab
+          path: |
+            app/build/outputs/bundle/release/app-release.aab
+            app/build/outputs/bundle/release/app-release.aab.sha256
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload R8/ProGuard Mapping
+        uses: actions/upload-artifact@v4
+        with:
+          name: bismillah-release-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Publish GitHub Release (latest + commit archive)
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
         env:
           GH_TOKEN: ${{ github.token }}
-          APK_PATH: ${{ steps.validate_apk.outputs.apk_path }}
-          SHA_FILE: ${{ steps.validate_apk.outputs.sha_file }}
-          APK_SHA256: ${{ steps.validate_apk.outputs.apk_sha256 }}
-          APK_SIZE: ${{ steps.validate_apk.outputs.apk_size }}
-          APK_PKG: ${{ steps.validate_apk.outputs.apk_package }}
-          SHORT_SHA: ${{ steps.validate_apk.outputs.short_sha }}
+          APK_PATH: ${{ steps.validate_release.outputs.apk_path }}
+          APK_SHA_FILE: ${{ steps.validate_release.outputs.apk_sha_file }}
+          AAB_PATH: ${{ steps.validate_release.outputs.aab_path }}
+          AAB_SHA_FILE: ${{ steps.validate_release.outputs.aab_sha_file }}
+          APK_SHA256: ${{ steps.validate_release.outputs.apk_sha256 }}
+          AAB_SHA256: ${{ steps.validate_release.outputs.aab_sha256 }}
+          APK_SIZE: ${{ steps.validate_release.outputs.apk_size }}
+          AAB_SIZE: ${{ steps.validate_release.outputs.aab_size }}
+          APK_PKG: ${{ steps.validate_release.outputs.apk_package }}
+          VERSION_NAME: ${{ steps.validate_release.outputs.version_name }}
+          VERSION_CODE: ${{ steps.validate_release.outputs.version_code }}
+          SHORT_SHA: ${{ steps.validate_release.outputs.short_sha }}
+          SIGNING_MODE: ${{ steps.release_signing.outputs.signing_mode }}
         shell: bash
         run: |
           set -euo pipefail
+          SIGNING_LABEL="Clé de release permanente (GitHub Secrets)"
+          if [ "$SIGNING_MODE" != "secret" ]; then
+            SIGNING_LABEL="Clé CI éphémère (configurez RELEASE_KEYSTORE_BASE64, RELEASE_STORE_PASSWORD, RELEASE_KEY_PASSWORD pour des mises à jour sans réinstallation)"
+          fi
+
           NOTES_FILE="$(mktemp)"
           trap 'rm -f "$NOTES_FILE"' EXIT
           cat > "$NOTES_FILE" <<EOF
-          # BISMILLAH — بسم الله (Build ${SHORT_SHA})
+          # BISMILLAH — بسم الله · Release v${VERSION_NAME} (${SHORT_SHA})
 
+          - **Version :** \`${VERSION_NAME}\` (\`versionCode=${VERSION_CODE}\`)
           - **Commit :** \`${GITHUB_SHA}\`
-          - **Package ID :** \`${APK_PKG}\` (compatibilité préservée)
-          - **Taille :** ${APK_SIZE}
-          - **SHA-256 :** \`${APK_SHA256}\`
-          - **JDK CI :** Temurin 21 / Gradle 9.3.1 / AGP 9.1.1 / Robolectric 4.16.1
-          - **Lien direct APK :** https://github.com/${GITHUB_REPOSITORY}/releases/download/latest/app-debug.apk
-          - **Vérification :** \`sha256sum -c app-debug.apk.sha256\`
+          - **Package ID :** \`${APK_PKG}\`
+          - **Type de build :** Android **Release** (R8 activé, ressources optimisées)
+          - **Signature :** ${SIGNING_LABEL}
+          - **APK Release :** ${APK_SIZE} · SHA-256 : \`${APK_SHA256}\`
+          - **AAB Release (Google Play) :** ${AAB_SIZE} · SHA-256 : \`${AAB_SHA256}\`
+          - **Téléchargement direct APK :** https://github.com/${GITHUB_REPOSITORY}/releases/download/latest/app-release.apk
+          - **Téléchargement direct AAB :** https://github.com/${GITHUB_REPOSITORY}/releases/download/latest/app-release.aab
+          - **Vérification :** \`sha256sum -c app-release.apk.sha256\`
           EOF
 
-          # Rolling "latest" release updated atomically (upload --clobber + edit) without deleting existing release first
+          RELEASE_ASSETS=("$APK_PATH" "$APK_SHA_FILE" "$AAB_PATH" "$AAB_SHA_FILE")
+
+          # Rolling "latest" release updated atomically without deleting existing release first
           if gh release view latest >/dev/null 2>&1; then
-            gh release upload latest "$APK_PATH" "$SHA_FILE" --clobber
+            gh release upload latest "${RELEASE_ASSETS[@]}" --clobber
             gh release edit latest \
-              --title "BISMILLAH — Latest Debug APK (${SHORT_SHA})" \
+              --title "BISMILLAH — Release v${VERSION_NAME} (${SHORT_SHA})" \
               --notes-file "$NOTES_FILE" \
               --latest
           else
-            gh release create latest "$APK_PATH" "$SHA_FILE" \
+            gh release create latest "${RELEASE_ASSETS[@]}" \
               --target "$GITHUB_SHA" \
-              --title "BISMILLAH — Latest Debug APK (${SHORT_SHA})" \
+              --title "BISMILLAH — Release v${VERSION_NAME} (${SHORT_SHA})" \
               --notes-file "$NOTES_FILE" \
               --latest
           fi
 
-          # Immutable commit-tagged release
+          # Immutable commit-tagged release archive
           TAG="build-${SHORT_SHA}"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" "$APK_PATH" "$SHA_FILE" \
+            gh release create "$TAG" "${RELEASE_ASSETS[@]}" \
               --target "$GITHUB_SHA" \
-              --title "BISMILLAH — Build ${SHORT_SHA}" \
+              --title "BISMILLAH — Release v${VERSION_NAME} (Build ${SHORT_SHA})" \
               --notes-file "$NOTES_FILE" \
               --prerelease
           fi
+
+      - name: Clean up temporary release keystore
+        if: always()
+        shell: bash
+        run: |
+          rm -f "${RUNNER_TEMP}/release-upload.jks"

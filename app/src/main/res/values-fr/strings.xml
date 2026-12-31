@@ -1,0 +1,12 @@
+<resources>
+    <string name="widget_desc_prayer">Horaires de prière, grand compte à rebours en direct, date hégirienne et raccourcis (hors ligne).</string>
+    <string name="widget_desc_prayer_compact">Bandeau compact 4×1 : prochaine prière, progression et date hégirienne.</string>
+    <string name="widget_desc_prayer_circle">Horloge circulaire 3×3 avec anneau de progression et date hégirienne.</string>
+    <string name="widget_desc_istighfar">Istighfar : texte vérifié, compteur quotidien, objectif personnel et barre de progression.</string>
+    <string name="widget_desc_hisn">Hisn al-Muslim : invocation du jour selon le moment avec source vérifiée.</string>
+    <string name="widget_desc_shortcuts">Raccourcis rapides : Coran, Prières, Qibla, Hisn, Istighfar et Recherche.</string>
+    <string name="widget_desc_quran_resume">Reprise directe de la dernière sourate et du dernier verset.</string>
+    <string name="widget_desc_tasbih">Compteur interactif de Tasbih (+1, changement de dhikr, remise à zéro).</string>
+    <string name="widget_desc_hadith_day">Hadith du jour vérifié avec recueil, degré d’authenticité et date hégirienne.</string>
+    <string name="widget_desc_al_faqih">Accès rapide vers Al-Faqih (micro jamais activé automatiquement).</string>
+</resources>

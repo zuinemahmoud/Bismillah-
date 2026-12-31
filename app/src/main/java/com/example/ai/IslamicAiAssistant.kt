@@ -86,6 +86,7 @@ class IslamicAiAssistant(
                 content { text(systemInstructionText) }
             },
             generationConfig = generationConfig {
+                maxOutputTokens = 4096
                 thinkingConfig = thinkingConfig { thinkingLevel = level }
             }
         )
@@ -262,7 +263,8 @@ class IslamicAiAssistant(
             )
         }
         val (primaryModel, fallbackModel) = resolveFirebaseModels(activeSystemPrompt)
-        val chatHistory = history.takeLast(8).map { msg ->
+        val sanitized = AiRagQueryHelper.sanitizeChatHistory(history, currentUserQuestion = userPrompt)
+        val chatHistory = sanitized.map { msg ->
             content(if (msg.isUser) "user" else "model") { text(msg.text) }
         }
         return try {

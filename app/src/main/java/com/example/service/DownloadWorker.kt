@@ -49,7 +49,7 @@ class DownloadWorker(
 ) : CoroutineWorker(appContext, params) {
 
     private val db = RafiqDatabase.getInstance(appContext)
-    private val httpClient = OkHttpClient.Builder()
+    private val httpClient = com.example.data.remote.AppHttpClients.newBuilder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .followSslRedirects(false)

@@ -201,6 +201,8 @@ data class FloatingMenuContext(
     val autoDimWhenIdle: Boolean = true,
     val dockSide: String = "right",
     val verticalBias: Float = 0.0f,
+    val isRamadanSeason: Boolean = false,
+    val ramadanRemainingLabel: String = "",
 )
 
 /**
@@ -226,6 +228,10 @@ fun computeSmartQuickActions(
     // 3. Friday awareness (Surah Al-Kahf / Quran)
     if (context.isFriday) {
         ranked.add("resume_quran")
+    }
+    // 3b. Ramadan season awareness (active or within ~3-4 months)
+    if (context.isRamadanSeason && context.currentRoute != "ramadan") {
+        ranked.add("ramadan")
     }
     // 4. Screen-aware suggestions
     when (context.currentRoute) {
@@ -638,6 +644,39 @@ private fun FloatingQuickMenuPanel(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(19.dp)
                     )
+                }
+            }
+
+            if (menuContext.isRamadanSeason && menuContext.ramadanRemainingLabel.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = goldAccent.copy(alpha = 0.14f),
+                    border = BorderStroke(0.8.dp, goldAccent.copy(alpha = 0.48f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onSelect("ramadan") }
+                        .testTag("quick_menu_ramadan_strip"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = pickLang(lang, "خاص برمضان", "Spécial Ramadan", "Ramadan Special", "Especial Ramadán"),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = goldAccent,
+                        )
+                        Text(
+                            text = menuContext.ramadanRemainingLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
 

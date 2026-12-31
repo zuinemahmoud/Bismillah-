@@ -644,7 +644,30 @@ fun HomeScreen(
                 useArabicIndic = settings.useArabicIndicNumerals,
                 onOpenRamadan = { onNavigateRoute("ramadan") },
                 onOpenHajjUmrah = { onNavigateRoute("hajj_umrah") },
+                homeMode = settings.homeMode,
             )
+        }
+
+        // Transversal Spécial Ramadan banner (when Ramadan is active or within ~3-4 months)
+        item(key = "home_special_ramadan") {
+            val ramadanMoment = remember(prayerTimes, nowMs / 60_000L, activeLoc.timeZoneId, settings.hijriOffsetDays) {
+                com.example.domain.RamadanCalculator.computeMoment(
+                    prayerTimes = prayerTimes,
+                    nowMs = nowMs,
+                    timeZoneId = activeLoc.timeZoneId,
+                    hijriOffsetDays = settings.hijriOffsetDays,
+                )
+            }
+            if (com.example.domain.RamadanCalculator.isRamadanSpecialSeason(ramadanMoment)) {
+                com.example.ui.components.SpecialRamadanBanner(
+                    ramadanMoment = ramadanMoment,
+                    lang = lang,
+                    useArabicIndic = settings.useArabicIndicNumerals,
+                    onOpenRamadan = { onNavigateRoute("ramadan") },
+                    onOpenRamadanGuide = { onNavigateRoute("ramadan_guide") },
+                    onOpenLearning = { onNavigateRoute("learning") },
+                )
+            }
         }
 
         // Front & Center Dual Priority Access: QURAN & HADITH (Bukhari, Muslim, Muwatta, Nawawi...)

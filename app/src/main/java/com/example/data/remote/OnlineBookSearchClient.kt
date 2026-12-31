@@ -75,7 +75,7 @@ object OnlineBookSearchClient {
     }
 
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        AppHttpClients.newBuilder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(45, TimeUnit.SECONDS)
             .followRedirects(false)

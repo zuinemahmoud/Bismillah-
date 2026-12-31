@@ -112,6 +112,8 @@ fun RamadanScreen(
     onSaveState: (RamadanTrackerState) -> Unit,
     onSetSuhurIftarReminder: (Boolean) -> Unit,
     onOpenQuranReader: (surah: Int, ayah: Int) -> Unit,
+    onAskFaqih: (String) -> Unit = {},
+    initialTab: Int = 0,
     onBack: () -> Unit,
 ) {
     BackHandler { onBack() }
@@ -150,7 +152,8 @@ fun RamadanScreen(
         )
     }
 
-    var selectedTab by remember { mutableIntStateOf(0) } // 0=Jour, 1=Suivi, 2=Khatm, 3=10 Nuits & Fitr
+    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 4)) } // 0=Jour, 1=Suivi, 2=Khatm, 3=10 Nuits & Fitr, 4=Guide complet
+    var guideCategory by remember { mutableStateOf("all") }
     var selectedDay by remember(moment.currentRamadanDay) {
         mutableIntStateOf(if (moment.currentRamadanDay in 1..30) moment.currentRamadanDay else 1)
     }
@@ -376,7 +379,29 @@ fun RamadanScreen(
                                     }
                                 }
 
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = RamadanCalculator.formatRemainingUntilRamadan(moment, lang, arabicDigits),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = goldAccent,
+                                        modifier = Modifier.testTag("ramadan_remaining_countdown_text"),
+                                    )
+                                    val seasonProgress = if (moment.isRamadanNow) {
+                                        (moment.currentRamadanDay / 30f).coerceIn(0f, 1f)
+                                    } else {
+                                        RamadanCalculator.countdownToRamadanFraction(moment.daysUntilRamadan)
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { seasonProgress },
+                                        color = goldAccent,
+                                        trackColor = Color.White.copy(alpha = 0.22f),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(5.dp)
+                                            .clip(RoundedCornerShape(4.dp)),
+                                    )
+                                    Spacer(Modifier.height(2.dp))
                                     Text(
                                         text = milestoneName,
                                         style = MaterialTheme.typography.labelMedium,
@@ -430,13 +455,14 @@ fun RamadanScreen(
                     }
                 }
 
-                // 4 Navigation Pills
+                // 5 Navigation Pills
                 item {
                     val tabs = listOf(
                         pickLang(lang, "اليوم", "Jour", "Today", "Hoy"),
                         pickLang(lang, "الصيام", "Suivi 30j", "30-day log", "30 días"),
                         pickLang(lang, "الختمة", "Khatm", "Khatm", "Khatm"),
                         pickLang(lang, "العشر والفطر", "10 nuits & Fitr", "Last 10 & Fitr", "10 noches"),
+                        pickLang(lang, "دليل رمضان الشامل", "Guide général", "Complete Guide", "Guía general"),
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(tabs.indices.toList()) { idx ->
@@ -1118,6 +1144,30 @@ fun RamadanScreen(
                                 }
                             }
                         }
+                    }
+
+                    // TAB 4: GENERAL RAMADAN GUIDE & PREPARATION PLAN
+                    4 -> {
+                        ramadanGuideTabItems(
+                            lang = lang,
+                            arabicDigits = arabicDigits,
+                            trackerState = trackerState,
+                            selectedCategory = guideCategory,
+                            goldAccent = goldAccent,
+                            emeraldAccent = emeraldAccent,
+                            onSelectCategory = { guideCategory = it },
+                            onSaveState = onSaveState,
+                            onOpenFaqihTopic = { topicTitle ->
+                                val q = pickLang(
+                                    lang,
+                                    "اشرح لي باختصار وموثقًا بالمصادر السنية موضوع رمضان: $topicTitle",
+                                    "Explique-moi avec des sources sunnites vérifiées ce sujet sur Ramadan : $topicTitle",
+                                    "Explain with verified Sunni sources this Ramadan topic: $topicTitle",
+                                    "Explícame con fuentes suníes verificadas este tema sobre Ramadán: $topicTitle",
+                                )
+                                onAskFaqih(q)
+                            },
+                        )
                     }
                 }
             }

@@ -1,0 +1,12 @@
+<resources>
+    <string name="widget_desc_prayer">أوقات الصلاة، عدّ تنازلي مباشر، التاريخ الهجري، واختصارات سريعة دون إنترنت.</string>
+    <string name="widget_desc_prayer_compact">شريط مصغّر لأقرب صلاة وشريط التقدّم والتاريخ الهجري.</string>
+    <string name="widget_desc_prayer_circle">ساعة دائرية بحلقة تقدّم للصلاة والتاريخ الهجري.</string>
+    <string name="widget_desc_istighfar">الاستغفار: صيغة موثّقة، عدّاد يومي، هدف شخصي وشريط تقدّم.</string>
+    <string name="widget_desc_hisn">حصن المسلم: ذكر اليوم بحسب الوقت مع التوثيق المصدري.</string>
+    <string name="widget_desc_shortcuts">اختصارات سريعة: القرآن، الصلاة، القبلة، الحصن، الاستغفار والبحث.</string>
+    <string name="widget_desc_quran_resume">متابعة القراءة مباشرة من آخر سورة وآية.</string>
+    <string name="widget_desc_tasbih">مسبحة تفاعلية بلمسة واحدة (+١، تبديل الذكر، إعادة الضبط).</string>
+    <string name="widget_desc_hadith_day">حديث اليوم الموثّق مع المصدر ودرجة الصحة والتاريخ الهجري.</string>
+    <string name="widget_desc_al_faqih">وصول سريع إلى الفقيه التوثيقي (لا يُفعَّل الميكروفون تلقائياً أبداً).</string>
+</resources>

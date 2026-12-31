@@ -1,0 +1,12 @@
+<resources>
+    <string name="widget_desc_prayer">Horarios de oración, cuenta regresiva en vivo, fecha hiyri y accesos rápidos sin conexión.</string>
+    <string name="widget_desc_prayer_compact">Franja compacta 4×1: próxima oración, barra de progreso y fecha hiyri.</string>
+    <string name="widget_desc_prayer_circle">Reloj circular 3×3 con anillo de progreso y fecha hiyri.</string>
+    <string name="widget_desc_istighfar">Istighfar: texto verificado, contador diario, objetivo personal y barra de progreso.</string>
+    <string name="widget_desc_hisn">Hisn al-Muslim: súplica diaria según el momento del día con fuente verificada.</string>
+    <string name="widget_desc_shortcuts">Accesos rápidos: Corán, Oraciones, Qibla, Hisn, Istighfar y Búsqueda.</string>
+    <string name="widget_desc_quran_resume">Reanuda directamente desde tu última sura y aleya.</string>
+    <string name="widget_desc_tasbih">Contador interactivo de Tasbih (+1, cambiar dhikr, reiniciar).</string>
+    <string name="widget_desc_hadith_day">Hadiz del día verificado con colección, grado de autenticidad y fecha hiyri.</string>
+    <string name="widget_desc_al_faqih">Acceso rápido a Al-Faqih (el micrófono nunca se activa automáticamente).</string>
+</resources>

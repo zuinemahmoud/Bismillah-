@@ -39,7 +39,7 @@ data class AlAdhanTimingsResult(
 object AlAdhanClient {
 
     private val http: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        AppHttpClients.newBuilder()
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
             .followRedirects(true)

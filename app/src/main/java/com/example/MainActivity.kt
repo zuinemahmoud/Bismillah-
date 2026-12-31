@@ -120,7 +120,7 @@ private sealed class ActiveScreen {
     data class Podcasts(val openPlayer: Boolean = false) : ActiveScreen()
     data class Encyclopedia(val initialTab: Int = 0) : ActiveScreen()
     data object Dashboard : ActiveScreen()
-    data object Ramadan : ActiveScreen()
+    data class Ramadan(val initialTab: Int = 0) : ActiveScreen()
     data object HajjUmrah : ActiveScreen()
     data object Widgets : ActiveScreen()
     data object Onboarding : ActiveScreen()
@@ -354,7 +354,8 @@ fun RafiqAppRoot(
             "encyclopedia" -> activeScreen = ActiveScreen.Encyclopedia(initialTab = 0)
             "encyclopedia_prophets" -> activeScreen = ActiveScreen.Encyclopedia(initialTab = 1)
             "dashboard", "progress" -> activeScreen = ActiveScreen.Dashboard
-            "ramadan" -> activeScreen = ActiveScreen.Ramadan
+            "ramadan" -> activeScreen = ActiveScreen.Ramadan(initialTab = 0)
+            "ramadan_guide" -> activeScreen = ActiveScreen.Ramadan(initialTab = 4)
             "hajj_umrah", "hajj", "omra", "umrah" -> activeScreen = ActiveScreen.HajjUmrah
             "widgets" -> activeScreen = ActiveScreen.Widgets
             "onboarding" -> activeScreen = ActiveScreen.Onboarding
@@ -664,6 +665,8 @@ fun RafiqAppRoot(
                             },
                             onResetKhatma = { viewModel.resetKhatmaWirds() },
                             onOpenQuranScripts = { showQuranScriptsSheet = true },
+                            prayerTimes = prayerTimes,
+                            onOpenRamadan = { activeScreen = ActiveScreen.Ramadan(initialTab = 0) },
                         )
 
                         is ActiveScreen.QuranReader -> QuranReaderScreen(
@@ -859,10 +862,16 @@ fun RafiqAppRoot(
                             viewModel = viewModel,
                             settings = settings,
                             memorization = memorization,
+                            prayerTimes = prayerTimes,
                             onOpenMemorization = { activeScreen = ActiveScreen.Memorization },
                             onOpenQuran = { navigateToRootTab(1) },
                             onOpenLibrary = { navigateToRootTab(2, libraryInitialTab = 3) },
                             onOpenEncyclopedia = { activeScreen = ActiveScreen.Encyclopedia(initialTab = 0) },
+                            onOpenRamadan = { activeScreen = ActiveScreen.Ramadan(initialTab = 0) },
+                            onAskAi = { prompt ->
+                                viewModel.askAi(prompt)
+                                navigateToRootTab(4)
+                            },
                             onBack = { navigateToRootTab(activeTab) }
                         )
                         is ActiveScreen.Podcasts -> PodcastsScreen(
@@ -934,6 +943,11 @@ fun RafiqAppRoot(
                             onOpenQuranReader = { surah, ayah ->
                                 activeScreen = ActiveScreen.QuranReader(surah, ayah)
                             },
+                            onAskFaqih = { prompt ->
+                                viewModel.askAi(prompt)
+                                navigateToRootTab(4)
+                            },
+                            initialTab = screen.initialTab,
                             onBack = { navigateToRootTab(activeTab) },
                         )
                         is ActiveScreen.HajjUmrah -> com.example.ui.screens.HajjUmrahScreen(
@@ -977,13 +991,7 @@ fun RafiqAppRoot(
                             is ActiveScreen.Settings -> "settings"
                             else -> "home"
                         }
-                        var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-                        LaunchedEffect(Unit) {
-                            while (true) {
-                                delay(30_000L)
-                                nowMs = System.currentTimeMillis()
-                            }
-                        }
+                        val nowMs = com.example.ui.components.rememberLifecycleTimeMillis(30_000L)
                         val (nextPrayerName, nextPrayerMs) = prayerTimes.nextPrayer(nowMs)
                         val minToNext = ((nextPrayerMs - nowMs).coerceAtLeast(0L) / 60_000L)
                         val cdStr = if (settings.language == com.example.i18n.AppLanguage.AR) {
@@ -1002,6 +1010,34 @@ fun RafiqAppRoot(
                         }
                         val lastSurahLabel = if (lastSurahObj != null) {
                             if (settings.language == com.example.i18n.AppLanguage.AR) lastSurahObj.nameArabic else lastSurahObj.nameLatin
+                        } else ""
+                        val ramadanActiveLoc = remember(
+                            settings.selectedCityId,
+                            settings.useCustomLocation,
+                            settings.customTimeZoneId,
+                        ) {
+                            com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(settings)
+                        }
+                        val ramadanMomentMenu = remember(
+                            prayerTimes,
+                            nowMs / 60_000L,
+                            ramadanActiveLoc.timeZoneId,
+                            settings.hijriOffsetDays,
+                        ) {
+                            com.example.domain.RamadanCalculator.computeMoment(
+                                prayerTimes = prayerTimes,
+                                nowMs = nowMs,
+                                timeZoneId = ramadanActiveLoc.timeZoneId,
+                                hijriOffsetDays = settings.hijriOffsetDays,
+                            )
+                        }
+                        val isRamadanMenuSeason = com.example.domain.RamadanCalculator.isRamadanSpecialSeason(ramadanMomentMenu)
+                        val ramadanMenuLabel = if (isRamadanMenuSeason) {
+                            com.example.domain.RamadanCalculator.formatRemainingUntilRamadan(
+                                moment = ramadanMomentMenu,
+                                lang = settings.language,
+                                arabicDigits = settings.useArabicIndicNumerals,
+                            )
                         } else ""
                         val menuCtx = com.example.ui.components.FloatingMenuContext(
                             currentRoute = currentRouteKey,
@@ -1024,6 +1060,8 @@ fun RafiqAppRoot(
                             autoDimWhenIdle = settings.floatingMenuAutoDim,
                             dockSide = settings.floatingMenuSide,
                             verticalBias = settings.floatingMenuVerticalBias,
+                            isRamadanSeason = isRamadanMenuSeason,
+                            ramadanRemainingLabel = ramadanMenuLabel,
                         )
                         com.example.ui.components.FloatingQuickMenu(
                             lang = settings.language,

@@ -5,11 +5,12 @@
 # Preserve Kotlin metadata and serialization annotations used by Room & Firebase AI Logic
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,Exceptions
 
-# Keep Android entry points, WorkManager workers, BroadcastReceivers, and AppWidget
+# Keep Android entry points, WorkManager workers, BroadcastReceivers, and AppWidgets
+-keep class com.example.RafiqApplication { *; }
+-keep class com.example.MainActivity { *; }
 -keep class com.example.service.QuranAudioService { *; }
--keep class com.example.service.PrayerAlarmReceiver { *; }
--keep class com.example.service.BootReceiver { *; }
--keep class com.example.widget.PrayerWidgetProvider { *; }
+-keep class * extends android.content.BroadcastReceiver { *; }
+-keep class * extends android.appwidget.AppWidgetProvider { *; }
 -keep class * extends androidx.work.Worker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }

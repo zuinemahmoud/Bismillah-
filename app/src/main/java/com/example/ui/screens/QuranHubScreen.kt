@@ -100,6 +100,8 @@ fun QuranHubScreen(
     onCompleteWird: () -> Unit = {},
     onResetKhatma: () -> Unit = {},
     onOpenQuranScripts: () -> Unit = {},
+    prayerTimes: com.example.domain.DailyPrayerTimes? = null,
+    onOpenRamadan: () -> Unit = {},
 ) {
     val s = LocalStrings.current
     var query by remember { mutableStateOf("") }
@@ -417,6 +419,40 @@ fun QuranHubScreen(
                 val arabicDigits = settings.useArabicIndicNumerals
                 when (selectedTab) {
                     0 -> {
+                        item(key = "quran_special_ramadan_card") {
+                            val activeLoc = remember(settings.selectedCityId, settings.useCustomLocation, settings.customTimeZoneId) {
+                                com.example.data.catalog.WorldRegionsCatalog.resolveActiveLocation(settings)
+                            }
+                            val nowMs = remember { System.currentTimeMillis() }
+                            val times = prayerTimes ?: com.example.domain.DailyPrayerTimes(
+                                imsakMillis = nowMs,
+                                fajrMillis = nowMs,
+                                sunriseMillis = nowMs,
+                                dhuhrMillis = nowMs,
+                                asrMillis = nowMs,
+                                maghribMillis = nowMs,
+                                ishaMillis = nowMs,
+                                iftarMillis = nowMs,
+                                timeZoneId = activeLoc.timeZoneId,
+                                method = com.example.domain.PrayerMethod.MWL,
+                            )
+                            val ramadanMoment = remember(times, settings.hijriOffsetDays, activeLoc.timeZoneId) {
+                                com.example.domain.RamadanCalculator.computeMoment(
+                                    prayerTimes = times,
+                                    nowMs = nowMs,
+                                    timeZoneId = activeLoc.timeZoneId,
+                                    hijriOffsetDays = settings.hijriOffsetDays,
+                                )
+                            }
+                            if (com.example.domain.RamadanCalculator.isRamadanSpecialSeason(ramadanMoment)) {
+                                com.example.ui.components.SpecialRamadanBanner(
+                                    ramadanMoment = ramadanMoment,
+                                    lang = settings.language,
+                                    useArabicIndic = arabicDigits,
+                                    onOpenRamadan = onOpenRamadan,
+                                )
+                            }
+                        }
                         item(key = "khatma_wird_card") {
                             ElMohafezKhatmaTrackerCard(
                                 settings = settings,

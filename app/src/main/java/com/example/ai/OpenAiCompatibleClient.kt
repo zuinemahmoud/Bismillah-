@@ -77,7 +77,7 @@ class AiProviderException(
  */
 class OpenAiCompatibleClient {
 
-    private val baseClient: OkHttpClient = OkHttpClient.Builder()
+    private val baseClient: OkHttpClient = com.example.data.remote.AppHttpClients.newBuilder()
         .followSslRedirects(false)
         .addNetworkInterceptor { chain ->
             val req = chain.request()
@@ -99,6 +99,26 @@ class OpenAiCompatibleClient {
             .writeTimeout(writeSec, TimeUnit.SECONDS)
             .build()
 
+    private fun readCappedString(inp: java.io.InputStream): String {
+        val out = ByteArrayOutputStream()
+        inp.use { stream ->
+            val buf = ByteArray(16 * 1024)
+            var total = 0L
+            var read: Int
+            while (stream.read(buf).also { read = it } != -1) {
+                total += read
+                if (total > MAX_AI_RESPONSE_BYTES) {
+                    throw AiProviderException(
+                        "Réponse IA trop volumineuse (> 4 Mo).",
+                        isTransient = false
+                    )
+                }
+                out.write(buf, 0, read)
+            }
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
+
     private suspend fun executeCancellable(client: OkHttpClient, request: Request): Pair<Int, String> =
         suspendCancellableCoroutine { cont ->
             val call = client.newCall(request)
@@ -112,28 +132,8 @@ class OpenAiCompatibleClient {
                     response.use { resp ->
                         try {
                             val code = resp.code
-                            val body = resp.body
-                            if (body == null) {
-                                if (cont.isActive) cont.resume(code to "")
-                                return
-                            }
-                            val out = ByteArrayOutputStream()
-                            body.byteStream().use { inp ->
-                                val buf = ByteArray(16 * 1024)
-                                var total = 0L
-                                var read: Int
-                                while (inp.read(buf).also { read = it } != -1) {
-                                    total += read
-                                    if (total > MAX_AI_RESPONSE_BYTES) {
-                                        throw AiProviderException(
-                                            "Réponse IA trop volumineuse (> 4 Mo).",
-                                            isTransient = false
-                                        )
-                                    }
-                                    out.write(buf, 0, read)
-                                }
-                            }
-                            if (cont.isActive) cont.resume(code to out.toString(Charsets.UTF_8.name()))
+                            val text = resp.body?.let { readCappedString(it.byteStream()) }.orEmpty()
+                            if (cont.isActive) cont.resume(code to text)
                         } catch (e: Exception) {
                             if (cont.isActive) cont.resumeWithException(e)
                         }
@@ -141,6 +141,110 @@ class OpenAiCompatibleClient {
                 }
             })
         }
+
+    private suspend fun executeChatCancellable(
+        client: OkHttpClient,
+        request: Request,
+        expectStream: Boolean,
+        onChunk: ((String) -> Unit)?,
+    ): String = suspendCancellableCoroutine { cont ->
+        val call = client.newCall(request)
+        cont.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) cont.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                response.use { resp ->
+                    try {
+                        val code = resp.code
+                        val body = resp.body
+                        if (code !in 200..299) {
+                            val errBody = body?.let { readCappedString(it.byteStream()) }.orEmpty()
+                            throw AiProviderException(
+                                extractSafeErrorMessage(errBody, code),
+                                isTransient = isTransientHttpStatus(code),
+                                httpCode = code
+                            )
+                        }
+                        if (body == null) {
+                            throw AiProviderException("Réponse IA vide.", isTransient = false)
+                        }
+
+                        val contentType = resp.header("Content-Type").orEmpty()
+                        val isEventStream = contentType.contains("event-stream", ignoreCase = true)
+
+                        if (!expectStream && !isEventStream) {
+                            val raw = readCappedString(body.byteStream())
+                            val parsed = parseChatCompletionText(raw)
+                                ?: throw AiProviderException("Réponse vide ou format JSON non compatible OpenAI.", isTransient = false)
+                            onChunk?.invoke(parsed)
+                            if (cont.isActive) cont.resume(parsed)
+                            return
+                        }
+
+                        val acc = StringBuilder()
+                        val fallbackJsonBuf = StringBuilder()
+                        var seenSse = isEventStream
+                        var totalBytes = 0L
+                        var lastEmitAt = 0L
+                        var lastEmittedLen = 0
+
+                        body.byteStream().bufferedReader(Charsets.UTF_8).use { reader ->
+                            while (cont.isActive) {
+                                val line = reader.readLine() ?: break
+                                totalBytes += line.length.toLong() + 1L
+                                if (totalBytes > MAX_AI_RESPONSE_BYTES) {
+                                    throw AiProviderException("Réponse IA trop volumineuse (> 4 Mo).", isTransient = false)
+                                }
+                                val trimmed = line.trim()
+                                if (trimmed.isEmpty()) continue
+                                if (!seenSse && (trimmed.startsWith("data:") || trimmed.startsWith("event:"))) {
+                                    seenSse = true
+                                }
+                                if (seenSse) {
+                                    if (!trimmed.startsWith("data:")) continue
+                                    val payload = trimmed.removePrefix("data:").trim()
+                                    if (payload == "[DONE]") break
+                                    val delta = parseStreamDelta(payload)
+                                    if (!delta.isNullOrEmpty()) {
+                                        acc.append(delta)
+                                        val now = System.currentTimeMillis()
+                                        if (lastEmittedLen == 0 || now - lastEmitAt >= STREAM_EMIT_INTERVAL_MS) {
+                                            onChunk?.invoke(acc.toString())
+                                            lastEmitAt = now
+                                            lastEmittedLen = acc.length
+                                        }
+                                    }
+                                } else {
+                                    fallbackJsonBuf.append(line).append('\n')
+                                }
+                            }
+                        }
+
+                        val finalText = if (seenSse) {
+                            val built = acc.toString().trim()
+                            if (built.isNotEmpty() && acc.length != lastEmittedLen) {
+                                onChunk?.invoke(built)
+                            }
+                            built.takeIf { it.isNotEmpty() }
+                        } else {
+                            val parsed = parseChatCompletionText(fallbackJsonBuf.toString())
+                            if (!parsed.isNullOrBlank()) {
+                                onChunk?.invoke(parsed)
+                            }
+                            parsed
+                        } ?: throw AiProviderException("Réponse vide ou format JSON non compatible OpenAI.", isTransient = false)
+
+                        if (cont.isActive) cont.resume(finalText)
+                    } catch (e: Exception) {
+                        if (cont.isActive) cont.resumeWithException(e)
+                    }
+                }
+            }
+        })
+    }
 
     fun validateBaseUrl(baseUrl: String): Result<String> {
         val trimmedBase = baseUrl.trim().trimEnd('/')
@@ -309,41 +413,35 @@ class OpenAiCompatibleClient {
             writeSec = 20L
         )
 
+        val cleanHistory = AiRagQueryHelper.sanitizeChatHistory(history, currentUserQuestion = userPrompt)
         val messages = JSONArray().apply {
             put(JSONObject().put("role", "system").put("content", systemPrompt))
-            history.takeLast(8).forEach { m ->
+            cleanHistory.forEach { m ->
                 put(JSONObject().put("role", if (m.isUser) "user" else "assistant").put("content", m.text))
             }
             put(JSONObject().put("role", "user").put("content", userPrompt))
         }
 
+        val wantStream = onChunk != null
         val bodyJson = JSONObject().apply {
             put("model", profile.modelId.trim())
             put("messages", messages)
             put("temperature", profile.temperature.toDouble().coerceIn(0.0, 2.0))
             put("max_tokens", profile.maxTokens.coerceIn(64, 8192))
-            put("stream", false)
+            put("stream", wantStream)
         }
 
         val reqBuilder = Request.Builder()
             .url(url)
             .header("Content-Type", "application/json")
+            .header("Accept", if (wantStream) "text/event-stream, application/json" else "application/json")
             .post(bodyJson.toString().toRequestBody(JSON_MEDIA))
         if (trimmedKey.isNotBlank()) {
             reqBuilder.header("Authorization", "Bearer $trimmedKey")
         }
 
         try {
-            val (code, rawBody) = executeCancellable(client, reqBuilder.build())
-            if (code !in 200..299) {
-                val isTransient = isTransientHttpStatus(code)
-                val safeDetail = extractSafeErrorMessage(rawBody, code)
-                throw AiProviderException(safeDetail, isTransient = isTransient, httpCode = code)
-            }
-            val parsed = parseChatCompletionText(rawBody)
-                ?: throw AiProviderException("Réponse vide ou format JSON non compatible OpenAI.", isTransient = false)
-            onChunk?.invoke(parsed)
-            parsed
+            executeChatCancellable(client, reqBuilder.build(), wantStream, onChunk)
         } catch (e: AiProviderException) {
             throw e
         } catch (e: SocketTimeoutException) {
@@ -373,6 +471,7 @@ class OpenAiCompatibleClient {
 
     companion object {
         private const val MAX_AI_RESPONSE_BYTES = 4L * 1024L * 1024L
+        private const val STREAM_EMIT_INTERVAL_MS = 45L
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
         private val CHAT_SUFFIXES = listOf("/chat/completions", "/completions", "/responses", "/messages", "/api/chat")
 
@@ -455,6 +554,34 @@ class OpenAiCompatibleClient {
                 out.values.toList()
             }.getOrDefault(emptyList())
         }
+
+        internal fun parseStreamDelta(rawJson: String): String? = runCatching {
+            val root = JSONObject(rawJson)
+            val choices = root.optJSONArray("choices")
+            if (choices != null && choices.length() > 0) {
+                val first = choices.getJSONObject(0)
+                val delta = first.optJSONObject("delta")
+                if (delta != null) {
+                    val content = delta.opt("content")
+                    if (content is String && content.isNotEmpty()) return@runCatching content
+                    if (content is JSONArray) {
+                        val sb = StringBuilder()
+                        for (i in 0 until content.length()) {
+                            val txt = content.optJSONObject(i)?.optString("text").orEmpty()
+                            if (txt.isNotEmpty()) sb.append(txt)
+                        }
+                        if (sb.isNotEmpty()) return@runCatching sb.toString()
+                    }
+                }
+                val msg = first.optJSONObject("message")?.optString("content")
+                if (!msg.isNullOrEmpty()) return@runCatching msg
+                val text = first.optString("text")
+                if (text.isNotEmpty()) return@runCatching text
+            }
+            // OpenAI Responses API or Ollama /api/chat chunk fallback
+            root.optString("delta").takeIf { it.isNotEmpty() }
+                ?: root.optJSONObject("message")?.optString("content")?.takeIf { it.isNotEmpty() }
+        }.getOrNull()
 
         internal fun parseChatCompletionText(rawJson: String): String? {
             return runCatching {

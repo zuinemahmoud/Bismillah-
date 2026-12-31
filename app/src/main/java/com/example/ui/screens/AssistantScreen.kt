@@ -29,6 +29,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -60,10 +64,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.ImeAction
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -221,12 +229,24 @@ fun AssistantScreen(
         }
     }
 
+    val coroutineScope = rememberCoroutineScope()
+    val showJumpToBottom by remember(filteredMessages.size, aiState) {
+        derivedStateOf {
+            val total = filteredMessages.size + (if (aiState !is AiUiState.Idle) 1 else 0)
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            total > 3 && lastVisible < (total - 2)
+        }
+    }
+
     LaunchedEffect(filteredMessages.size, aiState, searchQuery) {
         if (searchQuery.isBlank() && (filteredMessages.isNotEmpty() || aiState is AiUiState.Streaming || aiState is AiUiState.Loading)) {
             val starterItem = if (messages.isEmpty() && aiState is AiUiState.Idle) 1 else 0
             val tailItem = if (aiState !is AiUiState.Idle) 1 else 0
             val lastIdx = (starterItem + filteredMessages.size + tailItem - 1).coerceAtLeast(0)
-            listState.animateScrollToItem(lastIdx)
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: lastIdx
+            if (aiState !is AiUiState.Streaming || lastVisible >= lastIdx - 2) {
+                listState.animateScrollToItem(lastIdx)
+            }
         }
     }
 
@@ -505,9 +525,10 @@ fun AssistantScreen(
                 }
             }
         } else {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -603,9 +624,16 @@ fun AssistantScreen(
                                 }
                                 IconButton(
                                     onClick = {
+                                        val fullText = buildString {
+                                            append(msg.text)
+                                            if (msg.sources.isNotEmpty()) {
+                                                append("\n\n—\n")
+                                                msg.sources.forEach { src -> append("• ${src.label}\n") }
+                                            }
+                                        }.trimEnd()
                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                        cm?.setPrimaryClip(ClipData.newPlainText("Al-Faqih", msg.text))
-                                        viewModel.showMessage(pickLang(settings.language, "تم نسخ الرد.", "Réponse copiée.", "Reply copied.", "Respuesta copiada."))
+                                        cm?.setPrimaryClip(ClipData.newPlainText("Al-Faqih", fullText))
+                                        viewModel.showMessage(pickLang(settings.language, "تم نسخ الرد والمصادر.", "Réponse et sources copiées.", "Reply & sources copied.", "Respuesta y fuentes copiadas."))
                                     },
                                     modifier = Modifier.testTag("faqih_copy_btn_${msg.id}")
                                 ) {
@@ -618,9 +646,16 @@ fun AssistantScreen(
                                 }
                                 IconButton(
                                     onClick = {
+                                        val fullText = buildString {
+                                            append(msg.text)
+                                            if (msg.sources.isNotEmpty()) {
+                                                append("\n\n—\n")
+                                                msg.sources.forEach { src -> append("• ${src.label}\n") }
+                                            }
+                                        }.trimEnd()
                                         val intent = Intent(Intent.ACTION_SEND).apply {
                                             type = "text/plain"
-                                            putExtra(Intent.EXTRA_TEXT, msg.text)
+                                            putExtra(Intent.EXTRA_TEXT, fullText)
                                         }
                                         runCatching {
                                             context.startActivity(Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -695,7 +730,11 @@ fun AssistantScreen(
 
                 when (aiState) {
                     is AiUiState.Loading -> item {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Text(
                                 pickLang(
@@ -705,8 +744,19 @@ fun AssistantScreen(
                                     "Searching verified sources...",
                                     "Buscando fuentes verificadas..."
                                 ),
-                                style = MaterialTheme.typography.labelMedium
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.weight(1f)
                             )
+                            TextButton(
+                                onClick = { viewModel.stopAiGeneration() },
+                                modifier = Modifier.testTag("ai_inline_stop_btn")
+                            ) {
+                                Text(
+                                    pickLang(settings.language, "إيقاف", "Arrêter", "Stop", "Detener"),
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
                         }
                     }
                     is AiUiState.Streaming -> item {
@@ -716,7 +766,33 @@ fun AssistantScreen(
                             border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
                             modifier = Modifier.fillMaxWidth(0.92f)
                         ) {
-                            Text(text = formatLocalizedDigits(aiState.text, settings.useArabicIndicNumerals), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(14.dp))
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(text = formatLocalizedDigits(aiState.text, settings.useArabicIndicNumerals), style = MaterialTheme.typography.bodyMedium)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = pickLang(settings.language, "يكتب الآن…", "Rédaction en cours…", "Streaming…", "Escribiendo…"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    TextButton(
+                                        onClick = { viewModel.stopAiGeneration() },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                        modifier = Modifier.testTag("ai_streaming_stop_btn")
+                                    ) {
+                                        Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.error)
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            pickLang(settings.language, "إيقاف", "Arrêter", "Stop", "Detener"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                     is AiUiState.Error -> item {
@@ -751,6 +827,36 @@ fun AssistantScreen(
                     }
                     AiUiState.Idle -> Unit
                 }
+            }
+            if (showJumpToBottom) {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    tonalElevation = 4.dp,
+                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(12.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("ai_jump_bottom_btn")
+                ) {
+                    IconButton(
+                        onClick = {
+                            val total = filteredMessages.size + (if (aiState !is AiUiState.Idle) 1 else 0)
+                            if (total > 0) {
+                                coroutineScope.launch { listState.animateScrollToItem(total - 1) }
+                            }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ArrowDownward,
+                            contentDescription = pickLang(settings.language, "النزول إلى الأسفل", "Aller en bas", "Scroll to bottom", "Ir al final"),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
             }
 
             voiceStatus?.let { err ->
@@ -810,6 +916,16 @@ fun AssistantScreen(
                     modifier = Modifier.weight(1f).testTag("ai_prompt_input"),
                     placeholder = { Text(s.assistantPlaceholder) },
                     maxLines = 3,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(
+                        onSend = {
+                            val busyNow = aiState is AiUiState.Loading || aiState is AiUiState.Streaming
+                            if (!busyNow && input.isNotBlank()) {
+                                viewModel.askAi(input)
+                                input = ""
+                            }
+                        }
+                    ),
                     shape = RoundedCornerShape(8.dp)
                 )
                 Spacer(Modifier.width(8.dp))

@@ -56,6 +56,7 @@ import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.ThemePalette
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -219,6 +220,9 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     val lastSavedShamelaBookId: StateFlow<String?> = _lastSavedShamelaBookId.asStateFlow()
 
     private var shamelaSaveJob: kotlinx.coroutines.Job? = null
+    private var quranSearchJob: kotlinx.coroutines.Job? = null
+    private var shamelaSearchJob: kotlinx.coroutines.Job? = null
+    private var onlineBookSearchJob: kotlinx.coroutines.Job? = null
 
     // World Islamic Radio state
     private val _worldRadios = MutableStateFlow(IslamicRadioCatalog.bundledStations)
@@ -353,8 +357,15 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun searchQuran(query: String) {
-        viewModelScope.launch {
-            _searchResults.value = repo.searchAyahs(query)
+        quranSearchJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            _searchResults.value = emptyList()
+            return
+        }
+        quranSearchJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(140L)
+            _searchResults.value = repo.searchAyahs(trimmed)
         }
     }
 
@@ -737,7 +748,8 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
 
     fun searchShamela(query: String, authorQuery: String = "", bookQuery: String = "") {
         if (query.isBlank()) return
-        viewModelScope.launch {
+        shamelaSearchJob?.cancel()
+        shamelaSearchJob = viewModelScope.launch {
             _shamelaLoading.value = true
             _shamelaError.value = null
             shamelaClient.search(query = query, authorQuery = authorQuery, bookQuery = bookQuery)
@@ -907,7 +919,8 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
 
     fun searchOnlineBooks(query: String, languageFilter: String = "all") {
         val lang = settings.value.language
-        viewModelScope.launch {
+        onlineBookSearchJob?.cancel()
+        onlineBookSearchJob = viewModelScope.launch {
             _onlineBookLoading.value = true
             _onlineBookError.value = null
             OnlineBookSearchClient.searchBooks(query, languageFilter)
@@ -1140,80 +1153,100 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                 // Multi-source documentary retrieval BEFORE AI generation
                 val sNow = settings.value
                 val lNow = sNow.language
-                val (citations, contextSnippet) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                val (citations, contextSnippet) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val keywords = com.example.ai.AiRagQueryHelper.extractKeywords(trimmed)
+
+                    val quranDef = async {
+                        if (!sNow.aiSourceQuran) emptyList()
+                        else repo.searchAyahs(trimmed).take(4)
+                    }
+                    val chaptersDef = async {
+                        if (!sNow.aiSourceLibrary) emptyList()
+                        else libraryRepo.searchAllChapters(trimmed).take(2)
+                    }
+                    val roomHadithsDef = async {
+                        if (!sNow.aiSourceHadith) emptyList()
+                        else hadithDao.searchAcrossAll(trimmed).take(2)
+                    }
+                    val catalogHadithsDef = async(kotlinx.coroutines.Dispatchers.Default) {
+                        if (!sNow.aiSourceHadith || keywords.isEmpty()) emptyList()
+                        else com.example.ai.AiRagQueryHelper.rankAndTake(
+                            items = IslamicCatalog.hadiths,
+                            keywords = keywords,
+                            limit = 2,
+                            titleSelector = { "${it.topic} ${it.collection}" },
+                            bodySelector = { "${it.arabic} ${it.fr} ${it.en}" }
+                        )
+                    }
+                    val articlesDef = async(kotlinx.coroutines.Dispatchers.Default) {
+                        if (!sNow.aiSourceLibrary || keywords.isEmpty()) emptyList()
+                        else com.example.ai.AiRagQueryHelper.rankAndTake(
+                            items = IslamicCatalog.libraryArticles,
+                            keywords = keywords,
+                            limit = 2,
+                            titleSelector = { "${it.titleAr} ${it.titleFr} ${it.category}" },
+                            bodySelector = { "${it.bodyFr} ${it.author} ${it.reference}" }
+                        )
+                    }
+
                     val foundCitations = mutableListOf<AiSourceCitation>()
                     val excerptLines = mutableListOf<String>()
 
-                    if (sNow.aiSourceQuran) {
-                        val matchingAyahs = repo.searchAyahs(trimmed).take(3)
-                        matchingAyahs.forEach { a ->
-                            val surahObj = QuranCatalog.surahByNumber(a.surahNumber)
-                            val label = if (lNow == AppLanguage.AR) {
-                                "سورة ${surahObj?.nameArabic ?: a.surahNumber} ${a.surahNumber}:${a.ayahNumber}"
-                            } else {
-                                "${surahObj?.nameLatin ?: "Surah ${a.surahNumber}"} ${a.surahNumber}:${a.ayahNumber}"
-                            }
-                            foundCitations += AiSourceCitation("QURAN", label, a.source)
-                            val tafsirPart = a.tafsirMuyassar.ifBlank { a.tafsirIbnKathir.ifBlank { a.tafsirSadi } }
-                            excerptLines += com.example.ai.AiRagQueryHelper.compactSnippet(
-                                "Surah ${surahObj?.nameLatin ?: a.surahNumber} (${a.surahNumber}:${a.ayahNumber}) — ${a.textUthmani} | FR: ${a.translationFr} | Tafsir: $tafsirPart"
-                            )
+                    val matchingAyahs = com.example.ai.AiRagQueryHelper.rankAndTake(
+                        items = quranDef.await(),
+                        keywords = keywords,
+                        limit = 3,
+                        titleSelector = { "${it.surahNumber}:${it.ayahNumber}" },
+                        bodySelector = { "${it.textUthmani} ${it.translationFr} ${it.translationEn} ${it.tafsirMuyassar}" }
+                    ).ifEmpty { quranDef.await().take(3) }
+
+                    matchingAyahs.forEach { a ->
+                        val surahObj = QuranCatalog.surahByNumber(a.surahNumber)
+                        val label = if (lNow == AppLanguage.AR) {
+                            "سورة ${surahObj?.nameArabic ?: a.surahNumber} ${a.surahNumber}:${a.ayahNumber}"
+                        } else {
+                            "${surahObj?.nameLatin ?: "Surah ${a.surahNumber}"} ${a.surahNumber}:${a.ayahNumber}"
                         }
+                        foundCitations += AiSourceCitation("QURAN", label, a.source)
+                        val tafsirPart = a.tafsirMuyassar.ifBlank { a.tafsirIbnKathir.ifBlank { a.tafsirSadi } }
+                        excerptLines += com.example.ai.AiRagQueryHelper.compactSnippet(
+                            "Surah ${surahObj?.nameLatin ?: a.surahNumber} (${a.surahNumber}:${a.ayahNumber}) — ${a.textUthmani} | FR: ${a.translationFr} | Tafsir: $tafsirPart"
+                        )
                     }
 
-                    val keywords = com.example.ai.AiRagQueryHelper.extractKeywords(trimmed)
-                    if (sNow.aiSourceHadith && keywords.isNotEmpty()) {
-                        val matchingHadiths = IslamicCatalog.hadiths.filter { h ->
-                            val hay = "${h.arabic} ${h.fr} ${h.en} ${h.topic} ${h.collection}".lowercase()
-                            keywords.any { it in hay }
-                        }.take(2)
-                        matchingHadiths.forEach { h ->
-                            val colLabel = if (lNow == AppLanguage.AR) h.collectionLabel(lNow) else h.collection
-                            val refLabel = if (lNow == AppLanguage.AR) h.referenceLabel(lNow, sNow.useArabicIndicNumerals) else h.reference
-                            foundCitations += AiSourceCitation("HADITH", "$colLabel ($refLabel)", h.gradingLabel(lNow))
-                            excerptLines += com.example.ai.AiRagQueryHelper.compactSnippet(
-                                "Hadith [${h.collection} - ${h.reference} - ${h.grading}]: ${h.arabic} | FR: ${h.fr}"
-                            )
-                        }
+                    catalogHadithsDef.await().forEach { h ->
+                        val colLabel = if (lNow == AppLanguage.AR) h.collectionLabel(lNow) else h.collection
+                        val refLabel = if (lNow == AppLanguage.AR) h.referenceLabel(lNow, sNow.useArabicIndicNumerals) else h.reference
+                        foundCitations += AiSourceCitation("HADITH", "$colLabel ($refLabel)", h.gradingLabel(lNow))
+                        excerptLines += com.example.ai.AiRagQueryHelper.compactSnippet(
+                            "Hadith [${h.collection} - ${h.reference} - ${h.grading}]: ${h.arabic} | FR: ${h.fr}"
+                        )
                     }
 
-                    if (sNow.aiSourceLibrary) {
-                        if (keywords.isNotEmpty()) {
-                            val matchingArticles = IslamicCatalog.libraryArticles.filter { art ->
-                                val hay = "${art.titleAr} ${art.titleFr} ${art.bodyFr} ${art.category}".lowercase()
-                                keywords.any { it in hay }
-                            }.take(2)
-                            matchingArticles.forEach { art ->
-                                val artTitle = if (lNow == AppLanguage.AR) art.titleAr else art.titleFr
-                                foundCitations += AiSourceCitation("ARTICLE", artTitle, "${art.author} · ${art.reference}")
-                                excerptLines += com.example.ai.AiRagQueryHelper.compactSnippet(
-                                    "Article [${art.titleFr} - ${art.author} - ${art.reference}]: ${art.bodyFr}"
-                                )
-                            }
-                        }
-
-                        val matchingChapters = libraryRepo.searchAllChapters(trimmed).take(2)
-                        matchingChapters.forEach { ch ->
-                            val bookMeta = libraryRepo.getBook(ch.bookId)
-                            val bookLabel = if (lNow == AppLanguage.AR) (bookMeta?.titleAr ?: ch.bookId) else (bookMeta?.titleLatin ?: ch.bookId)
-                            foundCitations += AiSourceCitation("BOOK", "$bookLabel (${ch.pageLabel.ifBlank { ch.title }})", bookMeta?.authorLatin ?: "")
-                            excerptLines += com.example.ai.AiRagQueryHelper.compactSnippet(
-                                "Book [${bookMeta?.titleLatin ?: ch.bookId} - ${bookMeta?.authorLatin ?: ""} - ${ch.title}]: ${ch.content}"
-                            )
-                        }
+                    articlesDef.await().forEach { art ->
+                        val artTitle = if (lNow == AppLanguage.AR) art.titleAr else art.titleFr
+                        foundCitations += AiSourceCitation("ARTICLE", artTitle, "${art.author} · ${art.reference}")
+                        excerptLines += com.example.ai.AiRagQueryHelper.compactSnippet(
+                            "Article [${art.titleFr} - ${art.author} - ${art.reference}]: ${art.bodyFr}"
+                        )
                     }
 
-                    // Also search downloaded complete Hadith collections in Room when enabled
-                    if (sNow.aiSourceHadith) {
-                        val dbHadiths = hadithDao.searchAcrossAll(trimmed).take(2)
-                        dbHadiths.forEach { h ->
-                            val colObj = HadithCatalog.byId(h.collectionId)
-                            val col = if (lNow == AppLanguage.AR) (colObj?.titleAr ?: h.collectionId) else (colObj?.titleLatin ?: h.collectionId)
-                            foundCitations += AiSourceCitation("HADITH", "$col #${h.hadithNumber}", h.grading.ifBlank { h.source })
-                            excerptLines += com.example.ai.AiRagQueryHelper.compactSnippet(
-                                "Hadith [${colObj?.titleLatin ?: h.collectionId} #${h.hadithNumber} - ${h.bookName}]: ${h.text}"
-                            )
-                        }
+                    chaptersDef.await().forEach { ch ->
+                        val bookMeta = libraryRepo.getBook(ch.bookId)
+                        val bookLabel = if (lNow == AppLanguage.AR) (bookMeta?.titleAr ?: ch.bookId) else (bookMeta?.titleLatin ?: ch.bookId)
+                        foundCitations += AiSourceCitation("BOOK", "$bookLabel (${ch.pageLabel.ifBlank { ch.title }})", bookMeta?.authorLatin ?: "")
+                        excerptLines += com.example.ai.AiRagQueryHelper.compactSnippet(
+                            "Book [${bookMeta?.titleLatin ?: ch.bookId} - ${bookMeta?.authorLatin ?: ""} - ${ch.title}]: ${ch.content}"
+                        )
+                    }
+
+                    roomHadithsDef.await().forEach { h ->
+                        val colObj = HadithCatalog.byId(h.collectionId)
+                        val col = if (lNow == AppLanguage.AR) (colObj?.titleAr ?: h.collectionId) else (colObj?.titleLatin ?: h.collectionId)
+                        foundCitations += AiSourceCitation("HADITH", "$col #${h.hadithNumber}", h.grading.ifBlank { h.source })
+                        excerptLines += com.example.ai.AiRagQueryHelper.compactSnippet(
+                            "Hadith [${colObj?.titleLatin ?: h.collectionId} #${h.hadithNumber} - ${h.bookName}]: ${h.text}"
+                        )
                     }
                     foundCitations.distinctBy { it.label } to com.example.ai.AiRagQueryHelper.joinWithBudget(excerptLines)
                 }
@@ -2589,5 +2622,16 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleLearningStepCompleted(stepKey: String) = viewModelScope.launch {
         prefs.toggleLearningStepCompleted(stepKey)
+    }
+
+    override fun onCleared() {
+        activeAiJob?.cancel()
+        shamelaSaveJob?.cancel()
+        quranSearchJob?.cancel()
+        shamelaSearchJob?.cancel()
+        onlineBookSearchJob?.cancel()
+        audio.onPodcastPositionUpdate = null
+        audio.onSurahPositionUpdate = null
+        super.onCleared()
     }
 }

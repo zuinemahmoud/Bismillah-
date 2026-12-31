@@ -1,8 +1,11 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -73,6 +76,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.BuildConfig
 import com.example.data.catalog.IslamicCatalogExtras
 import com.example.data.catalog.RiwayaCatalog
 import com.example.data.local.CorrectionReportEntity
@@ -862,16 +866,168 @@ fun SettingsScreen(
 
             SettingsSection.PRIVACY -> {
                 item {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("privacy_data_safety_card"),
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Filled.PrivacyTip,
+                                    contentDescription = pickLang(
+                                        lang,
+                                        "أمان البيانات والخصوصية",
+                                        "Sécurité des données",
+                                        "Data Safety",
+                                        "Seguridad de datos"
+                                    ),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    pickLang(
+                                        lang,
+                                        "الالتزام بالخصوصية وأمان البيانات",
+                                        "Transparence & Sécurité des données",
+                                        "Privacy & Data Safety Summary",
+                                        "Transparencia y seguridad de datos"
+                                    ),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                pickLang(
+                                    lang,
+                                    "• بدون إعلانات نهائياً وبدون متتبّعات تسويقية أو بيع للبيانات.\n" +
+                                        "• تُحفَظ أوقات الصلاة والقرآن والأذكار وتقدّمك محلياً على جهازك.\n" +
+                                        "• مفاتيح الاتصال الخاصة مشفّرة ومستثناة من النسخ السحابي.\n" +
+                                        "• كل الاتصالات بالشبكة مشفّرة بالكامل ولا تُجرى إلا بطلبك.",
+                                    "• Zéro publicité, zéro traceur marketing et aucune revente de données.\n" +
+                                        "• Le Coran, les horaires de prière, les adhkar et votre progression restent stockés localement sur votre appareil.\n" +
+                                        "• Les clés IA personnelles sont chiffrées via Android Keystore et exclues des sauvegardes cloud.\n" +
+                                        "• Trafic réseau exclusivement HTTPS, déclenché uniquement à votre demande.",
+                                    "• Zero ads, zero ad trackers, and no sale or sharing of personal data.\n" +
+                                        "• Quran text, prayer times, Adhkar, and study progress stay locally on your device.\n" +
+                                        "• Custom AI API keys are encrypted via Android Keystore and excluded from cloud backups.\n" +
+                                        "• All network requests enforce HTTPS and run only upon explicit user action.",
+                                    "• Cero anuncios, cero rastreadores publicitarios y sin venta de datos.\n" +
+                                        "• El Corán, los horarios de oración, adhkar y tu progreso permanecen en tu dispositivo.\n" +
+                                        "• Las claves API personales se cifran con Android Keystore y se excluyen de copias en la nube.\n" +
+                                        "• Todo el tráfico de red exige HTTPS y solo se inicia bajo acción explícita."
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                item {
+                    val context = LocalContext.current
+                    SettingsCard(
+                        title = pickLang(
+                            lang,
+                            "الأذونات الاختيارية والتحكم بالنظام",
+                            "Autorisations optionnelles",
+                            "Optional App Permissions",
+                            "Permisos opcionales"
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.testTag("privacy_permissions_card"),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                pickLang(
+                                    lang,
+                                    "• الموقع الجغرافي: اختياري لحساب القبلة والمواقيت بدقة (يمكنك اختيار المدينة يدوياً).\n" +
+                                        "• الميكروفون: اختياري للتدريب على التلاوة والإملاء الصوتي عند الضغط فقط.\n" +
+                                        "• الإشعارات والمنبّهات: لتنبيهات الأذان والأذكار والتقويم الهجري.",
+                                    "• Localisation : optionnelle pour Qibla et horaires GPS (sélection manuelle toujours disponible).\n" +
+                                        "• Microphone : optionnel pour la vérification de récitation et la dictée, activé uniquement à la demande.\n" +
+                                        "• Notifications & alarmes : pour l'Adhan, les rappels et les événements hégiriens.",
+                                    "• Location: optional for GPS prayer times and Qibla compass (manual city selection always works).\n" +
+                                        "• Microphone: optional for recitation check and voice dictation, only active when tapped.\n" +
+                                        "• Notifications & alarms: used only for scheduled Adhan, prayer reminders, and audio playback.",
+                                    "• Ubicación: opcional para horarios GPS y brújula Qibla (selección manual siempre disponible).\n" +
+                                        "• Micrófono: opcional para verificación de recitación y dictado por voz solo al pulsar.\n" +
+                                        "• Notificaciones y alarmas: para el Adhan, recordatorios y reproducción de audio."
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                        data = Uri.fromParts("package", context.packageName, null)
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    runCatching { context.startActivity(intent) }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("open_app_permissions_btn"),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(
+                                    pickLang(
+                                        lang,
+                                        "إدارة أذونات التطبيق في النظام",
+                                        "Gérer les autorisations Android",
+                                        "Manage Android Permissions",
+                                        "Gestionar permisos en Android"
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+                item {
                     SettingsCard(title = pickLang(lang, "الشبكة والبيانات الشخصية", "Réseau & Données locales", "Network & Local Data", "Red y datos locales")) {
                         ToggleRow(s.wifiOnly, settings.wifiOnlyDownloads) { viewModel.setWifiOnlyDownloads(it) }
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(
                             onClick = { showConfirmDelete = true },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("delete_personal_data_btn"),
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Text(s.deletePersonalData, color = MaterialTheme.colorScheme.error)
                         }
+                    }
+                }
+                item {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("privacy_app_version_card"),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        val verText = if (lang == AppLanguage.AR) {
+                            "بِسْمِ اللَّهِ · الإصدار ${formatLocalizedDigits(BuildConfig.VERSION_NAME, arabicDigits)} (${formatLocalizedDigits(BuildConfig.VERSION_CODE.toString(), arabicDigits)})"
+                        } else {
+                            "Bismillah · v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${BuildConfig.APPLICATION_ID}"
+                        }
+                        Text(
+                            text = verText,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        )
                     }
                 }
                 if (reports.isNotEmpty()) {
