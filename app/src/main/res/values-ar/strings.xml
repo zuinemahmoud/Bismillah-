@@ -1,4 +1,5 @@
 <resources>
+    <string name="app_name">بِسْمِ اللَّهِ</string>
     <string name="widget_desc_prayer">أوقات الصلاة، عدّ تنازلي مباشر، التاريخ الهجري، واختصارات سريعة دون إنترنت.</string>
     <string name="widget_desc_prayer_compact">شريط مصغّر لأقرب صلاة وشريط التقدّم والتاريخ الهجري.</string>
     <string name="widget_desc_prayer_circle">ساعة دائرية بحلقة تقدّم للصلاة والتاريخ الهجري.</string>

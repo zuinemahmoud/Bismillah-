@@ -306,7 +306,7 @@ fun PersistentPrayerNotificationCard(
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
-                        pickLang(lang, "عدّاد حيّ لحظي (Chronometer)", "Compteur natif en temps réel", "Live native Chronometer", "Cronómetro en vivo"),
+                        pickLang(lang, "عدّاد حيّ لحظي", "Compteur natif en temps réel", "Live native Chronometer", "Cronómetro en vivo"),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium,
                     )

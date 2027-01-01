@@ -83,7 +83,12 @@ object ProgressSummaryShareHelper {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
-        c.drawText("BISMILLAH · بسم الله", WIDTH / 2f, 150f, titlePaint)
+        c.drawText(
+            pickLang(lang, "بِسْمِ اللَّهِ", "Bismillah", "Bismillah", "Bismillah"),
+            WIDTH / 2f,
+            150f,
+            titlePaint,
+        )
 
         val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = textWhite

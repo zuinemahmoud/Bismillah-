@@ -123,7 +123,7 @@ fun HomeUniversalSearchSheet(
                             pickLang(
                                 appLang,
                                 "ابحث في القرآن (أو ٢:٢٥٥) والكتب والتاريخ...",
-                                "Rechercher (ex : 2:255, البقرة, Badr)...",
+                                "Rechercher (ex : 2:255, Al-Baqara, Badr)...",
                                 "Search Quran (or 2:255), books, history...",
                                 "Buscar Corán (o 2:255), libros, historia..."
                             )
@@ -242,9 +242,9 @@ fun HomeUniversalSearchSheet(
                                 pickLang(
                                     appLang,
                                     "اكتب حرفين على الأقل أو رقم سورة وآية (مثال: «٢:٢٥٥»، «الصبر»، «إبراهيم»، «بلال»، «بدر»، «القرويين»، «الفاتحة»). يتجاهل البحث التشكيل تلقائيًا.",
-                                    "Tapez au moins 2 caractères ou une référence (ex : « 2:255 », « الصبر », « ابراهيم », « Bilal », « Badr », « Qarawiyyin », « Al-Fatiha »).",
-                                    "Type at least 2 characters or a verse reference (e.g. \"2:255\", \"الصبر\", \"ابراهيم\", \"Bilal\", \"Badr\", \"Qarawiyyin\").",
-                                    "Escribe al menos 2 caracteres o una referencia (ej.: \"2:255\", \"الصبر\", \"Bilal\", \"Badr\", \"Al-Fatiha\")."
+                                    "Tapez au moins 2 caractères ou une référence (ex : « 2:255 », « patience », « Ibrahim », « Bilal », « Badr », « Qarawiyyin », « Al-Fatiha »).",
+                                    "Type at least 2 characters or a verse reference (e.g. \"2:255\", \"patience\", \"Ibrahim\", \"Bilal\", \"Badr\", \"Qarawiyyin\").",
+                                    "Escribe al menos 2 caracteres o una referencia (ej.: \"2:255\", \"paciencia\", \"Bilal\", \"Badr\", \"Al-Fatiha\")."
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant

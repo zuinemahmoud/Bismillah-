@@ -87,7 +87,7 @@ fun LibraryScreen(
     val lang = settings.language
     val arabicDigits = settings.useArabicIndicNumerals
     val context = LocalContext.current
-    var tabIndex by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 7)) }
+    var tabIndex by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 8)) }
     var search by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("all") }
     var selectedSource by remember { mutableStateOf("all") }
@@ -95,7 +95,11 @@ fun LibraryScreen(
     var hisnStudentMode by remember(settings.homeMode) { mutableStateOf(settings.homeMode == "student") }
     val hisnRepeatCounts = remember { androidx.compose.runtime.mutableStateMapOf<String, Int>() }
     var hisnActiveSpeakingId by remember { mutableStateOf<String?>(null) }
+    var selectedMatn by remember { mutableStateOf<com.example.data.catalog.MatnEntry?>(null) }
     val hisnSpeechManager = rememberHisnSpeechManager(lang)
+    val todayPrayers = remember(settings) {
+        viewModel.computeTodayPrayers(settings)
+    }
 
     // Zero-permission Android Storage Access Framework document picker (Google Play compliant)
     val importLauncher = rememberLauncherForActivityResult(
@@ -113,6 +117,7 @@ fun LibraryScreen(
         s.tafsir,
         pickLang(lang, "المصادر", "Sources", "Sources", "Fuentes"),
         pickLang(lang, "علوم إسلامية", "Sciences", "Sciences", "Ciencias"),
+        pickLang(lang, "المتون العلمية", "Mutûn", "Mutun", "Mutun"),
     )
 
     com.example.ui.components.SoberScreenBackdrop(
@@ -399,6 +404,7 @@ fun LibraryScreen(
                             repeatCounts = hisnRepeatCounts,
                             activeSpeakingId = hisnActiveSpeakingId,
                             onActiveSpeakingChange = { hisnActiveSpeakingId = it },
+                            prayerTimes = todayPrayers,
                         )
                     }
 
@@ -576,10 +582,28 @@ fun LibraryScreen(
                             }
                         }
                     }
+
+                    // ===== TAB 8: Classical Scientific Texts Shelf (المتون العلمية) =====
+                    8 -> {
+                        mutunShelfItems(
+                            settings = settings,
+                            searchQuery = search,
+                            onSelectMatn = { selectedMatn = it },
+                        )
+                    }
                 }
             }
         }
     }
+    }
+
+    selectedMatn?.let { matn ->
+        MatnReaderSheet(
+            matn = matn,
+            settings = settings,
+            onShowMessage = { viewModel.showMessage(it) },
+            onDismiss = { selectedMatn = null },
+        )
     }
 }
 

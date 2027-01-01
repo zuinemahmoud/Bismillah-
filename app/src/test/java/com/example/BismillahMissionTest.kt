@@ -96,7 +96,12 @@ class BismillahMissionTest {
             val events = PrayerAlarmScheduler.computeEventReminders(settings, now + day * 86_400_000L)
             if (events.isNotEmpty()) {
                 foundAtLeastOne = true
-                assertTrue(events.all { it.title.startsWith("Bismillah") })
+                assertTrue(events.all { it.title.startsWith("بِسْمِ اللَّهِ") })
+                val frEvents = PrayerAlarmScheduler.computeEventReminders(
+                    settings.copy(language = com.example.i18n.AppLanguage.FR),
+                    now + day * 86_400_000L,
+                )
+                assertTrue(frEvents.all { it.title.startsWith("Bismillah") })
             }
         }
         assertTrue("Expected at least one fasting/calendar reminder in 40-day window", foundAtLeastOne)

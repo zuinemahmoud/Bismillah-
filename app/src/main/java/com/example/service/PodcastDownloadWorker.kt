@@ -10,8 +10,12 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.example.data.local.RafiqDatabase
+import com.example.data.preferences.UserPreferencesRepository
 import com.example.data.remote.PodcastRssParser
+import com.example.i18n.AppLanguage
+import com.example.i18n.pickLang
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
@@ -31,11 +35,23 @@ class PodcastDownloadWorker(
     private val podcastDao = RafiqDatabase.getInstance(appContext).podcastDao()
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val lang = runCatching {
+            UserPreferencesRepository(applicationContext).settingsFlow.first().language
+        }.getOrDefault(AppLanguage.AR)
         val episodeId = inputData.getString(KEY_EPISODE_ID) ?: return@withContext Result.failure()
         val episode = podcastDao.getEpisode(episodeId) ?: return@withContext Result.failure()
 
         if (PodcastRssParser.validateHttpsAudioOrFeedUrl(episode.audioUrl).isFailure) {
-            podcastDao.updateDownloadState(episodeId, false, null, 0L, "ERROR", 0, "URL audio non sécurisée (HTTPS requis)")
+            podcastDao.updateDownloadState(
+                episodeId, false, null, 0L, "ERROR", 0,
+                pickLang(
+                    lang,
+                    "رابط الصوت غير آمن (يتطلب اتصالاً مشفّراً).",
+                    "URL audio non sécurisée (HTTPS requis)",
+                    "Insecure audio URL (HTTPS required)",
+                    "URL de audio no segura (se requiere HTTPS)",
+                )
+            )
             return@withContext Result.failure()
         }
 
@@ -55,7 +71,16 @@ class PodcastDownloadWorker(
             android.os.StatFs(dir.absolutePath).availableBytes >= 24L * 1024L * 1024L
         }.getOrDefault(true)
         if (!hasSpace) {
-            podcastDao.updateDownloadState(episodeId, false, null, 0L, "ERROR", 0, "Espace de stockage insuffisant")
+            podcastDao.updateDownloadState(
+                episodeId, false, null, 0L, "ERROR", 0,
+                pickLang(
+                    lang,
+                    "المساحة التخزينية غير كافية.",
+                    "Espace de stockage insuffisant",
+                    "Insufficient storage space",
+                    "Espacio de almacenamiento insuficiente",
+                )
+            )
             return@withContext Result.failure()
         }
 
@@ -81,12 +106,30 @@ class PodcastDownloadWorker(
                     val loc = c.getHeaderField("Location")?.trim().orEmpty()
                     c.disconnect()
                     if (loc.isBlank()) {
-                        podcastDao.updateDownloadState(episodeId, false, null, existingBytes, "ERROR", 0, "Redirection HTTP invalide ($rc)")
+                        podcastDao.updateDownloadState(
+                            episodeId, false, null, existingBytes, "ERROR", 0,
+                            pickLang(
+                                lang,
+                                "إعادة توجيه غير صالحة ($rc).",
+                                "Redirection HTTP invalide ($rc)",
+                                "Invalid HTTP redirect ($rc)",
+                                "Redirección HTTP inválida ($rc)",
+                            )
+                        )
                         return@withContext Result.failure()
                     }
                     val resolved = java.net.URI(currentUrl).resolve(loc).toString()
                     if (PodcastRssParser.validateHttpsAudioOrFeedUrl(resolved).isFailure) {
-                        podcastDao.updateDownloadState(episodeId, false, null, existingBytes, "ERROR", 0, "Redirection non sécurisée refusée (HTTPS requis)")
+                        podcastDao.updateDownloadState(
+                            episodeId, false, null, existingBytes, "ERROR", 0,
+                            pickLang(
+                                lang,
+                                "تم رفض إعادة توجيه غير آمنة.",
+                                "Redirection non sécurisée refusée (HTTPS requis)",
+                                "Insecure redirect rejected (HTTPS required)",
+                                "Redirección no segura rechazada (se requiere HTTPS)",
+                            )
+                        )
                         return@withContext Result.failure()
                     }
                     currentUrl = resolved
@@ -96,7 +139,16 @@ class PodcastDownloadWorker(
                 break
             }
             conn = activeConn ?: run {
-                podcastDao.updateDownloadState(episodeId, false, null, existingBytes, "ERROR", 0, "Trop de redirections HTTP")
+                podcastDao.updateDownloadState(
+                    episodeId, false, null, existingBytes, "ERROR", 0,
+                    pickLang(
+                        lang,
+                        "عدد كبير جداً من عمليات إعادة التوجيه.",
+                        "Trop de redirections HTTP",
+                        "Too many HTTP redirects",
+                        "Demasiadas redirecciones HTTP",
+                    )
+                )
                 return@withContext Result.failure()
             }
             val code = conn.responseCode
@@ -105,7 +157,16 @@ class PodcastDownloadWorker(
                 existingBytes > 0L &&
                 contentRange.startsWith("bytes $existingBytes-")
             if (code !in listOf(HttpURLConnection.HTTP_OK, HttpURLConnection.HTTP_PARTIAL)) {
-                podcastDao.updateDownloadState(episodeId, false, null, existingBytes, "ERROR", 0, "Erreur serveur HTTP $code")
+                podcastDao.updateDownloadState(
+                    episodeId, false, null, existingBytes, "ERROR", 0,
+                    pickLang(
+                        lang,
+                        "خطأ من الخادم ($code).",
+                        "Erreur serveur HTTP $code",
+                        "Server error HTTP $code",
+                        "Error del servidor HTTP $code",
+                    )
+                )
                 return@withContext Result.retry()
             }
             if (!append) existingBytes = 0L
@@ -123,7 +184,7 @@ class PodcastDownloadWorker(
                             podcastDao.updateDownloadState(
                                 episodeId, false, null, downloaded, "PAUSED",
                                 if (totalExpected > 0L) ((downloaded * 100L) / totalExpected).toInt().coerceIn(0, 99) else 0,
-                                "Téléchargement en pause"
+                                pickLang(lang, "التنزيل متوقف مؤقتاً", "Téléchargement en pause", "Download paused", "Descarga en pausa")
                             )
                             return@withContext Result.failure()
                         }
@@ -145,12 +206,30 @@ class PodcastDownloadWorker(
 
             if (downloaded < 4_096L) {
                 partFile.delete()
-                podcastDao.updateDownloadState(episodeId, false, null, 0L, "ERROR", 0, "Fichier audio téléchargé invalide ou vide")
+                podcastDao.updateDownloadState(
+                    episodeId, false, null, 0L, "ERROR", 0,
+                    pickLang(
+                        lang,
+                        "ملف الصوت المنزَّل غير صالح أو فارغ.",
+                        "Fichier audio téléchargé invalide ou vide",
+                        "Downloaded audio file is invalid or empty",
+                        "El archivo de audio descargado no es válido o está vacío",
+                    )
+                )
                 return@withContext Result.failure()
             }
             if (finalFile.exists()) finalFile.delete()
             if (!partFile.renameTo(finalFile)) {
-                podcastDao.updateDownloadState(episodeId, false, null, downloaded, "ERROR", 0, "Impossible de finaliser le fichier local")
+                podcastDao.updateDownloadState(
+                    episodeId, false, null, downloaded, "ERROR", 0,
+                    pickLang(
+                        lang,
+                        "تعذّر حفظ الملف محلياً.",
+                        "Impossible de finaliser le fichier local",
+                        "Could not finalize local file",
+                        "No se pudo guardar el archivo local",
+                    )
+                )
                 return@withContext Result.failure()
             }
 
@@ -161,7 +240,14 @@ class PodcastDownloadWorker(
         } catch (e: Exception) {
             podcastDao.updateDownloadState(
                 episodeId, false, null, partFile.takeIf { it.exists() }?.length() ?: 0L,
-                "PAUSED", 0, e.localizedMessage ?: "Interruption réseau"
+                "PAUSED", 0,
+                e.localizedMessage ?: pickLang(
+                    lang,
+                    "انقطع الاتصال بالشبكة.",
+                    "Interruption réseau",
+                    "Network interrupted",
+                    "Interrupción de red",
+                )
             )
             Result.retry()
         } finally {

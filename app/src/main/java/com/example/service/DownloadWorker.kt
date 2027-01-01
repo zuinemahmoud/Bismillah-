@@ -18,9 +18,13 @@ import com.example.data.local.HadithCollectionMetaEntity
 import com.example.data.local.HadithEntryEntity
 import com.example.data.local.RafiqDatabase
 import com.example.data.local.RiwayaAyahEntity
+import com.example.data.preferences.UserPreferencesRepository
 import com.example.data.remote.AlQuranCloudClient
 import com.example.data.remote.PodcastRssParser
+import com.example.i18n.AppLanguage
+import com.example.i18n.pickLang
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -60,7 +64,12 @@ class DownloadWorker(
         }
         .build()
 
+    private var currentLang: AppLanguage = AppLanguage.AR
+
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        currentLang = runCatching {
+            UserPreferencesRepository(applicationContext).settingsFlow.first().language
+        }.getOrDefault(AppLanguage.AR)
         val downloadId = inputData.getString(KEY_DOWNLOAD_ID) ?: return@withContext Result.failure()
         val existing = db.downloadDao().getDownload(downloadId) ?: return@withContext Result.failure()
 
@@ -76,12 +85,30 @@ class DownloadWorker(
                 "RIWAYA_PACK" -> handleRiwayaPack(existing)
                 "HADITH_PACK" -> handleHadithPack(existing)
                 else -> {
-                    markFailed(existing, "Type de contenu non pris en charge : ${existing.contentType}")
+                    markFailed(
+                        existing,
+                        pickLang(
+                            currentLang,
+                            "نوع المحتوى غير مدعوم.",
+                            "Type de contenu non pris en charge : ${existing.contentType}",
+                            "Unsupported content type: ${existing.contentType}",
+                            "Tipo de contenido no compatible: ${existing.contentType}",
+                        )
+                    )
                     Result.failure()
                 }
             }
         } catch (e: Exception) {
-            markFailed(existing, e.localizedMessage ?: "Erreur de téléchargement")
+            markFailed(
+                existing,
+                e.localizedMessage ?: pickLang(
+                    currentLang,
+                    "حدث خطأ أثناء التنزيل.",
+                    "Erreur de téléchargement",
+                    "Download error",
+                    "Error de descarga",
+                )
+            )
             Result.failure()
         }
     }
@@ -112,7 +139,16 @@ class DownloadWorker(
                 Result.success()
             },
             onFailure = { err ->
-                markFailed(existing, err.localizedMessage ?: "Échec du texte")
+                markFailed(
+                    existing,
+                    err.localizedMessage ?: pickLang(
+                        currentLang,
+                        "تعذّر تحميل نص السورة.",
+                        "Échec du texte",
+                        "Failed to load surah text",
+                        "Error al descargar el texto",
+                    )
+                )
                 Result.failure()
             }
         )
@@ -120,14 +156,32 @@ class DownloadWorker(
 
     private suspend fun handleSurahAudio(existing: DownloadItemEntity): Result {
         if (PodcastRssParser.validateHttpsAudioOrFeedUrl(existing.url).isFailure) {
-            markFailed(existing, "URL audio non sécurisée (HTTPS requis)")
+            markFailed(
+                existing,
+                pickLang(
+                    currentLang,
+                    "رابط الصوت غير آمن (يتطلب اتصالاً مشفّراً).",
+                    "URL audio non sécurisée (HTTPS requis)",
+                    "Insecure audio URL (HTTPS required)",
+                    "URL de audio no segura (se requiere HTTPS)",
+                )
+            )
             return Result.failure()
         }
         val reciterId = existing.reciterId ?: "ar.alafasy"
         val surahNum = existing.surahNumber ?: return Result.failure()
         val audioDir = File(applicationContext.filesDir, "audio").apply { mkdirs() }
         if (!hasFreeSpace(audioDir, existing.estimatedBytes)) {
-            markFailed(existing, "Espace de stockage insuffisant pour télécharger cette sourate audio.")
+            markFailed(
+                existing,
+                pickLang(
+                    currentLang,
+                    "المساحة التخزينية غير كافية لتنزيل هذه السورة الصوتية.",
+                    "Espace de stockage insuffisant pour télécharger cette sourate audio.",
+                    "Insufficient storage space to download this audio surah.",
+                    "Espacio insuficiente para descargar este audio.",
+                )
+            )
             return Result.failure()
         }
         val destFile = File(audioDir, "${reciterId}_$surahNum.mp3")
@@ -139,11 +193,29 @@ class DownloadWorker(
 
         httpClient.newCall(reqBuilder.build()).execute().use { resp ->
             if (!resp.isSuccessful && resp.code != 206) {
-                markFailed(existing, "HTTP ${resp.code}")
+                markFailed(
+                    existing,
+                    pickLang(
+                        currentLang,
+                        "خطأ من الخادم (${resp.code})",
+                        "HTTP ${resp.code}",
+                        "HTTP ${resp.code}",
+                        "HTTP ${resp.code}",
+                    )
+                )
                 return Result.failure()
             }
             val body = resp.body ?: run {
-                markFailed(existing, "Réponse audio vide")
+                markFailed(
+                    existing,
+                    pickLang(
+                        currentLang,
+                        "استجابة صوتية فارغة.",
+                        "Réponse audio vide",
+                        "Empty audio response",
+                        "Respuesta de audio vacía",
+                    )
+                )
                 return Result.failure()
             }
             val contentRange = resp.header("Content-Range").orEmpty()
@@ -279,7 +351,16 @@ class DownloadWorker(
         val riwayaId = existing.id.removePrefix("riwaya_")
         val info = RiwayaCatalog.byId(riwayaId)
         val url = info.downloadUrl ?: run {
-            markFailed(existing, "URL de téléchargement absente pour $riwayaId")
+            markFailed(
+                existing,
+                pickLang(
+                    currentLang,
+                    "رابط تنزيل الرواية غير متاح حالياً.",
+                    "URL de téléchargement absente pour $riwayaId",
+                    "Download URL unavailable for $riwayaId",
+                    "URL de descarga no disponible para $riwayaId",
+                )
+            )
             return Result.failure()
         }
         val raw = downloadToString(url, existing) ?: return Result.failure()
@@ -335,11 +416,29 @@ class DownloadWorker(
     private suspend fun handleHadithPack(existing: DownloadItemEntity): Result {
         val collectionId = existing.id.removePrefix("hadith_")
         val info = HadithCatalog.byId(collectionId) ?: run {
-            markFailed(existing, "Collection inconnue : $collectionId")
+            markFailed(
+                existing,
+                pickLang(
+                    currentLang,
+                    "المجموعة غير معروفة.",
+                    "Collection inconnue : $collectionId",
+                    "Unknown collection: $collectionId",
+                    "Colección desconocida: $collectionId",
+                )
+            )
             return Result.failure()
         }
         if (info.availability != "FULL_DOWNLOADABLE") {
-            markFailed(existing, "Source ouverte intégrale non disponible pour ${info.titleLatin}.")
+            markFailed(
+                existing,
+                pickLang(
+                    currentLang,
+                    "المصدر المفتوح الكامل غير متاح لـ ${info.titleAr}.",
+                    "Source ouverte intégrale non disponible pour ${info.titleLatin}.",
+                    "Full open source unavailable for ${info.titleLatin}.",
+                    "Fuente abierta completa no disponible para ${info.titleLatin}.",
+                )
+            )
             return Result.failure()
         }
 
@@ -465,17 +564,44 @@ class DownloadWorker(
 
     private suspend fun downloadToString(url: String, existing: DownloadItemEntity): String? {
         if (PodcastRssParser.validateHttpsAudioOrFeedUrl(url).isFailure) {
-            markFailed(existing, "URL non sécurisée (HTTPS requis)")
+            markFailed(
+                existing,
+                pickLang(
+                    currentLang,
+                    "الرابط غير آمن (يتطلب اتصالاً مشفّراً).",
+                    "URL non sécurisée (HTTPS requis)",
+                    "Insecure URL (HTTPS required)",
+                    "URL no segura (se requiere HTTPS)",
+                )
+            )
             return null
         }
         if (!hasFreeSpace(applicationContext.filesDir, existing.estimatedBytes.coerceAtLeast(4L * 1024L * 1024L))) {
-            markFailed(existing, "Espace de stockage interne insuffisant.")
+            markFailed(
+                existing,
+                pickLang(
+                    currentLang,
+                    "المساحة التخزينية الداخلية غير كافية.",
+                    "Espace de stockage interne insuffisant.",
+                    "Insufficient internal storage space.",
+                    "Espacio de almacenamiento interno insuficiente.",
+                )
+            )
             return null
         }
         val req = Request.Builder().url(url).get().build()
         httpClient.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
-                markFailed(existing, "HTTP ${resp.code} ($url)")
+                markFailed(
+                    existing,
+                    pickLang(
+                        currentLang,
+                        "خطأ من الخادم (${resp.code})",
+                        "HTTP ${resp.code} ($url)",
+                        "HTTP ${resp.code} ($url)",
+                        "HTTP ${resp.code} ($url)",
+                    )
+                )
                 return null
             }
             val body = resp.body ?: return null
@@ -487,7 +613,17 @@ class DownloadWorker(
                 while (input.read(buf).also { read = it } != -1) {
                     total += read
                     if (total > MAX_JSON_DOWNLOAD_BYTES) {
-                        markFailed(existing, "Réponse JSON supérieure à la limite mémoire (${MAX_JSON_DOWNLOAD_BYTES / (1024 * 1024)} Mo)")
+                        val maxMb = MAX_JSON_DOWNLOAD_BYTES / (1024 * 1024)
+                        markFailed(
+                            existing,
+                            pickLang(
+                                currentLang,
+                                "حجم الملف يتجاوز حدّ الذاكرة المسموح ($maxMb ميجابايت).",
+                                "Réponse JSON supérieure à la limite mémoire ($maxMb Mo)",
+                                "JSON response exceeds memory limit ($maxMb MB)",
+                                "La respuesta JSON supera el límite de memoria ($maxMb MB)",
+                            )
+                        )
                         return null
                     }
                     out.write(buf, 0, read)

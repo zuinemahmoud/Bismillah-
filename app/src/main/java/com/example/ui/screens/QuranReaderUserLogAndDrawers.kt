@@ -669,7 +669,13 @@ fun ElMohafezMainMenuSheet(
             }
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
             Text(
-                text = "بِسْمِ اللَّهِ — رفيق المسلم اليومي",
+                text = pickLang(
+                    lang,
+                    "بِسْمِ اللَّهِ — مصحفك وأذكارك اليومية",
+                    "Bismillah — Compagnon coranique quotidien",
+                    "Bismillah — Daily Quran companion",
+                    "Bismillah — Compañero coránico diario",
+                ),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.padding(bottom = 16.dp)

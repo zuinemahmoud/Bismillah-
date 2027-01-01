@@ -20,6 +20,8 @@ import com.example.domain.HighLatitudeRule
 import com.example.domain.PrayerMethod
 import com.example.domain.PrayerName
 import com.example.domain.PrayerTimeCalculator
+import com.example.i18n.AppLanguage
+import com.example.i18n.pickLang
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -67,69 +69,119 @@ object PrayerAlarmScheduler {
     const val EXTRA_CUSTOM_AUDIO_PATH = "extra_custom_audio_path"
     const val EXTRA_VIBRATE = "extra_vibrate"
     const val EXTRA_REMINDER_MIN = "extra_reminder_min"
+    const val EXTRA_LANG_CODE = "extra_lang_code"
 
-    fun ensureChannels(context: Context) {
+    private fun resolveLanguage(context: Context, explicit: AppLanguage? = null): AppLanguage {
+        if (explicit != null) return explicit
+        return runCatching {
+            val prefs = UserPreferencesRepository(context)
+            runBlocking { prefs.settingsFlow.first() }.language
+        }.getOrDefault(AppLanguage.AR)
+    }
+
+    private fun brandPrefix(lang: AppLanguage): String =
+        pickLang(lang, "بِسْمِ اللَّهِ", "Bismillah", "Bismillah", "Bismillah")
+
+    fun ensureChannels(context: Context, lang: AppLanguage? = null) {
+        val resolvedLang = resolveLanguage(context, lang)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val brand = brandPrefix(resolvedLang)
             val adhanChannel = NotificationChannel(
                 CHANNEL_ADHAN,
-                "Bismillah · Adhan & Heure de prière",
+                "$brand · ${pickLang(resolvedLang, "الأذان ومواقيت الصلاة", "Adhan & Heure de prière", "Adhan & Prayer Time", "Adhan y hora de oración")}",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Alerte à l'heure exacte de Dhuhr, Asr, Maghrib et Isha"
+                description = pickLang(
+                    resolvedLang,
+                    "تنبيه عند دخول وقت الظهر والعصر والمغرب والعشاء",
+                    "Alerte à l'heure exacte de Dhuhr, Asr, Maghrib et Isha",
+                    "Alert at exact time of Dhuhr, Asr, Maghrib and Isha",
+                    "Alerta a la hora exacta de Dhuhr, Asr, Maghrib e Isha",
+                )
                 enableVibration(true)
             }
             val fajrChannel = NotificationChannel(
                 CHANNEL_FAJR,
-                "Bismillah · Adhan Fajr",
+                "$brand · ${pickLang(resolvedLang, "أذان الفجر", "Adhan Fajr", "Fajr Adhan", "Adhan Fajr")}",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Alerte dédiée pour la prière de l'aube (Fajr)"
+                description = pickLang(
+                    resolvedLang,
+                    "تنبيه مخصّص لصلاة الفجر",
+                    "Alerte dédiée pour la prière de l'aube (Fajr)",
+                    "Dedicated alert for the dawn prayer (Fajr)",
+                    "Alerta dedicada para la oración del alba (Fajr)",
+                )
                 enableVibration(true)
             }
             val vibrateChannel = NotificationChannel(
                 CHANNEL_ADHAN_VIBRATE,
-                "Bismillah · Adhan (vibration seule)",
+                "$brand · ${pickLang(resolvedLang, "الأذان (اهتزاز فقط)", "Adhan (vibration seule)", "Adhan (vibrate only)", "Adhan (solo vibración)")}",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Alerte silencieuse avec vibration uniquement"
+                description = pickLang(
+                    resolvedLang,
+                    "تنبيه صامت باهتزاز فقط",
+                    "Alerte silencieuse avec vibration uniquement",
+                    "Silent alert with vibration only",
+                    "Alerta silenciosa solo con vibración",
+                )
                 setSound(null, null)
                 enableVibration(true)
             }
             val silentChannel = NotificationChannel(
                 CHANNEL_ADHAN_SILENT,
-                "Bismillah · Adhan (silencieux)",
+                "$brand · ${pickLang(resolvedLang, "الأذان (صامت)", "Adhan (silencieux)", "Adhan (silent)", "Adhan (silencioso)")}",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Notification discrète sans son ni vibration"
+                description = pickLang(
+                    resolvedLang,
+                    "إشعار هادئ دون صوت أو اهتزاز",
+                    "Notification discrète sans son ni vibration",
+                    "Discreet notification with no sound or vibration",
+                    "Notificación discreta sin sonido ni vibración",
+                )
                 setSound(null, null)
                 enableVibration(false)
             }
             val reminderChannel = NotificationChannel(
                 CHANNEL_PRE_REMINDER,
-                "Bismillah · Rappels avant prière",
+                "$brand · ${pickLang(resolvedLang, "تذكير قبل الصلاة", "Rappels avant prière", "Pre-prayer reminders", "Recordatorios antes de orar")}",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Rappel configurable quelques minutes avant chaque prière"
+                description = pickLang(
+                    resolvedLang,
+                    "تذكير قابل للضبط قبل كل صلاة بعدة دقائق",
+                    "Rappel configurable quelques minutes avant chaque prière",
+                    "Configurable reminder a few minutes before each prayer",
+                    "Recordatorio configurable unos minutos antes de cada oración",
+                )
                 enableVibration(true)
             }
             val eventChannel = NotificationChannel(
                 CHANNEL_ISLAMIC_EVENTS,
-                "Bismillah · Calendrier & jeûnes",
+                "$brand · ${pickLang(resolvedLang, "التقويم والصيام", "Calendrier & jeûnes", "Calendar & fasting", "Calendario y ayunos")}",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Rappels Ramadan, Suhur/Iftar, Aïd, Arafat, Achoura et jeûnes recommandés"
+                description = pickLang(
+                    resolvedLang,
+                    "تذكيرات رمضان والسحور والإفطار والعيد وعرفة وعاشوراء وصيام السنّة",
+                    "Rappels Ramadan, Suhur/Iftar, Aïd, Arafat, Achoura et jeûnes recommandés",
+                    "Ramadan, Suhur/Iftar, Eid, Arafat, Ashura and recommended fasting reminders",
+                    "Recordatorios de Ramadán, Suhur/Iftar, Eid, Arafat, Ashura y ayunos recomendados",
+                )
                 enableVibration(true)
             }
             nm.createNotificationChannels(
                 listOf(adhanChannel, fajrChannel, vibrateChannel, silentChannel, reminderChannel, eventChannel)
             )
         }
-        PersistentPrayerNotificationManager.ensureChannel(context)
+        PersistentPrayerNotificationManager.ensureChannel(context, resolvedLang)
     }
 
     fun inspectAdhanDiagnostic(context: Context, settings: UserSettings): AdhanDiagnosticStatus {
-        ensureChannels(context)
+        ensureChannels(context, settings.language)
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         val notificationsEnabledBySystem = nm?.areNotificationsEnabled() ?: true
         val postGranted = notificationsEnabledBySystem &&
@@ -188,12 +240,21 @@ object PrayerAlarmScheduler {
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
 
+        val lang = settings.language
+        val brand = brandPrefix(lang)
+
         if (settings.eventRemindRamadan && hijriTomorrow.month == 9 && hijriTomorrow.day == 1) {
             result.add(
                 ScheduledIslamicEvent(
                     id = "ramadan_start",
-                    title = "Bismillah · 1er Ramadan (date estimée)",
-                    body = "Début estimé du mois de Ramadan. Vérifiez l'annonce officielle de l'observation lunaire locale.",
+                    title = "$brand · ${pickLang(lang, "غرة رمضان (تاريخ تقديري)", "1er Ramadan (date estimée)", "1st Ramadan (estimated)", "1.º de Ramadán (estimado)")}",
+                    body = pickLang(
+                        lang,
+                        "بداية تقديرية لشهر رمضان المبارك. يرجى التحقق من الإعلان الرسمي لرؤية الهلال في بلدك.",
+                        "Début estimé du mois de Ramadan. Vérifiez l'annonce officielle de l'observation lunaire locale.",
+                        "Estimated start of Ramadan. Please verify the official local moon-sighting announcement.",
+                        "Inicio estimado de Ramadán. Verifique el anuncio oficial del avistamiento lunar local.",
+                    ),
                     lunarDependent = true,
                     triggerAtMs = reminderMorning,
                 )
@@ -203,8 +264,14 @@ object PrayerAlarmScheduler {
             result.add(
                 ScheduledIslamicEvent(
                     id = "eid_fitr",
-                    title = "Bismillah · Aïd al-Fitr (date estimée)",
-                    body = "1er Chawwal estimé. À confirmer selon l'observation lunaire locale.",
+                    title = "$brand · ${pickLang(lang, "عيد الفطر (تاريخ تقديري)", "Aïd al-Fitr (date estimée)", "Eid al-Fitr (estimated)", "Eid al-Fitr (estimado)")}",
+                    body = pickLang(
+                        lang,
+                        "غرة شوال تقديرياً. يُؤكَّد التاريخ وفق رؤية الهلال المحلية.",
+                        "1er Chawwal estimé. À confirmer selon l'observation lunaire locale.",
+                        "Estimated 1st Shawwal. Confirm according to local moon sighting.",
+                        "1.º de Shawwal estimado. Confirmar según el avistamiento lunar local.",
+                    ),
                     lunarDependent = true,
                     triggerAtMs = reminderMorning,
                 )
@@ -214,8 +281,14 @@ object PrayerAlarmScheduler {
             result.add(
                 ScheduledIslamicEvent(
                     id = "eid_adha",
-                    title = "Bismillah · Aïd al-Adha (date estimée)",
-                    body = "10 Dhou al-Hijja estimé. À confirmer selon l'observation lunaire locale.",
+                    title = "$brand · ${pickLang(lang, "عيد الأضحى (تاريخ تقديري)", "Aïd al-Adha (date estimée)", "Eid al-Adha (estimated)", "Eid al-Adha (estimado)")}",
+                    body = pickLang(
+                        lang,
+                        "العاشر من ذي الحجة تقديرياً. يُؤكَّد التاريخ وفق رؤية الهلال المحلية.",
+                        "10 Dhou al-Hijja estimé. À confirmer selon l'observation lunaire locale.",
+                        "Estimated 10th Dhul-Hijjah. Confirm according to local moon sighting.",
+                        "10 de Dhul-Hijjah estimado. Confirmar según el avistamiento lunar local.",
+                    ),
                     lunarDependent = true,
                     triggerAtMs = reminderMorning,
                 )
@@ -225,8 +298,14 @@ object PrayerAlarmScheduler {
             result.add(
                 ScheduledIslamicEvent(
                     id = "arafat",
-                    title = "Bismillah · Jour d'Arafat (date estimée)",
-                    body = "9 Dhou al-Hijja : jeûne recommandé pour les non-pèlerins (Sahih Muslim 1162).",
+                    title = "$brand · ${pickLang(lang, "يوم عرفة (تاريخ تقديري)", "Jour d'Arafat (date estimée)", "Day of Arafat (estimated)", "Día de Arafat (estimado)")}",
+                    body = pickLang(
+                        lang,
+                        "التاسع من ذي الحجة: يُستحب صيامه لغير الحاج (صحيح مسلم ١١٦٢).",
+                        "9 Dhou al-Hijja : jeûne recommandé pour les non-pèlerins (Sahih Muslim 1162).",
+                        "9th Dhul-Hijjah: fasting recommended for non-pilgrims (Sahih Muslim 1162).",
+                        "9 de Dhul-Hijjah: ayuno recomendado para no peregrinos (Sahih Muslim 1162).",
+                    ),
                     lunarDependent = true,
                     triggerAtMs = reminderMorning,
                 )
@@ -236,8 +315,14 @@ object PrayerAlarmScheduler {
             result.add(
                 ScheduledIslamicEvent(
                     id = "ashura_${hijriTomorrow.day}",
-                    title = "Bismillah · ${hijriTomorrow.day} Mouharram (Achoura)",
-                    body = "Jeûne recommandé (Sahih Muslim 1134 / 1162).",
+                    title = "$brand · ${pickLang(lang, "${hijriTomorrow.day} محرّم (عاشوراء)", "${hijriTomorrow.day} Mouharram (Achoura)", "${hijriTomorrow.day} Muharram (Ashura)", "${hijriTomorrow.day} Muharram (Ashura)")}",
+                    body = pickLang(
+                        lang,
+                        "صيام مستحبّ (صحيح مسلم ١١٣٤ / ١١٦٢).",
+                        "Jeûne recommandé (Sahih Muslim 1134 / 1162).",
+                        "Recommended fasting (Sahih Muslim 1134 / 1162).",
+                        "Ayuno recomendado (Sahih Muslim 1134 / 1162).",
+                    ),
                     lunarDependent = false,
                     triggerAtMs = reminderMorning,
                 )
@@ -249,14 +334,32 @@ object PrayerAlarmScheduler {
             val isMonThu = dow == Calendar.MONDAY || dow == Calendar.THURSDAY
             if (isWhiteDay || isMonThu) {
                 val reason = when {
-                    isWhiteDay && isMonThu -> "Jour blanc (${hijriTomorrow.day}e) et Lundi/Jeudi"
-                    isWhiteDay -> "Jour blanc (${hijriTomorrow.day}e jour lunaire estimé)"
-                    else -> "Jeûne surérogatoire du Lundi/Jeudi (Tirmidhi 747)"
+                    isWhiteDay && isMonThu -> pickLang(
+                        lang,
+                        "يوم أبيض (${hijriTomorrow.day}) والاثنين/الخميس",
+                        "Jour blanc (${hijriTomorrow.day}e) et Lundi/Jeudi",
+                        "White Day (${hijriTomorrow.day}) and Monday/Thursday",
+                        "Día blanco (${hijriTomorrow.day}) y lunes/jueves",
+                    )
+                    isWhiteDay -> pickLang(
+                        lang,
+                        "يوم أبيض (اليوم ${hijriTomorrow.day} تقديرياً من الشهر الهجري)",
+                        "Jour blanc (${hijriTomorrow.day}e jour lunaire estimé)",
+                        "White Day (estimated lunar day ${hijriTomorrow.day})",
+                        "Día blanco (día lunar estimado ${hijriTomorrow.day})",
+                    )
+                    else -> pickLang(
+                        lang,
+                        "صيام سنّة الاثنين والخميس (الترمذي ٧٤٧)",
+                        "Jeûne surérogatoire du Lundi/Jeudi (Tirmidhi 747)",
+                        "Voluntary Monday/Thursday fast (Tirmidhi 747)",
+                        "Ayuno voluntario de lunes/jueves (Tirmidhi 747)",
+                    )
                 }
                 result.add(
                     ScheduledIslamicEvent(
                         id = "fasting_day",
-                        title = "Bismillah · Jeûne recommandé demain",
+                        title = "$brand · ${pickLang(lang, "صيام مستحبّ غداً", "Jeûne recommandé demain", "Recommended fast tomorrow", "Ayuno recomendado mañana")}",
                         body = reason,
                         lunarDependent = isWhiteDay,
                         triggerAtMs = reminderMorning,
@@ -306,9 +409,11 @@ object PrayerAlarmScheduler {
     }
 
     fun scheduleDailyPrayers(context: Context) {
-        ensureChannels(context)
         val prefs = UserPreferencesRepository(context)
         val settings = runBlocking { prefs.settingsFlow.first() }
+        val lang = settings.language
+        val brand = brandPrefix(lang)
+        ensureChannels(context, lang)
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
         // Cancel existing alarms (prayer time, pre-reminder, events, suhur/iftar, smart, custom) to prevent duplicates
@@ -365,6 +470,7 @@ object PrayerAlarmScheduler {
                     preferExact = settings.useExactAlarms,
                     alertMode = perPrayerMode,
                     customAudioPath = if (perPrayerMode == "full") settings.customAdhanFilePath else "",
+                    langCode = lang.code,
                 )
             }
 
@@ -380,6 +486,7 @@ object PrayerAlarmScheduler {
                         vibrate = settings.prayerVibrate,
                         reminderMin = settings.preReminderMinutes,
                         preferExact = settings.useExactAlarms,
+                        langCode = lang.code,
                     )
                 }
             }
@@ -394,8 +501,14 @@ object PrayerAlarmScheduler {
             if (suhurMs > now) {
                 scheduleEventAlarm(
                     context, am, 3100, suhurMs,
-                    "Bismillah · Rappel Suhur",
-                    "Imsak approche dans 20 min (date Ramadan selon votre réglage lunaire).",
+                    "$brand · ${pickLang(lang, "تذكير السحور", "Rappel Suhur", "Suhur reminder", "Recordatorio de Suhur")}",
+                    pickLang(
+                        lang,
+                        "يقترب وقت الإمساك خلال ٢٠ دقيقة (بحسب ضبطك لرؤية الهلال).",
+                        "Imsak approche dans 20 min (date Ramadan selon votre réglage lunaire).",
+                        "Imsak is in about 20 minutes (per your lunar adjustment).",
+                        "Imsak en unos 20 minutos (según su ajuste lunar).",
+                    ),
                     settings.prayerSoundMode, settings.prayerVibrate
                 )
             }
@@ -403,8 +516,14 @@ object PrayerAlarmScheduler {
             if (iftarMs > now) {
                 scheduleEventAlarm(
                     context, am, 3101, iftarMs,
-                    "Bismillah · Rappel Iftar",
-                    "Maghrib / rupture du jeûne dans environ 10 minutes.",
+                    "$brand · ${pickLang(lang, "تذكير الإفطار", "Rappel Iftar", "Iftar reminder", "Recordatorio de Iftar")}",
+                    pickLang(
+                        lang,
+                        "يقترب أذان المغرب وموعد الإفطار خلال نحو ١٠ دقائق.",
+                        "Maghrib / rupture du jeûne dans environ 10 minutes.",
+                        "Maghrib / breaking the fast in about 10 minutes.",
+                        "Maghrib / ruptura del ayuno en unos 10 minutos.",
+                    ),
                     settings.prayerSoundMode, settings.prayerVibrate
                 )
             }
@@ -430,8 +549,14 @@ object PrayerAlarmScheduler {
             if (fajrWakeMs != null) {
                 scheduleEventAlarm(
                     context, am, 4001, fajrWakeMs,
-                    "Bismillah · Réveil Fajr",
-                    "Fajr approche dans ${settings.smartFajrWakeMinutesBefore} min.",
+                    "$brand · ${pickLang(lang, "الاستيقاظ للفجر", "Réveil Fajr", "Fajr wake-up", "Despertar para Fajr")}",
+                    pickLang(
+                        lang,
+                        "يقترب وقت الفجر خلال ${settings.smartFajrWakeMinutesBefore} دقيقة.",
+                        "Fajr approche dans ${settings.smartFajrWakeMinutesBefore} min.",
+                        "Fajr is in ${settings.smartFajrWakeMinutesBefore} minutes.",
+                        "Fajr en ${settings.smartFajrWakeMinutesBefore} minutos.",
+                    ),
                     settings.smartAlarmSoundMode, settings.prayerVibrate,
                     preferExact = settings.useExactAlarms,
                 )
@@ -447,8 +572,14 @@ object PrayerAlarmScheduler {
             if (lastThirdMs != null) {
                 scheduleEventAlarm(
                     context, am, 4002, lastThirdMs,
-                    "Bismillah · Dernier tiers de la nuit",
-                    "Temps béni pour Qiyam al-Layl / Tahajjud et les invocations.",
+                    "$brand · ${pickLang(lang, "الثلث الأخير من الليل", "Dernier tiers de la nuit", "Last third of the night", "Último tercio de la noche")}",
+                    pickLang(
+                        lang,
+                        "وقت مبارك لقيام الليل والتهجّد والدعاء.",
+                        "Temps béni pour Qiyam al-Layl / Tahajjud et les invocations.",
+                        "Blessed time for Qiyam al-Layl / Tahajjud and supplication.",
+                        "Tiempo bendecido para Qiyam al-Layl / Tahajjud y súplicas.",
+                    ),
                     settings.smartAlarmSoundMode, settings.prayerVibrate,
                     preferExact = settings.useExactAlarms,
                 )
@@ -465,8 +596,14 @@ object PrayerAlarmScheduler {
             if (fastMs != null) {
                 scheduleEventAlarm(
                     context, am, 4003, fastMs,
-                    "Bismillah · Jeûne recommandé demain",
-                    "Jeûne surérogatoire du lundi / jeudi (Jami' at-Tirmidhi 747).",
+                    "$brand · ${pickLang(lang, "صيام مستحبّ غداً", "Jeûne recommandé demain", "Recommended fast tomorrow", "Ayuno recomendado mañana")}",
+                    pickLang(
+                        lang,
+                        "صيام سنّة الاثنين والخميس (جامع الترمذي ٧٤٧).",
+                        "Jeûne surérogatoire du lundi / jeudi (Jami' at-Tirmidhi 747).",
+                        "Voluntary Monday / Thursday fast (Jami' at-Tirmidhi 747).",
+                        "Ayuno voluntario de lunes / jueves (Jami' at-Tirmidhi 747).",
+                    ),
                     settings.smartAlarmSoundMode, settings.prayerVibrate,
                     preferExact = settings.useExactAlarms,
                 )
@@ -483,8 +620,14 @@ object PrayerAlarmScheduler {
             if (kahfMs != null) {
                 scheduleEventAlarm(
                     context, am, 4004, kahfMs,
-                    "Bismillah · Vendredi · Sourate Al-Kahf",
-                    "Rappel du vendredi : lecture de la sourate Al-Kahf (18).",
+                    "$brand · ${pickLang(lang, "الجمعة · سورة الكهف", "Vendredi · Sourate Al-Kahf", "Friday · Surah Al-Kahf", "Viernes · Sura Al-Kahf")}",
+                    pickLang(
+                        lang,
+                        "تذكير يوم الجمعة: قراءة سورة الكهف (١٨).",
+                        "Rappel du vendredi : lecture de la sourate Al-Kahf (18).",
+                        "Friday reminder: recite Surah Al-Kahf (18).",
+                        "Recordatorio del viernes: lectura de la sura Al-Kahf (18).",
+                    ),
                     settings.smartAlarmSoundMode, settings.prayerVibrate,
                     preferExact = settings.useExactAlarms,
                 )
@@ -495,7 +638,11 @@ object PrayerAlarmScheduler {
         val customAlarms = com.example.domain.CustomAlarmsCodec.decode(settings.customAlarmsJson)
         customAlarms.take(20).forEachIndexed { idx, alarm ->
             val triggerMs = alarm.nextTriggerMillis(now, loc.timeZoneId) ?: return@forEachIndexed
-            val title = if (alarm.label.isNotBlank()) "Bismillah · ${alarm.label}" else "Bismillah · Alarme personnelle"
+            val title = if (alarm.label.isNotBlank()) {
+                "$brand · ${alarm.label}"
+            } else {
+                "$brand · ${pickLang(lang, "منبّه شخصي", "Alarme personnelle", "Personal alarm", "Alarma personal")}"
+            }
             scheduleEventAlarm(
                 context, am, 5000 + idx, triggerMs,
                 title,
@@ -524,6 +671,7 @@ object PrayerAlarmScheduler {
         preferExact: Boolean = true,
         alertMode: String = "full",
         customAudioPath: String = "",
+        langCode: String = AppLanguage.AR.code,
     ) {
         val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
             putExtra(EXTRA_PRAYER_NAME, prayerName.name)
@@ -535,6 +683,7 @@ object PrayerAlarmScheduler {
             putExtra(EXTRA_CUSTOM_AUDIO_PATH, customAudioPath)
             putExtra(EXTRA_VIBRATE, vibrate)
             putExtra(EXTRA_REMINDER_MIN, reminderMin)
+            putExtra(EXTRA_LANG_CODE, langCode)
         }
         val pi = PendingIntent.getBroadcast(
             context, reqCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -645,9 +794,19 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         val alertMode = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_ALERT_MODE) ?: "full"
         val customAudioPath = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_CUSTOM_AUDIO_PATH).orEmpty()
         val vibrate = intent.getBooleanExtra(PrayerAlarmScheduler.EXTRA_VIBRATE, true)
+        val langCode = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_LANG_CODE)
+        val lang = if (!langCode.isNullOrBlank()) {
+            AppLanguage.fromCode(langCode)
+        } else {
+            runCatching {
+                runBlocking { UserPreferencesRepository(context).settingsFlow.first() }.language
+            }.getOrDefault(AppLanguage.AR)
+        }
+        val brand = pickLang(lang, "بِسْمِ اللَّهِ", "Bismillah", "Bismillah", "Bismillah")
 
         if (alertKind == "event") {
-            val title = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_CUSTOM_TITLE) ?: "Bismillah · Rappel"
+            val title = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_CUSTOM_TITLE)
+                ?: "$brand · ${pickLang(lang, "تذكير", "Rappel", "Reminder", "Recordatorio")}"
             val body = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_CUSTOM_BODY) ?: ""
             PrayerAlarmScheduler.showNotification(
                 context = context,
@@ -661,20 +820,50 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 alertMode = alertMode,
             )
         } else {
-            val prayer = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_PRAYER_NAME) ?: "Prayer"
+            val prayerKey = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_PRAYER_NAME) ?: PrayerName.FAJR.name
+            val prayerEnum = PrayerName.entries.firstOrNull { it.name == prayerKey }
+            val prayerLabel = if (prayerEnum != null) {
+                PersistentPrayerNotificationManager.prayerLocalizedName(prayerEnum, lang)
+            } else {
+                pickLang(lang, "الصلاة", "Prière", "Prayer", "Oración")
+            }
             val isFajr = intent.getBooleanExtra(PrayerAlarmScheduler.EXTRA_IS_FAJR, false)
             val reminderMin = intent.getIntExtra(PrayerAlarmScheduler.EXTRA_REMINDER_MIN, 0)
             val title = if (alertKind == "pre_reminder") {
-                "Bismillah · Rappel $prayer${if (reminderMin > 0) " (-${reminderMin} min)" else ""}"
+                pickLang(
+                    lang,
+                    "$brand · تذكير $prayerLabel${if (reminderMin > 0) " (قبل $reminderMin د)" else ""}",
+                    "$brand · Rappel $prayerLabel${if (reminderMin > 0) " (-${reminderMin} min)" else ""}",
+                    "$brand · $prayerLabel reminder${if (reminderMin > 0) " (-${reminderMin} min)" else ""}",
+                    "$brand · Recordatorio $prayerLabel${if (reminderMin > 0) " (-${reminderMin} min)" else ""}",
+                )
             } else {
-                "Bismillah · Adhan $prayer"
+                pickLang(
+                    lang,
+                    "$brand · أذان $prayerLabel",
+                    "$brand · Adhan $prayerLabel",
+                    "$brand · $prayerLabel Adhan",
+                    "$brand · Adhan $prayerLabel",
+                )
             }
             val body = if (alertKind == "pre_reminder") {
-                "La prière de $prayer approche."
+                pickLang(
+                    lang,
+                    "اقترب وقت صلاة $prayerLabel.",
+                    "La prière de $prayerLabel approche.",
+                    "$prayerLabel prayer is approaching.",
+                    "Se acerca la oración de $prayerLabel.",
+                )
             } else {
-                "Hayya 'ala as-Salah · C'est l'heure de la prière de $prayer."
+                pickLang(
+                    lang,
+                    "حيّ على الصلاة · حان الآن وقت صلاة $prayerLabel.",
+                    "Hayya 'ala as-Salah · C'est l'heure de la prière de $prayerLabel.",
+                    "Hayya 'ala as-Salah · It is time for $prayerLabel prayer.",
+                    "Hayya 'ala as-Salah · Es la hora de la oración de $prayerLabel.",
+                )
             }
-            val prayerIdx = PrayerName.entries.indexOfFirst { it.name == prayer }.coerceAtLeast(0)
+            val prayerIdx = PrayerName.entries.indexOfFirst { it.name == prayerKey }.coerceAtLeast(0)
             val playCustomAudio = alertKind == "adhan" &&
                 alertMode == "full" &&
                 soundMode != "silent" &&

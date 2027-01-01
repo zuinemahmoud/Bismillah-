@@ -226,7 +226,7 @@ class ArabicAndWidgetTest {
         assertTrue(defaults.floatingNotifEnabled)
         assertTrue(defaults.floatingNotifSoundEnabled)
         assertEquals("soft_chime", defaults.floatingNotifSoundStyle)
-        assertTrue(defaults.mushafDarkInkStyle)
+        assertFalse(defaults.mushafDarkInkStyle)
         assertTrue(defaults.mushafKeepScreenOn)
     }
 

@@ -604,9 +604,10 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                         ),
                         subtitle = pickLang(
                             lang,
-                            "${reciter.nameArabic} · MP3",
+                            "${reciter.nameArabic} · صوتي",
                             "${reciter.nameLatin} · MP3",
-                            "${reciter.nameLatin} · MP3"
+                            "${reciter.nameLatin} · MP3",
+                            "${reciter.nameLatin} · MP3",
                         ),
                         contentType = "SURAH_AUDIO",
                         language = "ar",
@@ -1964,7 +1965,7 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                 if (!silent) {
                     _toastMessage.value = pickLang(
                         lang,
-                        "لم يُعثر على مسجد قريب في خرائط OpenStreetMap ضمن 15 كم.",
+                        "لم يُعثر على مسجد قريب في خرائط الشوارع المفتوحة ضمن ١٥ كم.",
                         "Aucune mosquée trouvée sur OpenStreetMap dans un rayon de 15 km.",
                         "No mosque found on OpenStreetMap within 15 km.",
                         "No se encontró ninguna mezquita en OpenStreetMap en 15 km.",

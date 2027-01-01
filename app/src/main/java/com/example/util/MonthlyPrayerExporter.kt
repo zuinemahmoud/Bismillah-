@@ -126,7 +126,7 @@ object MonthlyPrayerExporter {
         val offlineNote = if (activeLoc.isNearestMosqueSynced) {
             pickLang(
                 lang,
-                "مضبوط على إحداثيات المسجد الأقرب (${activeLoc.mosqueLabel(lang)} — OpenStreetMap) — قد تختلف أوقات الإقامة داخل المسجد.",
+                "مضبوط على إحداثيات المسجد الأقرب (${activeLoc.mosqueLabel(lang)} — خرائط الشوارع المفتوحة) — قد تختلف أوقات الإقامة داخل المسجد.",
                 "Aligné sur les coordonnées de la mosquée la plus proche (${activeLoc.mosqueLabel(lang)} — OpenStreetMap) — l'iqamah local peut varier.",
                 "Aligned to the nearest mosque coordinates (${activeLoc.mosqueLabel(lang)} — OpenStreetMap) — local iqamah may vary.",
                 "Alineado con la mezquita más cercana (${activeLoc.mosqueLabel(lang)} — OpenStreetMap) — la iqamah local puede variar.",
@@ -330,7 +330,7 @@ object MonthlyPrayerExporter {
         canvas.drawRect(0f, 0f, pageWidth.toFloat(), 74f, bgHeader)
         val bannerTitle = pickLang(
             lang,
-            "بسم الله — الحصة الشهرية لمواقيت الصلاة",
+            "بِسْمِ اللَّهِ — الجدول الشهري لمواقيت الصلاة",
             "BISMILLAH — Calendrier mensuel des prières",
             "BISMILLAH — Monthly Prayer Timetable",
             "BISMILLAH — Calendario mensual de oración",

@@ -1394,7 +1394,7 @@ fun HomeScreen(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(Icons.Outlined.VolunteerActivism, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                             Text(
-                                pickLang(lang, "رفيق السنن", "Compagnon", "Sunnah Pulse", "Compañero"),
+                                pickLang(lang, "نبض السنن", "Compagnon", "Sunnah Pulse", "Compañero"),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,

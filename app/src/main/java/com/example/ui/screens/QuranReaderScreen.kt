@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -184,6 +185,8 @@ fun QuranReaderScreen(
     var showTranslationsPanel by remember { mutableStateOf(settings.showTranslationFr || settings.showTranslationEn) }
     var selectedAyah by remember { mutableStateOf<AyahEntity?>(null) }
     var studyAyah by remember { mutableStateOf<AyahEntity?>(null) }
+    var studyInitialTab by remember { mutableIntStateOf(0) }
+    var thematicHighlightEnabled by remember { mutableStateOf(false) }
     var showTafsirFor by remember { mutableStateOf<AyahEntity?>(null) }
     var showNoteFor by remember { mutableStateOf<AyahEntity?>(null) }
     var showReportFor by remember { mutableStateOf<AyahEntity?>(null) }
@@ -447,45 +450,95 @@ fun QuranReaderScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 4.dp),
+                .padding(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            FilterChip(
-                selected = showTranslationsPanel || anyTranslationOn,
-                onClick = { showTranslationsPanel = !showTranslationsPanel },
-                label = {
-                    Text(
-                        pickLang(
-                            settings.language,
-                            "الترجمات",
-                            "Traductions",
-                            "Translations",
-                            "Traducciones"
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = showTranslationsPanel || anyTranslationOn,
+                    onClick = { showTranslationsPanel = !showTranslationsPanel },
+                    label = {
+                        Text(
+                            pickLang(
+                                settings.language,
+                                "الترجمات",
+                                "Traductions",
+                                "Translations",
+                                "Traducciones"
+                            ),
+                            maxLines = 1
                         )
-                    )
-                },
-                modifier = Modifier.testTag("reader_translations_toggle")
-            )
-            FilterChip(
-                selected = hifzMaskLevel > 0,
-                onClick = {
-                    hifzMaskLevel = (hifzMaskLevel + 1) % 3
-                    revealedInteractive.clear()
-                },
-                label = {
-                    val half = formatLocalizedDigits("1/2", settings.useArabicIndicNumerals)
-                    Text(
-                        when (hifzMaskLevel) {
-                            1 -> pickLang(settings.language, "حفظ ½", "Hifz $half", "Hifz $half", "Hifz $half")
-                            2 -> pickLang(settings.language, "حفظ •••", "Hifz •••", "Hifz •••", "Hifz •••")
-                            else -> s.memorization
+                    },
+                    modifier = Modifier.testTag("reader_translations_toggle")
+                )
+                FilterChip(
+                    selected = hifzMaskLevel > 0,
+                    onClick = {
+                        hifzMaskLevel = (hifzMaskLevel + 1) % 3
+                        revealedInteractive.clear()
+                    },
+                    label = {
+                        val half = formatLocalizedDigits("1/2", settings.useArabicIndicNumerals)
+                        Text(
+                            when (hifzMaskLevel) {
+                                1 -> pickLang(settings.language, "حفظ ½", "Hifz $half", "Hifz $half", "Hifz $half")
+                                2 -> pickLang(settings.language, "حفظ •••", "Hifz •••", "Hifz •••", "Hifz •••")
+                                else -> s.memorization
+                            },
+                            maxLines = 1
+                        )
+                    },
+                    modifier = Modifier.testTag("reader_hifz_mask_chip")
+                )
+                FilterChip(
+                    selected = thematicHighlightEnabled,
+                    onClick = { thematicHighlightEnabled = !thematicHighlightEnabled },
+                    label = {
+                        Text(
+                            pickLang(
+                                settings.language,
+                                "الموضوعي",
+                                "Thématique",
+                                "Thematic",
+                                "Temático"
+                            ),
+                            maxLines = 1
+                        )
+                    },
+                    modifier = Modifier.testTag("reader_thematic_toggle")
+                )
+                FilterChip(
+                    selected = false,
+                    onClick = {
+                        val target = displayAyahs.firstOrNull { it.page == activeMushafPage }
+                            ?: displayAyahs.firstOrNull()
+                        if (target != null) {
+                            studyInitialTab = 6
+                            studyAyah = target
                         }
-                    )
-                },
-                modifier = Modifier.testTag("reader_hifz_mask_chip")
-            )
-            Spacer(Modifier.weight(1f))
+                    },
+                    label = {
+                        Text(
+                            pickLang(
+                                settings.language,
+                                "علوم السورة",
+                                "Sciences",
+                                "Sciences",
+                                "Ciencias"
+                            ),
+                            maxLines = 1
+                        )
+                    },
+                    modifier = Modifier.testTag("reader_surah_sciences_chip")
+                )
+            }
             IconButton(onClick = { viewModel.setArabicFontSize(settings.arabicFontSizeSp - 2f) }) {
                 Icon(Icons.Filled.ZoomOut, contentDescription = pickLang(settings.language, "تصغير الخط", "Réduire", "Smaller Arabic", "Reducir texto"))
             }
@@ -594,6 +647,7 @@ fun QuranReaderScreen(
                 hifzMaskLevel = hifzMaskLevel,
                 selectedStudyAyah = studyAyah,
                 onOpenStudySheet = { ayah ->
+                    studyInitialTab = 0
                     studyAyah = ayah
                     viewModel.markReadingProgress(ayah.surahNumber, ayah.ayahNumber, ayah.page)
                 },
@@ -610,6 +664,7 @@ fun QuranReaderScreen(
                 onOpenRiwayaSheet = { showRiwayaSheet = true },
                 externalJumpPage = jumpRequestPage,
                 externalJumpTick = jumpRequestTick,
+                thematicHighlightEnabled = thematicHighlightEnabled,
             )
         } else if (mushafMode) {
             // Honest non-Hafs riwaya fallback: never fabricate or borrow Hafs 604-page pagination for Warsh
@@ -1429,6 +1484,7 @@ fun QuranReaderScreen(
             isBookmarked = isSaved,
             settings = settings,
             viewModel = viewModel,
+            initialTab = studyInitialTab,
             onAddNote = {
                 showNoteFor = targetAyah
                 studyAyah = null
@@ -1437,7 +1493,10 @@ fun QuranReaderScreen(
                 studyAyah = null
                 onExplainAyahWithAi(prompt)
             },
-            onDismiss = { studyAyah = null },
+            onDismiss = {
+                studyAyah = null
+                studyInitialTab = 0
+            },
         )
     }
 

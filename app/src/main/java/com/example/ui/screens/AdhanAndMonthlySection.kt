@@ -240,7 +240,7 @@ fun MonthlyMetaAndActionsCard(
                     Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        pickLang(lang, "تصدير PDF", "Export PDF", "Export PDF", "Exportar PDF"),
+                        pickLang(lang, "تصدير وثيقة", "Export PDF", "Export PDF", "Exportar PDF"),
                         maxLines = 1,
                     )
                 }

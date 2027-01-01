@@ -23,7 +23,7 @@ data class UserSettings(
     val language: AppLanguage = AppLanguage.AR,
     val themeMode: ThemeMode = ThemeMode.DARK,
     val themePalette: ThemePalette = ThemePalette.CORDOBA_GOLD,
-    val arabicFont: ArabicFontChoice = ArabicFontChoice.READEX_PRO,
+    val arabicFont: ArabicFontChoice = ArabicFontChoice.AMIRI_QURAN,
     val arabicFontSizeSp: Float = 26f,
     val latinFontScale: Float = 1.0f,
     val lineHeightMultiplier: Float = 1.85f,
@@ -179,7 +179,7 @@ data class UserSettings(
     val floatingNotifEnabled: Boolean = true,
     val floatingNotifSoundEnabled: Boolean = true,
     val floatingNotifSoundStyle: String = "soft_chime",
-    val mushafDarkInkStyle: Boolean = true,
+    val mushafDarkInkStyle: Boolean = false,
     val mushafKeepScreenOn: Boolean = true,
     val recentQuickRoutesCsv: String = "",
     // Phase 1: World regions, custom GPS/Leaflet coordinates, 12h/24h format, optional AlAdhan source
@@ -535,7 +535,7 @@ class UserPreferencesRepository(private val context: Context) {
             language = AppLanguage.fromCode(p[Keys.LANGUAGE] ?: "ar"),
             themeMode = ThemeMode.fromKey(p[Keys.THEME_MODE] ?: ThemeMode.DARK.key),
             themePalette = ThemePalette.fromKey(p[Keys.THEME_PALETTE] ?: ThemePalette.CORDOBA_GOLD.key),
-            arabicFont = ArabicFontChoice.fromKey(p[Keys.ARABIC_FONT] ?: ArabicFontChoice.READEX_PRO.key),
+            arabicFont = ArabicFontChoice.fromKey(p[Keys.ARABIC_FONT] ?: ArabicFontChoice.AMIRI_QURAN.key),
             arabicFontSizeSp = p[Keys.ARABIC_SIZE] ?: 26f,
             latinFontScale = p[Keys.LATIN_SCALE] ?: 1.0f,
             lineHeightMultiplier = p[Keys.LINE_HEIGHT] ?: 1.85f,
@@ -695,7 +695,7 @@ class UserPreferencesRepository(private val context: Context) {
             floatingNotifEnabled = p[Keys.FLOATING_NOTIF_ENABLED] ?: true,
             floatingNotifSoundEnabled = p[Keys.FLOATING_NOTIF_SOUND_ENABLED] ?: true,
             floatingNotifSoundStyle = p[Keys.FLOATING_NOTIF_SOUND_STYLE] ?: "soft_chime",
-            mushafDarkInkStyle = p[Keys.MUSHAF_DARK_INK_STYLE] ?: true,
+            mushafDarkInkStyle = p[Keys.MUSHAF_DARK_INK_STYLE] ?: false,
             mushafKeepScreenOn = p[Keys.MUSHAF_KEEP_SCREEN_ON] ?: true,
             recentQuickRoutesCsv = p[Keys.RECENT_QUICK_ROUTES_CSV] ?: "",
             useCustomLocation = p[Keys.USE_CUSTOM_LOCATION] ?: false,
@@ -1524,7 +1524,7 @@ class UserPreferencesRepository(private val context: Context) {
         if (p.has("nightComfortWarmth")) prefs[Keys.NIGHT_COMFORT] = p.optBoolean("nightComfortWarmth", false)
         if (p.has("mushafModeEnabled")) prefs[Keys.MUSHAF_MODE] = p.optBoolean("mushafModeEnabled", false)
         if (p.has("asrJuristic")) prefs[Keys.ASR_JURISTIC] = p.optString("asrJuristic", "STANDARD")
-        if (p.has("arabicFont")) prefs[Keys.ARABIC_FONT] = ArabicFontChoice.fromKey(p.optString("arabicFont", ArabicFontChoice.READEX_PRO.key)).key
+        if (p.has("arabicFont")) prefs[Keys.ARABIC_FONT] = ArabicFontChoice.fromKey(p.optString("arabicFont", ArabicFontChoice.AMIRI_QURAN.key)).key
         if (p.has("arabicFontSizeSp")) prefs[Keys.ARABIC_SIZE] = p.optDouble("arabicFontSizeSp", 26.0).toFloat().coerceIn(18f, 44f)
         if (p.has("latinFontScale")) prefs[Keys.LATIN_SCALE] = p.optDouble("latinFontScale", 1.0).toFloat().coerceIn(0.85f, 1.3f)
         if (p.has("lineHeightMultiplier")) prefs[Keys.LINE_HEIGHT] = p.optDouble("lineHeightMultiplier", 1.85).toFloat().coerceIn(1.5f, 2.6f)

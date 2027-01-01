@@ -46,15 +46,26 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.ui.graphics.Color
 import com.example.data.catalog.HisnCategory
 import com.example.data.catalog.HisnEnrichedEntry
 import com.example.data.catalog.IstighfarAndHisnCatalog
 import com.example.data.preferences.UserSettings
+import com.example.domain.DailyPrayerTimes
 import com.example.i18n.AppLanguage
 import com.example.i18n.pickLang
 import com.example.service.ArabicSpeechManager
 import com.example.ui.RafiqViewModel
+import com.example.ui.components.AdhkarWindowCalculator
+import com.example.ui.components.AdhkarWindowStatus
 import com.example.ui.components.ArabicQuranText
+import com.example.ui.components.MadinahMushafColors
 import com.example.ui.components.ProvenancePill
 import com.example.ui.components.formatLocalized
 import com.example.ui.components.formatLocalizedDigits
@@ -95,9 +106,30 @@ fun LazyListScope.hisnAlMuslimItems(
     repeatCounts: MutableMap<String, Int>,
     activeSpeakingId: String?,
     onActiveSpeakingChange: (String?) -> Unit,
+    prayerTimes: DailyPrayerTimes? = null,
 ) {
     val lang = settings.language
     val arabicDigits = settings.useArabicIndicNumerals
+
+    // Live Morning / Evening / Sleep time-window countdown cards (Screenshot 2)
+    item(key = "hisn_time_windows") {
+        val windows = AdhkarWindowCalculator.buildWindows(
+            nowMillis = System.currentTimeMillis(),
+            prayers = prayerTimes,
+            lang = lang,
+            arabicDigits = arabicDigits,
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            windows.forEach { win ->
+                AdhkarTimeWindowCard(
+                    status = win,
+                    lang = lang,
+                    isSelected = selectedCategory == win.category,
+                    onClick = { onSelectCategory(win.category) },
+                )
+            }
+        }
+    }
 
     item(key = "hisn_categories") {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -465,6 +497,107 @@ private fun HisnEntryCard(
                         contentDescription = pickLang(lang, "مشاركة", "Partager", "Share", "Compartir")
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdhkarTimeWindowCard(
+    status: AdhkarWindowStatus,
+    lang: AppLanguage,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+) {
+    val accent = when {
+        status.isActive -> MadinahMushafColors.TooltipBlue
+        isSelected -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.outlineVariant
+    }
+    val icon = when (status.category) {
+        HisnCategory.MORNING -> Icons.Filled.WbSunny
+        HisnCategory.EVENING -> Icons.Filled.NightsStay
+        else -> Icons.Filled.Bedtime
+    }
+    val badgeText = status.badge(lang)
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .testTag("adhkar_window_${status.category.id}"),
+        shape = RoundedCornerShape(16.dp),
+        color = if (status.isActive) accent.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(if (status.isActive || isSelected) 1.4.dp else 0.8.dp, accent),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = if (status.isActive) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.size(44.dp),
+            ) {
+                androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = status.title(lang),
+                        tint = if (status.isActive) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = status.title(lang),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (badgeText != null) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = accent.copy(alpha = 0.16f),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Schedule,
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Text(
+                                    text = badgeText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = accent,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+                Text(
+                    text = status.desc(lang),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

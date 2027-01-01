@@ -85,15 +85,31 @@ object PersistentPrayerNotificationManager {
     /** Fixed green color independent of system/app theme, high-contrast on both light and dark notification cards. */
     const val FIXED_COUNTDOWN_GREEN_HEX: Int = 0xFF129444.toInt()
 
-    fun ensureChannel(context: Context) {
+    fun ensureChannel(context: Context, lang: AppLanguage? = null) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val resolvedLang = lang ?: runCatching {
+                val prefs = UserPreferencesRepository(context)
+                runBlocking { prefs.settingsFlow.first() }.language
+            }.getOrDefault(AppLanguage.AR)
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
             val channel = NotificationChannel(
                 CHANNEL_PERSISTENT_COUNTDOWN,
-                "Bismillah · Compte à rebours prière",
+                pickLang(
+                    resolvedLang,
+                    "بِسْمِ اللَّهِ · العدّ التنازلي للصلاة",
+                    "Bismillah · Compte à rebours prière",
+                    "Bismillah · Prayer countdown",
+                    "Bismillah · Cuenta atrás de oración",
+                ),
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Notification permanente silencieuse indiquant le temps restant avant la prochaine prière"
+                description = pickLang(
+                    resolvedLang,
+                    "إشعار دائم صامت يعرض الوقت المتبقي للصلاة القادمة",
+                    "Notification permanente silencieuse indiquant le temps restant avant la prochaine prière",
+                    "Silent ongoing notification showing time remaining until the next prayer",
+                    "Notificación permanente silenciosa con el tiempo restante para la próxima oración",
+                )
                 setSound(null, null)
                 enableVibration(false)
                 enableLights(false)

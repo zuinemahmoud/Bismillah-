@@ -27,11 +27,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,6 +59,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -65,6 +68,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.catalog.AsbabAlNuzulCatalog
+import com.example.data.catalog.SurahSciencesCatalog
 import com.example.data.local.AyahEntity
 import com.example.data.local.SurahEntity
 import com.example.data.local.TafsirCacheEntity
@@ -74,6 +78,8 @@ import com.example.i18n.AppLanguage
 import com.example.i18n.pickLang
 import com.example.ui.RafiqViewModel
 import com.example.ui.components.ArabicQuranText
+import com.example.ui.components.MadinahAyahRosette
+import com.example.ui.components.MadinahMushafColors
 import com.example.ui.components.ProvenancePill
 import com.example.ui.components.formatLocalizedDigits
 import com.example.ui.theme.AmiriFontFamily
@@ -101,6 +107,7 @@ fun AyahStudySheet(
     isBookmarked: Boolean,
     settings: UserSettings,
     viewModel: RafiqViewModel,
+    initialTab: Int = 0,
     onAddNote: () -> Unit,
     onExplainWithAi: (questionPrompt: String) -> Unit,
     onDismiss: () -> Unit,
@@ -113,7 +120,8 @@ fun AyahStudySheet(
     val lang = appLang.code
     val refDigits = formatLocalizedDigits("${ayah.surahNumber}:${ayah.ayahNumber}", arabicDigits)
 
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 6)) }
+    var selectedScienceSubTab by remember { mutableIntStateOf(0) }
     var selectedEditionId by remember { mutableStateOf("ar_muyassar") }
     var compareTafsirEnabled by remember { mutableStateOf(false) }
     var secondaryEditionId by remember { mutableStateOf("ar_jalalayn") }
@@ -188,12 +196,13 @@ fun AyahStudySheet(
     }
 
     val tabs = listOf(
-        pickLang(appLang, "الآية", "الآية · Verset", "Verse", "Aleya"),
-        pickLang(appLang, "التفسير", "التفسير · Tafsir", "Tafsir", "Tafsir"),
+        pickLang(appLang, "الآية", "Verset", "Verse", "Aleya"),
+        pickLang(appLang, "التفسير", "Tafsir", "Tafsir", "Tafsir"),
         pickLang(appLang, "أسباب النزول", "Révélation", "Revelation", "Revelación"),
         pickLang(appLang, "السياق", "Contexte", "Context", "Contexto"),
         pickLang(appLang, "الفوائد", "Enseignements", "Lessons", "Enseñanzas"),
         pickLang(appLang, "المفردات", "Vocabulaire", "Vocabulary", "Vocabulario"),
+        pickLang(appLang, "علوم السورة", "Sciences de la sourate", "Surah Sciences", "Ciencias de la sura"),
     )
 
     fun triggerFetchTafsir(force: Boolean) {
@@ -411,25 +420,78 @@ fun AyahStudySheet(
                         }
                     }
 
-                    // 1. التفسير — Tafsir (On-demand & cached offline)
+                    // 1. التفسير — Tafsir (Screenshot 1 pill selector with status icons)
                     1 -> {
                         item {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                contentPadding = PaddingValues(vertical = 2.dp)
                             ) {
-                                TafsirStudyClient.editions.forEach { ed ->
+                                items(TafsirStudyClient.editions, key = { it.id }) { ed ->
                                     val isCached = cachedMap.containsKey(ed.id) || (ed.id == "ar_muyassar" && ayah.tafsirMuyassar.isNotBlank()) || (ed.id == "ar_jalalayn" && ayah.tafsirJalalayn.isNotBlank())
+                                    val isSelected = selectedEditionId == ed.id
                                     val chipLabel = if (appLang == AppLanguage.AR) ed.nameAr else ed.nameFr.substringAfter("Tafsir ").substringAfter("al-")
-                                    FilterChip(
-                                        selected = selectedEditionId == ed.id,
-                                        onClick = { selectedEditionId = ed.id },
-                                        label = {
-                                            Text(if (isCached) "$chipLabel ✓" else chipLabel, maxLines = 1)
-                                        },
-                                        modifier = Modifier.testTag("tafsir_chip_${ed.id}")
-                                    )
+                                    val activeBlue = MadinahMushafColors.TooltipBlue
+                                    Surface(
+                                        shape = RoundedCornerShape(22.dp),
+                                        color = if (isSelected) activeBlue else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isSelected) activeBlue else MaterialTheme.colorScheme.outlineVariant
+                                        ),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .clickable { selectedEditionId = ed.id }
+                                            .testTag("tafsir_chip_${ed.id}")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = chipLabel,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1
+                                            )
+                                            Icon(
+                                                imageVector = if (isCached) Icons.Filled.CheckCircle else Icons.Outlined.CloudDownload,
+                                                contentDescription = null,
+                                                tint = when {
+                                                    isSelected && isCached -> Color.White
+                                                    isSelected -> Color.White.copy(alpha = 0.85f)
+                                                    isCached -> Color(0xFFD3A13B)
+                                                    else -> activeBlue
+                                                },
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
                                 }
+                            }
+                        }
+                        item {
+                            // Ayah marker header matching Screenshot 1
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                MadinahAyahRosette(
+                                    numberText = formatLocalizedDigits(ayah.ayahNumber.toString(), arabicDigits),
+                                    highlighted = true,
+                                    darkInk = false,
+                                    sizeDp = 28.dp
+                                )
+                                Text(
+                                    text = ayah.textUthmani.take(90) + if (ayah.textUthmani.length > 90) "…" else "",
+                                    fontFamily = AmiriFontFamily,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
                         item {
@@ -665,7 +727,7 @@ fun AyahStudySheet(
                                             pickLang(
                                                 appLang,
                                                 "ليست لكل آية سبب نزول خاص منقول. يمكنك مراجعة التفسير (التبويب $tab2) أو السياق (التبويب $tab4).",
-                                                "Toutes les آيات n'ont pas nécessairement une cause de révélation particulière rapportée. Vous pouvez consulter le Tafsir (onglet $tab2) ou le Contexte (onglet $tab4).",
+                                                "Toutes les aleyas (versets) n'ont pas nécessairement une cause de révélation particulière rapportée. Vous pouvez consulter le Tafsir (onglet $tab2) ou le Contexte (onglet $tab4).",
                                                 "Not every ayah has a specific reported occasion of revelation. Check Tafsir (tab $tab2) or Context (tab $tab4).",
                                                 "No toda aleya tiene una causa de revelación específica. Revisa Tafsir (pestaña $tab2) o Contexto (pestaña $tab4)."
                                             ),
@@ -959,6 +1021,151 @@ fun AyahStudySheet(
                                 }
                             }
                         }
+                    }
+
+                    // 6. علوم السورة — Surah Sciences (Screenshot 3: 4 sub-tabs)
+                    6 -> {
+                        val science = SurahSciencesCatalog.forSurah(surah.number)
+                        val subTabs = listOf(
+                            pickLang(appLang, "أسماء السورة", "Noms", "Names", "Nombres"),
+                            pickLang(appLang, "نزول السورة", "Révélation", "Revelation", "Revelación"),
+                            pickLang(appLang, "مقاصد السورة", "Objectifs", "Objectives", "Objetivos"),
+                            pickLang(appLang, "فضائل السورة", "Vertus", "Virtues", "Virtudes"),
+                        )
+                        item {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(subTabs.size) { idx ->
+                                    val active = selectedScienceSubTab == idx
+                                    FilterChip(
+                                        selected = active,
+                                        onClick = { selectedScienceSubTab = idx },
+                                        label = { Text(subTabs[idx], maxLines = 1) },
+                                        modifier = Modifier.testTag("surah_science_subtab_$idx")
+                                    )
+                                }
+                            }
+                        }
+                        item {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(0.8.dp, MadinahMushafColors.OliveMid.copy(alpha = 0.45f))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = if (appLang == AppLanguage.AR) "سورة ${surah.nameArabic}"
+                                        else "${surah.nameLatin} · ${surah.nameArabic}",
+                                        fontFamily = AmiriFontFamily,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MadinahMushafColors.OliveDark
+                                    )
+                                    HorizontalDivider()
+                                    when (selectedScienceSubTab) {
+                                        0 -> {
+                                            Text(
+                                                pickLang(appLang, "أسماؤها التوقيفية:", "Noms authentifiés (Tawqîfî) :", "Authenticated names (Tawqifi):", "Nombres autenticados (Tawqifi):"),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Text(science.namesTawqifi(appLang), style = MaterialTheme.typography.bodyLarge)
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(
+                                                pickLang(appLang, "أسماؤها الاجتهادية:", "Noms descriptifs (Ijtihâdî) :", "Scholarly descriptive names:", "Nombres descriptivos clásicos:"),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.secondary
+                                            )
+                                            Text(science.namesIjtihadi(appLang), style = MaterialTheme.typography.bodyMedium)
+                                        }
+                                        1 -> {
+                                            Text(
+                                                pickLang(appLang, "نزول السورة:", "Circonstances de révélation :", "Revelation context:", "Contexto de revelación:"),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Text(science.revelation(appLang), style = MaterialTheme.typography.bodyLarge)
+                                        }
+                                        2 -> {
+                                            Text(
+                                                pickLang(appLang, "مقاصد السورة:", "Finalités et thèmes majeurs :", "Core objectives & themes:", "Objetivos y temas principales:"),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Text(science.objectives(appLang), style = MaterialTheme.typography.bodyLarge)
+                                        }
+                                        else -> {
+                                            Text(
+                                                pickLang(appLang, "فضائل السورة:", "Vertus authentifiées :", "Authenticated virtues:", "Virtudes autenticadas:"),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Text(science.virtues(appLang), style = MaterialTheme.typography.bodyLarge)
+                                        }
+                                    }
+                                    HorizontalDivider()
+                                    Text(
+                                        text = pickLang(
+                                            appLang,
+                                            "المصادر: ${science.sources(appLang)}",
+                                            "Sources : ${science.sources(appLang)}",
+                                            "Sources: ${science.sources(appLang)}",
+                                            "Fuentes: ${science.sources(appLang)}",
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Olive-emerald bottom footer bar inspired by Screenshot 3 (Listen | Close)
+            Surface(
+                color = MadinahMushafColors.OliveDark,
+                shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .clickable {
+                                viewModel.audio.playAyahQueue(ayah.surahNumber, ayah.ayahNumber, surah.ayahCount, settings.activeReciterId)
+                            }
+                            .testTag("ayah_sheet_footer_listen"),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(pickLang(appLang, "استماع", "Écouter", "Listen", "Escuchar"), color = Color.White, style = MaterialTheme.typography.labelLarge)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .clickable { onDismiss() }
+                            .testTag("ayah_sheet_footer_close"),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(pickLang(appLang, "إغلاق", "Fermer", "Close", "Cerrar"), color = Color.White, style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }

@@ -1228,7 +1228,7 @@ private fun UniversalLibrarySheet(
                                         pickLang(
                                             appLang,
                                             "مثال: ٢:٢٥٥، إبراهيم، بدر، البخاري، التفسير...",
-                                            "Ex: 2:255, ابراهيم, Badr, Al-Fatiha, Bukhari...",
+                                            "Ex: 2:255, Ibrahim, Badr, Al-Fatiha, Bukhari...",
                                             "E.g. 2:255, Ibrahim, Badr, Al-Fatiha, Bukhari...",
                                             "Ej: 2:255, Ibrahim, Badr, Al-Fatiha, Bukhari..."
                                         )
@@ -1246,7 +1246,7 @@ private fun UniversalLibrarySheet(
                                     pickLang(
                                         appLang,
                                         "أدخل حرفين على الأقل أو رقم سورة وآية مثل ٢:٢٥٥. البحث يتجاهل التشكيل ويوحّد الهمزات.",
-                                        "Saisissez au moins 2 caractères ou une référence (ex. 2:255). La recherche arabe ignore les diacritiques et normalise أ/إ/آ/ة/ى.",
+                                        "Saisissez au moins 2 caractères ou une référence (ex. 2:255). La recherche arabe ignore les diacritiques et normalise les variantes orthographiques.",
                                         "Type at least 2 characters or a Quran reference (e.g. 2:255). Arabic search ignores diacritics.",
                                         "Escribe al menos 2 caracteres o una referencia (ej. 2:255). La búsqueda árabe ignora diacríticos."
                                     ),

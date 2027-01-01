@@ -140,7 +140,7 @@ class TafsirStudyClient(
                 id = "ar_muyassar",
                 nameAr = "التفسير الميسر",
                 nameFr = "At-Tafsir al-Muyassar",
-                author = "Complexe du Roi Fahd (مجمع الملك فهد)",
+                author = "Complexe du Roi Fahd",
                 language = "ar",
                 cdnSlug = "ar-tafsir-muyassar",
                 alQuranCloudEdition = "ar.muyassar",
@@ -167,7 +167,7 @@ class TafsirStudyClient(
             ),
             TafsirEditionInfo(
                 id = "en_ibn_kathir",
-                nameAr = "تفسير ابن كثير (EN)",
+                nameAr = "تفسير ابن كثير (إنجليزي)",
                 nameFr = "Tafsir Ibn Kathir (EN abrégé)",
                 author = "Imam Ibn Kathir (trad. Darussalam abrégée)",
                 language = "en",

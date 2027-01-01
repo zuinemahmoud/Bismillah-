@@ -108,7 +108,7 @@ object HomeDashboardModel {
             "prayers" -> "5 prières & suivi du jour"
             "continue" -> "Continuer ma lecture & objectif"
             "hifz" -> "Progression Hifz & révision"
-            "faqih" -> "Accès rapide الفقيه (Al-Faqih)"
+            "faqih" -> "Accès rapide Al-Faqih"
             "podcast" -> "Dernier podcast / histoire"
             "reciter" -> "Récitateur sélectionné"
             "tools" -> "Raccourcis rapides"

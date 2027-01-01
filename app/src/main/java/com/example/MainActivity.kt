@@ -1393,6 +1393,26 @@ fun RafiqAppRoot(
                         onDismiss = { activeFloatingNotif = null },
                         modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
                     )
+
+                    // Minimalist animated Bismillah splash overlay on first launch frame
+                    var splashTimerDone by remember { mutableStateOf(false) }
+                    var splashSkipped by remember { mutableStateOf(false) }
+                    LaunchedEffect(Unit) {
+                        kotlinx.coroutines.delay(1450L)
+                        splashTimerDone = true
+                    }
+                    val showSplash = !splashSkipped && (!splashTimerDone || !settingsLoaded)
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = showSplash,
+                        exit = androidx.compose.animation.fadeOut(
+                            animationSpec = androidx.compose.animation.core.tween(durationMillis = 420)
+                        ),
+                    ) {
+                        com.example.ui.components.BismillahSplashScreen(
+                            lang = settings.language,
+                            onDismiss = { if (settingsLoaded) splashSkipped = true },
+                        )
+                    }
                 }
             }
         }

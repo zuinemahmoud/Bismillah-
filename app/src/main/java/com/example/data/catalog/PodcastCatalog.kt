@@ -73,7 +73,7 @@ object PodcastCatalog {
         PodcastCategoryDef("stories_kids", "stories_ar", "قصص الأطفال", "Histoires pour enfants", "Stories for kids", "Historias infantiles"),
         PodcastCategoryDef("stories_moral", "stories_ar", "قصص وعبر", "Leçons morales & spirituelles", "Moral lessons", "Lecciones morales"),
         // C. Apprentissage linguistique
-        PodcastCategoryDef("lang_fusha", "language", "قصص بالفصحى", "Arabe classique (الفصحى)", "Classical Arabic (Fusha)", "Árabe clásico (Fusha)"),
+        PodcastCategoryDef("lang_fusha", "language", "قصص بالفصحى", "Arabe classique (Fusha)", "Classical Arabic (Fusha)", "Árabe clásico (Fusha)"),
         PodcastCategoryDef("lang_vocab", "language", "مفردات مشروحة", "Vocabulaire expliqué", "Explained vocabulary", "Vocabulario explicado"),
         PodcastCategoryDef("lang_fr", "language", "ترجمة فرنسية", "Traduction française", "French translation", "Traducción al francés"),
         PodcastCategoryDef("lang_en", "language", "ترجمة إنجليزية", "Traduction anglaise", "English translation", "Traducción al inglés"),

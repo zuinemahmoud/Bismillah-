@@ -299,7 +299,7 @@ fun NearestMosqueSyncCard(
                     lang, "جارٍ تحديد موقعك الحالي…", "Localisation GPS en cours…", "Locating device…", "Localizando…"
                 )
                 is NearestMosqueSyncState.Searching -> pickLang(
-                    lang, "جارٍ البحث عن أقرب مسجد في OpenStreetMap…", "Recherche de la mosquée la plus proche (OpenStreetMap)…", "Searching OpenStreetMap for nearest mosque…", "Buscando la mezquita más cercana…"
+                    lang, "جارٍ البحث عن أقرب مسجد في خرائط الشوارع المفتوحة…", "Recherche de la mosquée la plus proche (OpenStreetMap)…", "Searching OpenStreetMap for nearest mosque…", "Buscando la mezquita más cercana…"
                 )
                 is NearestMosqueSyncState.PermissionNeeded -> pickLang(
                     lang, "اسمح بالوصول إلى الموقع لمزامنة أقرب مسجد تلقائيًا.", "Autorisez la localisation pour synchroniser la mosquée la plus proche.", "Allow location permission to auto-sync to the nearest mosque.", "Permite la ubicación para sincronizar la mezquita más cercana."
@@ -308,7 +308,7 @@ fun NearestMosqueSyncCard(
                     lang, "إشارة الموقع غير متاحة حاليًا — يتم اعتماد موقعك الحالي.", "Signal GPS indisponible — votre ville actuelle reste active.", "GPS signal unavailable — keeping your active city.", "Señal GPS no disponible — ciudad actual activa."
                 )
                 is NearestMosqueSyncState.NotFound -> pickLang(
-                    lang, "لم يُعثر على مسجد قريب ضمن 15 كم في OpenStreetMap.", "Aucune mosquée trouvée dans un rayon de 15 km sur OpenStreetMap.", "No mosque found within 15 km on OpenStreetMap.", "Sin mezquitas en 15 km en OpenStreetMap."
+                    lang, "لم يُعثر على مسجد قريب ضمن ١٥ كم في خرائط الشوارع المفتوحة.", "Aucune mosquée trouvée dans un rayon de 15 km sur OpenStreetMap.", "No mosque found within 15 km on OpenStreetMap.", "Sin mezquitas en 15 km en OpenStreetMap."
                 )
                 is NearestMosqueSyncState.Error -> pickLang(
                     lang, "تعذر الاتصال الآن — يتم استخدام الحساب المحلي لموقعك الحالي.", "Hors ligne — votre ville actuelle reste utilisée.", "Offline — using current location coordinates.", "Sin conexión — usando ubicación actual."
@@ -373,7 +373,7 @@ fun NearestMosqueSyncCard(
                 Text(
                     text = pickLang(
                         lang,
-                        "مساجد قريبة أخرى (OpenStreetMap)",
+                        "مساجد قريبة أخرى (خرائط الشوارع المفتوحة)",
                         "Autres mosquées proches (OpenStreetMap)",
                         "Other nearby mosques (OpenStreetMap)",
                         "Otras mezquitas cercanas (OpenStreetMap)"
@@ -437,7 +437,7 @@ fun NearestMosqueSyncCard(
             Text(
                 text = pickLang(
                     lang,
-                    "البيانات من OpenStreetMap / Overpass — قد تختلف أوقات الإقامة داخل المسجد المحلي عن الحساب الفلكي.",
+                    "البيانات من خرائط الشوارع المفتوحة — قد تختلف أوقات الإقامة داخل المسجد المحلي عن الحساب الفلكي.",
                     "Source : OpenStreetMap / Overpass — les horaires d'iqamah propres au tableau de la mosquée peuvent légèrement varier.",
                     "Source: OpenStreetMap / Overpass — local in-mosque iqamah schedules may differ slightly.",
                     "Fuente: OpenStreetMap / Overpass — los horarios de iqamah locales pueden variar."

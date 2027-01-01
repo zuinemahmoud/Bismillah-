@@ -2,7 +2,14 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -10,6 +17,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,8 +78,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -88,11 +99,14 @@ import com.example.domain.PrayerMethod
 import com.example.i18n.AppLanguage
 import com.example.service.SoberBeepKind
 import com.example.service.SoberSoundNotifier
+import com.example.ui.components.drawBismillahOctagram
+import com.example.ui.components.drawMinimalistDiamond
 import com.example.ui.components.formatLocalizedDigits
 import com.example.ui.theme.ArabicFontChoice
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.ThemePalette
 import com.example.util.AndroidCompatHelper
+import kotlin.math.min
 
 private fun oText(lang: AppLanguage, ar: String, fr: String, en: String, es: String) = when (lang) {
     AppLanguage.AR -> ar
@@ -158,6 +172,14 @@ fun OnboardingScreen(
             ),
         contentAlignment = Alignment.TopCenter,
     ) {
+        // Minimalist animated Islamic geometric background reacting to step progression
+        OnboardingGeometricBackdrop(
+            step = step,
+            goldAccent = goldAccent,
+            primaryColor = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.fillMaxSize(),
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -255,21 +277,12 @@ fun OnboardingScreen(
                         6 -> Icons.Outlined.Palette
                         else -> Icons.Outlined.NotificationsActive
                     }
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
-                        border = BorderStroke(1.2.dp, goldAccent.copy(alpha = 0.65f)),
-                        modifier = Modifier.size(68.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                heroIcon,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(32.dp),
-                            )
-                        }
-                    }
+                    OnboardingHeroEmblem(
+                        icon = heroIcon,
+                        goldAccent = goldAccent,
+                        primaryColor = MaterialTheme.colorScheme.primary,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                    )
 
                     when (currentStep) {
                         0 -> OnboardingStepLanguage(
@@ -437,6 +450,18 @@ private fun OnboardingStepLanguage(
                     )
                 }
             }
+            Text(
+                text = oText(
+                    lang,
+                    "الواجهة والتنبيهات والمحتوى بالعربية الخالصة بالكامل.",
+                    "Interface en français avec textes sacrés en arabe et traduction.",
+                    "English interface with sacred Arabic texts and translation.",
+                    "Interfaz en español con textos sagrados en árabe y traducción.",
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
             Text(
                 oText(lang, "نظام الأرقام", "Système numérique", "Numeral System", "Sistema numérico"),
                 style = MaterialTheme.typography.titleSmall,
@@ -1106,6 +1131,152 @@ private fun OnboardingFeatureTile(
             Column(modifier = Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingGeometricBackdrop(
+    step: Int,
+    goldAccent: Color,
+    primaryColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val stepRotation by animateFloatAsState(
+        targetValue = step * 18f,
+        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+        label = "onboard_step_rot",
+    )
+    val ambient = rememberInfiniteTransition(label = "onboard_ambient")
+    val pulse by ambient.animateFloat(
+        initialValue = 0.95f,
+        targetValue = 1.05f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "onboard_pulse",
+    )
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val cornerRadius = min(w, h) * 0.28f
+
+        // Soft top-center ambient halo
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    goldAccent.copy(alpha = 0.08f),
+                    Color.Transparent,
+                ),
+                center = Offset(w / 2f, h * 0.16f),
+                radius = min(w, h) * 0.44f * pulse,
+            ),
+            radius = min(w, h) * 0.44f * pulse,
+            center = Offset(w / 2f, h * 0.16f),
+        )
+
+        // Minimalist corner Rub el Hizb watermark (top-end)
+        val topCenter = Offset(w * 0.96f, h * 0.06f)
+        rotate(degrees = stepRotation, pivot = topCenter) {
+            drawBismillahOctagram(
+                center = topCenter,
+                halfSide = cornerRadius * 0.46f,
+                color = goldAccent.copy(alpha = 0.11f),
+                strokeWidth = 0.9.dp.toPx(),
+            )
+        }
+        drawCircle(
+            color = primaryColor.copy(alpha = 0.06f),
+            radius = cornerRadius * 0.85f,
+            center = topCenter,
+            style = Stroke(width = 0.8.dp.toPx()),
+        )
+
+        // Minimalist bottom-start concentric arcs
+        val bottomCenter = Offset(w * 0.04f, h * 0.94f)
+        rotate(degrees = -stepRotation * 0.7f, pivot = bottomCenter) {
+            drawBismillahOctagram(
+                center = bottomCenter,
+                halfSide = cornerRadius * 0.42f,
+                color = goldAccent.copy(alpha = 0.10f),
+                strokeWidth = 0.9.dp.toPx(),
+            )
+        }
+        drawCircle(
+            color = primaryColor.copy(alpha = 0.05f),
+            radius = cornerRadius * 0.78f,
+            center = bottomCenter,
+            style = Stroke(width = 0.8.dp.toPx()),
+        )
+
+        // Delicate diamond accents
+        drawMinimalistDiamond(
+            center = Offset(w * 0.10f, h * 0.14f),
+            radius = 3.dp.toPx(),
+            color = goldAccent.copy(alpha = 0.28f),
+        )
+        drawMinimalistDiamond(
+            center = Offset(w * 0.90f, h * 0.82f),
+            radius = 2.6.dp.toPx(),
+            color = goldAccent.copy(alpha = 0.24f),
+        )
+    }
+}
+
+@Composable
+private fun OnboardingHeroEmblem(
+    icon: ImageVector,
+    goldAccent: Color,
+    primaryColor: Color,
+    containerColor: Color,
+) {
+    val infinite = rememberInfiniteTransition(label = "hero_emblem_rot")
+    val slowAngle by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 36_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "hero_angle",
+    )
+    Box(
+        modifier = Modifier.size(92.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val r = size.minDimension / 2f
+            rotate(degrees = slowAngle, pivot = center) {
+                drawBismillahOctagram(
+                    center = center,
+                    halfSide = r * 0.62f,
+                    color = goldAccent.copy(alpha = 0.40f),
+                    strokeWidth = 1.dp.toPx(),
+                )
+            }
+            drawCircle(
+                color = goldAccent.copy(alpha = 0.18f),
+                radius = r * 0.92f,
+                center = center,
+                style = Stroke(width = 0.8.dp.toPx()),
+            )
+        }
+        Surface(
+            shape = CircleShape,
+            color = containerColor,
+            border = BorderStroke(1.2.dp, goldAccent.copy(alpha = 0.65f)),
+            modifier = Modifier.size(62.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = primaryColor,
+                    modifier = Modifier.size(28.dp),
+                )
             }
         }
     }

@@ -79,6 +79,22 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.core.content.ContextCompat
+import com.example.data.catalog.AsbabAlNuzulCatalog
 import com.example.data.catalog.QuranCatalog
 import com.example.data.catalog.RiwayaCatalog
 import com.example.data.local.AyahEntity
@@ -89,8 +105,15 @@ import com.example.i18n.LocalStrings
 import com.example.i18n.convertDigits
 import com.example.i18n.pickLang
 import com.example.service.AudioPlaybackState
+import com.example.service.QuranRecordingManager
 import com.example.ui.RafiqViewModel
 import com.example.ui.components.ArabicQuranText
+import com.example.ui.components.GharibWordTooltipCard
+import com.example.ui.components.MadinahAyahRosette
+import com.example.ui.components.MadinahMushafColors
+import com.example.ui.components.MadinahPageHeaderBar
+import com.example.ui.components.MadinahSurahBanner
+import com.example.ui.components.ThematicTafsirHelper
 import com.example.ui.components.formatArabicWithTajwid
 import com.example.ui.components.formatLocalizedDigits
 import com.example.ui.theme.AmiriFontFamily
@@ -160,20 +183,53 @@ fun MushafPagerView(
     onOpenRiwayaSheet: () -> Unit = {},
     externalJumpPage: Int? = null,
     externalJumpTick: Int = 0,
+    thematicHighlightEnabled: Boolean = false,
 ) {
     val s = LocalStrings.current
     val visuals = LocalReadingVisuals.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val safeInitial = initialPage.coerceIn(1, 604) - 1
     val pagerState = rememberPagerState(initialPage = safeInitial) { 604 }
     var showJumpDialog by remember { mutableStateOf(false) }
+    var tooltipAyah by remember { mutableStateOf<AyahEntity?>(null) }
     val revealedInSession = remember { mutableStateMapOf<Int, Boolean>() }
 
+    // Local private voice recorder for Hifz self-check (strictly optional runtime RECORD_AUDIO)
+    val recorder = remember { QuranRecordingManager(context) }
+    val isHifzRecording by recorder.isRecording.collectAsStateWithLifecycle()
+    val isHifzPlayingBack by recorder.isPlaying.collectAsStateWithLifecycle()
+    var pendingRecordPage by remember { mutableStateOf<Int?>(null) }
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val p = pendingRecordPage
+        pendingRecordPage = null
+        if (granted && p != null) {
+            recorder.startRecording("mushaf_p_$p")
+        } else if (!granted) {
+            viewModel.showMessage(
+                pickLang(
+                    settings.language,
+                    "إذن الميكروفون اختياري لتسجيل تلاوتك محليًا.",
+                    "L'accès au micro est optionnel pour l'auto-écoute locale.",
+                    "Microphone access is optional for local self-recording.",
+                    "El permiso del micrófono es opcional para autoevaluación local.",
+                )
+            )
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { recorder.release() }
+    }
+
     val darkInk = settings.mushafDarkInkStyle
-    val barBg = if (darkInk) Color(0xFF101114) else MaterialTheme.colorScheme.surfaceContainerLow
-    val barInk = if (darkInk) Color(0xFFE7E2D6) else MaterialTheme.colorScheme.onSurface
-    val barMuted = if (darkInk) Color(0xFF9C988E) else MaterialTheme.colorScheme.onSurfaceVariant
-    val gold = Color(0xFFD4AA49)
+    val arabicDigitsMushaf = settings.useArabicIndicNumerals || settings.language == AppLanguage.AR
+    val pageBackdrop = if (darkInk) Color(0xFF0A0B0D) else MadinahMushafColors.CreamPaper
+    val barBg = if (darkInk) Color(0xFF101114) else Color(0xFFF3EEE1)
+    val barInk = if (darkInk) Color(0xFFE7E2D6) else MadinahMushafColors.CharcoalInk
+    val barMuted = if (darkInk) Color(0xFF9C988E) else MadinahMushafColors.HeaderMuted
+    val gold = MadinahMushafColors.AntiqueGold
 
     LaunchedEffect(initialPage) {
         val target = initialPage.coerceIn(1, 604) - 1
@@ -213,59 +269,162 @@ fun MushafPagerView(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (darkInk) Color(0xFF0A0B0D) else MaterialTheme.colorScheme.background)
+            .background(pageBackdrop)
     ) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            HorizontalPager(
-                state = pagerState,
-                beyondViewportPageCount = 0,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .testTag("mushaf_horizontal_pager"),
-            ) { pageIndex ->
-                val pageNumber = pageIndex + 1
-                val pageAyahs by viewModel.observeAyahsForPage(pageNumber)
-                    .collectAsStateWithLifecycle(initialValue = emptyList())
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                HorizontalPager(
+                    state = pagerState,
+                    beyondViewportPageCount = 0,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("mushaf_horizontal_pager"),
+                ) { pageIndex ->
+                    val pageNumber = pageIndex + 1
+                    val pageAyahs by viewModel.observeAyahsForPage(pageNumber)
+                        .collectAsStateWithLifecycle(initialValue = emptyList())
 
-                MushafSinglePage(
-                    pageNumber = pageNumber,
-                    ayahs = pageAyahs,
-                    settings = settings,
-                    visuals = visuals,
-                    audioState = audioState,
-                    bookmarks = bookmarks,
-                    hifzMaskLevel = hifzMaskLevel,
-                    revealedInSession = revealedInSession,
-                    selectedStudyAyah = selectedStudyAyah,
-                    darkInk = darkInk,
-                    onToggleReveal = { gn -> revealedInSession[gn] = !(revealedInSession[gn] ?: false) },
-                    onOpenStudySheet = onOpenStudySheet,
-                    onSelectQuickActions = onSelectQuickActions,
-                    onPlayAyah = { ayah ->
-                        val meta = QuranCatalog.surahByNumber(ayah.surahNumber)
-                        viewModel.audio.playAyahQueue(
-                            ayah.surahNumber,
-                            ayah.ayahNumber,
-                            meta?.ayahCount ?: ayah.ayahNumber,
-                            settings.activeReciterId
-                        )
-                    }
-                )
+                    MushafSinglePage(
+                        pageNumber = pageNumber,
+                        ayahs = pageAyahs,
+                        settings = settings,
+                        visuals = visuals,
+                        audioState = audioState,
+                        bookmarks = bookmarks,
+                        hifzMaskLevel = hifzMaskLevel,
+                        thematicHighlightEnabled = thematicHighlightEnabled,
+                        revealedInSession = revealedInSession,
+                        selectedStudyAyah = selectedStudyAyah,
+                        darkInk = darkInk,
+                        arabicDigitsMushaf = arabicDigitsMushaf,
+                        onToggleReveal = { gn -> revealedInSession[gn] = !(revealedInSession[gn] ?: false) },
+                        onOpenStudySheet = onOpenStudySheet,
+                        onSelectQuickActions = { ayah ->
+                            val matches = AsbabAlNuzulCatalog.extractWordsFromAyah(ayah.textUthmani)
+                            if (matches.isNotEmpty()) {
+                                tooltipAyah = ayah
+                            }
+                            onSelectQuickActions(ayah)
+                        },
+                        onPlayAyah = { ayah ->
+                            val meta = QuranCatalog.surahByNumber(ayah.surahNumber)
+                            viewModel.audio.playAyahQueue(
+                                ayah.surahNumber,
+                                ayah.ayahNumber,
+                                meta?.ayahCount ?: ayah.ayahNumber,
+                                settings.activeReciterId
+                            )
+                        }
+                    )
+                }
+            }
+
+            val activeTooltip = tooltipAyah
+            val tooltipEntries = remember(activeTooltip?.globalNumber) {
+                activeTooltip?.let { AsbabAlNuzulCatalog.extractWordsFromAyah(it.textUthmani) }.orEmpty()
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = activeTooltip != null && tooltipEntries.isNotEmpty(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                if (activeTooltip != null) {
+                    GharibWordTooltipCard(
+                        entries = tooltipEntries,
+                        lang = settings.language,
+                        onOpenFullStudy = {
+                            val target = activeTooltip
+                            tooltipAyah = null
+                            onOpenStudySheet(target)
+                        },
+                        onDismiss = { tooltipAyah = null },
+                    )
+                }
             }
         }
 
-        // Authentic El-Mohafez Bottom Bar: Riwayah · Compact Page Pill (٥٠ ⌄) · Hizb/Juz
+        val activePageFirst = currentPageAyahs.firstOrNull()
+        if (thematicHighlightEnabled && activePageFirst != null) {
+            val surahGroupNums = remember(currentPageAyahs, activePageFirst.surahNumber) {
+                currentPageAyahs.filter { it.surahNumber == activePageFirst.surahNumber }.map { it.ayahNumber }
+            }
+            val segments = remember(activePageFirst.surahNumber, surahGroupNums) {
+                ThematicTafsirHelper.segmentsForSurahAyahs(activePageFirst.surahNumber, surahGroupNums)
+            }
+            val activeSeg = segments.firstOrNull()
+            if (activeSeg != null) {
+                val palette = if (darkInk) MadinahMushafColors.ThematicBandsDark else MadinahMushafColors.ThematicBandsLight
+                val cardBg = palette[activeSeg.colorIndex.coerceIn(0, palette.lastIndex)]
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .clickable { onOpenStudySheet(activePageFirst) }
+                        .testTag("thematic_tafsir_summary_card"),
+                    shape = RoundedCornerShape(14.dp),
+                    color = cardBg,
+                    border = BorderStroke(0.8.dp, if (darkInk) gold.copy(alpha = 0.4f) else MadinahMushafColors.OliveMid.copy(alpha = 0.4f)),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            val surahMeta = QuranCatalog.surahByNumber(activePageFirst.surahNumber)
+                            val sTitle = if (settings.language == AppLanguage.AR) surahMeta?.nameArabic.orEmpty() else surahMeta?.nameLatin.orEmpty()
+                            Text(
+                                text = pickLang(
+                                    settings.language,
+                                    "التفسير الموضوعي · $sTitle (${activeSeg.rangeLabel(arabicDigitsMushaf)})",
+                                    "Tafsir thématique · $sTitle (${activeSeg.rangeLabel(arabicDigitsMushaf)})",
+                                    "Thematic Tafsir · $sTitle (${activeSeg.rangeLabel(arabicDigitsMushaf)})",
+                                    "Tafsir temático · $sTitle (${activeSeg.rangeLabel(arabicDigitsMushaf)})",
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (darkInk) Color(0xFFE7DFC8) else MadinahMushafColors.OliveDark,
+                            )
+                            Text(
+                                text = activeSeg.title(settings.language),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = barInk,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (segments.size > 1) {
+                            Text(
+                                text = formatLocalizedDigits("${segments.size}", arabicDigitsMushaf) + " " +
+                                    pickLang(settings.language, "محاور", "thèmes", "themes", "temas"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = barMuted,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Authentic Madinah Footer Bar: Surah + Ayah | Juz | Hizb · Page Jump Pill · Hifz Mic (when active)
         val firstAyah = currentPageAyahs.firstOrNull()
+        val firstMeta = firstAyah?.let { QuranCatalog.surahByNumber(it.surahNumber) }
         val riwayaInfo = remember(settings.activeRiwayaId) { RiwayaCatalog.byId(settings.activeRiwayaId) }
-        val pDisplay = formatLocalizedDigits(currentPageNum.toString(), settings.useArabicIndicNumerals)
+        val pDisplay = formatLocalizedDigits(currentPageNum.toString(), arabicDigitsMushaf)
         val hizbFooter = firstAyah?.let {
-            formatHizbFooterLabel(it.hizb, it.juz, settings.language, settings.useArabicIndicNumerals)
+            val sLabel = if (settings.language == AppLanguage.AR) firstMeta?.nameArabic.orEmpty() else firstMeta?.nameLatin.orEmpty()
+            val aLabel = formatLocalizedDigits(it.ayahNumber.toString(), arabicDigitsMushaf)
+            "$sLabel $aLabel | ${formatHizbFooterLabel(it.hizb, it.juz, settings.language, arabicDigitsMushaf)}"
         } ?: "${s.pageLabel} $pDisplay"
 
         Surface(
             color = barBg,
-            border = BorderStroke(0.5.dp, if (darkInk) gold.copy(alpha = 0.2f) else MaterialTheme.colorScheme.outlineVariant)
+            border = BorderStroke(0.6.dp, if (darkInk) gold.copy(alpha = 0.25f) else MadinahMushafColors.OliveMid.copy(alpha = 0.35f))
         ) {
             Row(
                 modifier = Modifier
@@ -333,23 +492,68 @@ fun MushafPagerView(
                     }
                 }
 
-                // Riwayah side label (tappable) + next page arrow
+                // Riwayah side label (tappable) + optional Hifz voice self-recording + next page arrow
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.End,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(
-                        text = if (settings.language == AppLanguage.AR) riwayaInfo.nameAr else riwayaInfo.name(settings.language).substringBefore(" '"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = barInk.copy(alpha = 0.85f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clickable { onOpenRiwayaSheet() }
-                            .padding(horizontal = 4.dp)
-                    )
+                    if (hifzMaskLevel > 0) {
+                        val recKey = "mushaf_p_$currentPageNum"
+                        val hasRec = recorder.hasRecording(recKey)
+                        IconButton(
+                            onClick = {
+                                if (isHifzRecording) {
+                                    recorder.stopRecording()
+                                    viewModel.showMessage(pickLang(settings.language, "تم حفظ تسجيلك محليًا للمراجعة.", "Enregistrement local sauvegardé.", "Local recording saved.", "Grabación local guardada."))
+                                } else {
+                                    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                                    if (granted) {
+                                        recorder.startRecording(recKey)
+                                    } else {
+                                        pendingRecordPage = currentPageNum
+                                        micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    }
+                                }
+                            },
+                            modifier = Modifier.testTag("mushaf_hifz_record_btn")
+                        ) {
+                            Icon(
+                                imageVector = if (isHifzRecording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord,
+                                contentDescription = pickLang(settings.language, "تسجيل التلاوة للحفظ", "S'enregistrer pour le Hifz", "Record for Hifz", "Grabar para Hifz"),
+                                tint = Color(0xFFD32F2F),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        if (hasRec && !isHifzRecording) {
+                            IconButton(
+                                onClick = {
+                                    if (isHifzPlayingBack) recorder.stopPlayback()
+                                    else recorder.playRecording(recKey)
+                                },
+                                modifier = Modifier.testTag("mushaf_hifz_play_rec_btn")
+                            ) {
+                                Icon(
+                                    imageVector = if (isHifzPlayingBack) Icons.Filled.Stop else Icons.Filled.Mic,
+                                    contentDescription = pickLang(settings.language, "سماع تسجيلي", "Écouter mon enregistrement", "Play my recording", "Escuchar mi grabación"),
+                                    tint = if (darkInk) gold else MadinahMushafColors.OliveDark,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = if (settings.language == AppLanguage.AR) riwayaInfo.nameAr else riwayaInfo.name(settings.language).substringBefore(" '"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = barInk.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable { onOpenRiwayaSheet() }
+                                .padding(horizontal = 4.dp)
+                        )
+                    }
                     IconButton(
                         onClick = {
                             if (pagerState.currentPage < 603) {
@@ -395,9 +599,11 @@ private fun MushafSinglePage(
     audioState: AudioPlaybackState,
     bookmarks: List<BookmarkEntity>,
     hifzMaskLevel: Int,
+    thematicHighlightEnabled: Boolean,
     revealedInSession: Map<Int, Boolean>,
     selectedStudyAyah: AyahEntity?,
     darkInk: Boolean,
+    arabicDigitsMushaf: Boolean,
     onToggleReveal: (Int) -> Unit,
     onOpenStudySheet: (AyahEntity) -> Unit,
     onSelectQuickActions: (AyahEntity) -> Unit,
@@ -406,42 +612,60 @@ private fun MushafSinglePage(
     val s = LocalStrings.current
     val scrollState = rememberScrollState()
 
-    val pageSurface = if (darkInk) Color(0xFF0D0E10) else visuals.mushafPaper
-    val pageBorder = if (darkInk) Color(0xFFC9A23F).copy(alpha = 0.32f) else visuals.mushafBorder
-    val inkPrimary = if (darkInk) Color(0xFFF3EFE4) else MaterialTheme.colorScheme.onSurface
-    val goldAccent = Color(0xFFD4AA49)
-    val tealAccent = Color(0xFF42C2B6)
-    val markerColor = if (darkInk) Color(0xFFE7E2D4) else visuals.mushafBorder
+    val pageSurface = if (darkInk) Color(0xFF0D0E10) else MadinahMushafColors.CreamPaper
+    val pageBorder = if (darkInk) MadinahMushafColors.AntiqueGold.copy(alpha = 0.34f) else MadinahMushafColors.WarmBorder.copy(alpha = 0.52f)
+    val inkPrimary = if (darkInk) Color(0xFFF3EFE4) else MadinahMushafColors.CharcoalInk
+    val goldAccent = MadinahMushafColors.AntiqueGold
+    val activeHighlight = if (darkInk) Color(0xFF234039) else MadinahMushafColors.ActiveAyahSage
+    val thematicPalette = if (darkInk) MadinahMushafColors.ThematicBandsDark else MadinahMushafColors.ThematicBandsLight
+    val hifzVeilColor = if (darkInk) Color(0xFF283A29) else MadinahMushafColors.HifzVeilSage
     val activeFont = remember(settings.arabicFont) {
         if (settings.arabicFont == ArabicFontChoice.AMIRI) AmiriQuranFamily
         else settings.arabicFont.toFontFamily()
     }
     val hasTranslationsOn = settings.showTranslationFr || settings.showTranslationEn
+    val pageFirst = ayahs.firstOrNull()
+    val pageFirstMeta = pageFirst?.let { QuranCatalog.surahByNumber(it.surahNumber) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(horizontal = if (darkInk) 4.dp else 10.dp, vertical = if (darkInk) 2.dp else 8.dp),
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         contentAlignment = Alignment.TopCenter
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 760.dp)
-                .heightIn(min = 480.dp),
-            shape = RoundedCornerShape(if (darkInk) 10.dp else 18.dp),
+                .heightIn(min = 520.dp),
+            shape = RoundedCornerShape(10.dp),
             color = pageSurface,
-            border = if (darkInk) BorderStroke(0.6.dp, pageBorder) else BorderStroke(1.6.dp, pageBorder),
-            shadowElevation = if (darkInk) 0.dp else 2.dp
+            border = BorderStroke(if (darkInk) 0.7.dp else 1.dp, pageBorder),
+            shadowElevation = if (darkInk) 0.dp else 1.dp
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (pageFirst != null && pageFirstMeta != null) {
+                    val headerSurahName = if (settings.language == AppLanguage.AR) pageFirstMeta.nameArabic else pageFirstMeta.nameLatin
+                    MadinahPageHeaderBar(
+                        surahNumber = pageFirstMeta.number,
+                        surahName = headerSurahName,
+                        ayahCount = pageFirstMeta.ayahCount,
+                        pageNumber = pageNumber,
+                        juz = pageFirst.juz,
+                        hizb = pageFirst.hizb,
+                        lang = settings.language,
+                        arabicDigits = arabicDigitsMushaf,
+                        darkInk = darkInk,
+                    )
+                }
+
                 if (ayahs.isEmpty()) {
                     Box(
                         modifier = Modifier
@@ -456,9 +680,9 @@ private fun MushafSinglePage(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(28.dp),
                                 strokeWidth = 2.dp,
-                                color = if (darkInk) goldAccent else MaterialTheme.colorScheme.primary
+                                color = if (darkInk) goldAccent else MadinahMushafColors.OliveDark
                             )
-                            val pageDisp = formatLocalizedDigits(pageNumber.toString(), settings.useArabicIndicNumerals)
+                            val pageDisp = formatLocalizedDigits(pageNumber.toString(), arabicDigitsMushaf)
                             Text(
                                 text = pickLang(
                                     settings.language,
@@ -468,7 +692,7 @@ private fun MushafSinglePage(
                                     "Cargando página $pageDisp…"
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (darkInk) Color(0xFFB5B0A4) else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (darkInk) Color(0xFFB5B0A4) else MadinahMushafColors.HeaderMuted
                             )
                         }
                     }
@@ -497,22 +721,26 @@ private fun MushafSinglePage(
                     grouped.forEach { (sn, groupAyahs) ->
                         val meta = QuranCatalog.surahByNumber(sn)
                         val startsHere = groupAyahs.firstOrNull()?.ayahNumber == 1
+                        val groupSegments = remember(sn, groupAyahs, thematicHighlightEnabled) {
+                            if (thematicHighlightEnabled) ThematicTafsirHelper.segmentsForSurahAyahs(sn, groupAyahs.map { it.ayahNumber })
+                            else emptyList()
+                        }
+
                         if (startsHere && meta != null) {
-                            ElMohafezSurahHeader(
+                            MadinahSurahBanner(
                                 surahNameAr = meta.nameArabic,
                                 subtitle = if (settings.language == AppLanguage.AR) {
-                                    "${formatLocalizedDigits(meta.ayahCount.toString(), settings.useArabicIndicNumerals)} ${s.versesCount} · ${if (meta.revelationType == "meccan") s.mechan else s.medinan}"
+                                    "${formatLocalizedDigits(meta.ayahCount.toString(), arabicDigitsMushaf)} ${s.versesCount} · ${if (meta.revelationType == "meccan") s.mechan else s.medinan}"
                                 } else {
-                                    "${meta.nameLatin} · ${formatLocalizedDigits(meta.ayahCount.toString(), settings.useArabicIndicNumerals)} ${s.versesCount}"
+                                    "${meta.nameLatin} · ${formatLocalizedDigits(meta.ayahCount.toString(), arabicDigitsMushaf)} ${s.versesCount}"
                                 },
                                 darkInk = darkInk,
-                                borderColor = pageBorder,
                             )
                             if (sn != 1 && sn != 9) {
                                 ArabicQuranText(
                                     text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
                                     textAlign = TextAlign.Center,
-                                    fontSizeOverrideSp = (settings.arabicFontSizeSp * 0.86f).coerceIn(18f, 30f),
+                                    fontSizeOverrideSp = (settings.arabicFontSizeSp * 0.88f).coerceIn(19f, 30f),
                                     textColorOverride = inkPrimary,
                                     fontFamilyOverride = activeFont,
                                     modifier = Modifier.padding(vertical = 2.dp)
@@ -520,18 +748,52 @@ private fun MushafSinglePage(
                             }
                         }
 
-                        if (!hasTranslationsOn && hifzMaskLevel == 0) {
-                            // TRUE CONTINUOUS EL-MOHAFEZ MUSHAF FLOW (just like reference photo ca4f49f8.jpg!)
+                        if (!hasTranslationsOn) {
+                            // Classic Madinah continuous justified flow with INLINE ornate scalloped rosette markers,
+                            // optional Thematic Tafsir pastel bands, and optional Hifz sage veil masking (keeping rosettes visible!)
+                            val rosetteSizeSp = (settings.arabicFontSizeSp * 1.08f).coerceIn(22f, 32f)
+                            val inlineMap = remember(
+                                groupAyahs,
+                                arabicDigitsMushaf,
+                                bookmarkedKeys,
+                                darkInk,
+                                rosetteSizeSp
+                            ) {
+                                groupAyahs.associate { ayah ->
+                                    val isBookmarked = (ayah.surahNumber to ayah.ayahNumber) in bookmarkedKeys
+                                    val numStr = formatLocalizedDigits(ayah.ayahNumber.toString(), arabicDigitsMushaf)
+                                    "rosette_${ayah.globalNumber}" to InlineTextContent(
+                                        placeholder = Placeholder(
+                                            width = rosetteSizeSp.sp,
+                                            height = rosetteSizeSp.sp,
+                                            placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
+                                        )
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                            MadinahAyahRosette(
+                                                numberText = numStr,
+                                                highlighted = isBookmarked,
+                                                darkInk = darkInk,
+                                                sizeDp = (rosetteSizeSp * 0.92f).dp,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
                             val continuousAnnotated = remember(
                                 groupAyahs,
                                 settings.tajwidColorsEnabled,
-                                settings.useArabicIndicNumerals,
                                 audioState.surahNumber,
                                 audioState.currentAyahNumber,
                                 audioState.isPlaying,
                                 selectedStudyAyah?.globalNumber,
-                                bookmarkedKeys,
-                                darkInk
+                                hifzMaskLevel,
+                                revealedInSession.toMap(),
+                                thematicHighlightEnabled,
+                                groupSegments,
+                                darkInk,
+                                hifzVeilColor
                             ) {
                                 buildAnnotatedString {
                                     groupAyahs.forEachIndexed { idx, ayah ->
@@ -539,43 +801,46 @@ private fun MushafSinglePage(
                                             audioState.currentAyahNumber == ayah.ayahNumber &&
                                             audioState.isPlaying
                                         val isStudySelected = selectedStudyAyah?.globalNumber == ayah.globalNumber
-                                        val isBookmarked = (ayah.surahNumber to ayah.ayahNumber) in bookmarkedKeys
+                                        val isMasked = hifzMaskLevel > 0 && !(revealedInSession[ayah.globalNumber] ?: false)
+                                        val thematicBg = if (thematicHighlightEnabled) {
+                                            val cIdx = ThematicTafsirHelper.colorIndexForAyah(groupSegments, ayah.ayahNumber)
+                                            thematicPalette[cIdx.coerceIn(0, thematicPalette.lastIndex)]
+                                        } else Color.Transparent
                                         val bgHighlight = when {
-                                            isStudySelected -> goldAccent.copy(alpha = 0.24f)
-                                            isPlaying -> tealAccent.copy(alpha = 0.22f)
-                                            else -> Color.Transparent
+                                            isStudySelected -> goldAccent.copy(alpha = 0.28f)
+                                            isPlaying -> activeHighlight
+                                            isMasked && hifzMaskLevel == 2 -> hifzVeilColor
+                                            else -> thematicBg
+                                        }
+                                        val rawText = ayah.textUthmani + if (ayah.sajda) " ۩" else ""
+                                        val effectiveText = when {
+                                            !isMasked -> rawText
+                                            hifzMaskLevel == 1 -> maskAyahForHifz(rawText, 1)
+                                            else -> rawText
                                         }
                                         val verseAnnotated = formatArabicWithTajwid(
-                                            text = ayah.textUthmani + if (ayah.sajda) " ۩" else "",
-                                            enabled = settings.tajwidColorsEnabled,
+                                            text = effectiveText,
+                                            enabled = settings.tajwidColorsEnabled && !isMasked,
                                             darkInkTealStyle = darkInk
                                         )
                                         withLink(
                                             LinkAnnotation.Clickable(
                                                 tag = "ayah_${ayah.globalNumber}",
                                                 styles = TextLinkStyles(
-                                                    style = SpanStyle(background = bgHighlight)
+                                                    style = SpanStyle(
+                                                        background = bgHighlight,
+                                                        color = if (isMasked && hifzMaskLevel == 2) Color.Transparent else Color.Unspecified,
+                                                    )
                                                 ),
                                                 linkInteractionListener = {
-                                                    onSelectQuickActions(ayah)
+                                                    if (isMasked) onToggleReveal(ayah.globalNumber)
+                                                    else onSelectQuickActions(ayah)
                                                 }
                                             )
                                         ) {
                                             append(verseAnnotated)
                                             append(" ")
-                                            val numStr = formatLocalizedDigits(
-                                                ayah.ayahNumber.toString(),
-                                                useArabicIndic = if (settings.language == AppLanguage.AR && !settings.useArabicIndicNumerals) false else settings.useArabicIndicNumerals
-                                            )
-                                            withStyle(
-                                                SpanStyle(
-                                                    color = if (isBookmarked) goldAccent else markerColor,
-                                                    fontSize = (settings.arabicFontSizeSp * 0.72f).sp,
-                                                    fontWeight = FontWeight.Medium
-                                                )
-                                            ) {
-                                                append("﴿$numStr﴾")
-                                            }
+                                            appendInlineContent("rosette_${ayah.globalNumber}", "﴿${ayah.ayahNumber}﴾")
                                             if (idx < groupAyahs.lastIndex) append(" ")
                                         }
                                     }
@@ -585,9 +850,10 @@ private fun MushafSinglePage(
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                 Text(
                                     text = continuousAnnotated,
+                                    inlineContent = inlineMap,
                                     fontFamily = activeFont,
                                     fontSize = settings.arabicFontSizeSp.sp,
-                                    lineHeight = (settings.arabicFontSizeSp * (settings.lineHeightMultiplier.coerceAtLeast(1.95f))).sp,
+                                    lineHeight = (settings.arabicFontSizeSp * (settings.lineHeightMultiplier.coerceAtLeast(2.05f))).sp,
                                     textAlign = TextAlign.Justify,
                                     color = inkPrimary,
                                     modifier = Modifier
@@ -597,7 +863,7 @@ private fun MushafSinglePage(
                                 )
                             }
                         } else {
-                            // Interactive Hifz Masking / Translation view (when explicitly requested by user)
+                            // Interactive Translation view (when FR/EN explicitly toggled on)
                             groupAyahs.forEach { ayah ->
                                 val isPlaying = audioState.surahNumber == ayah.surahNumber &&
                                     audioState.currentAyahNumber == ayah.ayahNumber &&
@@ -606,6 +872,10 @@ private fun MushafSinglePage(
                                 val isBookmarked = (ayah.surahNumber to ayah.ayahNumber) in bookmarkedKeys
                                 val isMasked = hifzMaskLevel > 0 && !(revealedInSession[ayah.globalNumber] ?: false)
                                 val displayText = if (isMasked) maskAyahForHifz(ayah.textUthmani, hifzMaskLevel) else ayah.textUthmani
+                                val segBg = if (thematicHighlightEnabled) {
+                                    val cIdx = ThematicTafsirHelper.colorIndexForAyah(groupSegments, ayah.ayahNumber)
+                                    thematicPalette[cIdx.coerceIn(0, thematicPalette.lastIndex)]
+                                } else Color.Transparent
 
                                 Surface(
                                     modifier = Modifier
@@ -620,13 +890,14 @@ private fun MushafSinglePage(
                                         .testTag("mushaf_page_${pageNumber}_ayah_${ayah.surahNumber}_${ayah.ayahNumber}"),
                                     shape = RoundedCornerShape(10.dp),
                                     color = when {
-                                        isStudySelected -> goldAccent.copy(alpha = 0.16f)
-                                        isPlaying -> tealAccent.copy(alpha = 0.16f)
-                                        else -> Color.Transparent
+                                        isStudySelected -> goldAccent.copy(alpha = 0.18f)
+                                        isPlaying -> activeHighlight
+                                        isMasked && hifzMaskLevel == 2 -> hifzVeilColor
+                                        else -> segBg
                                     },
                                     border = when {
                                         isStudySelected -> BorderStroke(1.dp, goldAccent)
-                                        isPlaying -> BorderStroke(1.dp, tealAccent)
+                                        isPlaying -> BorderStroke(1.dp, MadinahMushafColors.OliveDark.copy(alpha = 0.4f))
                                         else -> null
                                     }
                                 ) {
