@@ -1748,6 +1748,14 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
         prefs.setWidgetShowCountdownSeconds(enabled)
         com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
     }
+    fun setWidgetHighContrast(enabled: Boolean) = viewModelScope.launch {
+        prefs.setWidgetHighContrast(enabled)
+        com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
+    }
+    fun setWidgetTextScale(scale: Float) = viewModelScope.launch {
+        prefs.setWidgetTextScale(scale)
+        com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
+    }
     fun refreshWidgetsNow() {
         com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
     }

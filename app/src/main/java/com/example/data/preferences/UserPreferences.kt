@@ -167,6 +167,8 @@ data class UserSettings(
     val widgetThemeKey: String = "emerald_glass",
     val widgetAnimatedMotifs: Boolean = true,
     val widgetShowCountdownSeconds: Boolean = true,
+    val widgetHighContrast: Boolean = false,
+    val widgetTextScale: Float = 1.0f,
     // Salaat First & El-Mohafez inspired settings & Khatma tracker
     val useArabicIndicNumerals: Boolean = false,
     val muteAllNotifications: Boolean = false,
@@ -438,6 +440,8 @@ class UserPreferencesRepository(private val context: Context) {
         val WIDGET_THEME_KEY = stringPreferencesKey("widget_theme_key")
         val WIDGET_ANIMATED_MOTIFS = booleanPreferencesKey("widget_animated_motifs")
         val WIDGET_SHOW_COUNTDOWN_SECONDS = booleanPreferencesKey("widget_show_countdown_seconds")
+        val WIDGET_HIGH_CONTRAST = booleanPreferencesKey("widget_high_contrast")
+        val WIDGET_TEXT_SCALE = floatPreferencesKey("widget_text_scale")
         val USE_ARABIC_INDIC_NUMERALS = booleanPreferencesKey("use_arabic_indic_numerals")
         val MUTE_ALL_NOTIFICATIONS = booleanPreferencesKey("mute_all_notifications")
         val KHATMA_WIRD_PAGES = intPreferencesKey("khatma_wird_pages")
@@ -685,6 +689,8 @@ class UserPreferencesRepository(private val context: Context) {
             widgetThemeKey = p[Keys.WIDGET_THEME_KEY] ?: "emerald_glass",
             widgetAnimatedMotifs = p[Keys.WIDGET_ANIMATED_MOTIFS] ?: true,
             widgetShowCountdownSeconds = p[Keys.WIDGET_SHOW_COUNTDOWN_SECONDS] ?: true,
+            widgetHighContrast = p[Keys.WIDGET_HIGH_CONTRAST] ?: false,
+            widgetTextScale = (p[Keys.WIDGET_TEXT_SCALE] ?: 1.0f).coerceIn(0.85f, 1.4f),
             useArabicIndicNumerals = p[Keys.USE_ARABIC_INDIC_NUMERALS] ?: false,
             muteAllNotifications = p[Keys.MUTE_ALL_NOTIFICATIONS] ?: false,
             khatmaWirdPages = (p[Keys.KHATMA_WIRD_PAGES] ?: 20).coerceIn(1, 100),
@@ -1420,6 +1426,14 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setWidgetShowCountdownSeconds(enabled: Boolean) = context.dataStore.edit { p ->
         p[Keys.WIDGET_SHOW_COUNTDOWN_SECONDS] = enabled
+    }
+
+    suspend fun setWidgetHighContrast(enabled: Boolean) = context.dataStore.edit { p ->
+        p[Keys.WIDGET_HIGH_CONTRAST] = enabled
+    }
+
+    suspend fun setWidgetTextScale(scale: Float) = context.dataStore.edit { p ->
+        p[Keys.WIDGET_TEXT_SCALE] = scale.coerceIn(0.85f, 1.4f)
     }
 
     suspend fun setUseArabicIndicNumerals(useArabicIndic: Boolean) = context.dataStore.edit { p ->

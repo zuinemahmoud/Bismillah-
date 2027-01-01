@@ -160,6 +160,7 @@ val AllQuickMenuItems: List<QuickMenuItem> = listOf(
     QuickMenuItem("calendar", "التقويم", "Calendrier", "Calendar", Icons.Outlined.CalendarMonth, "Calendario", "worship"),
     QuickMenuItem("ramadan", "رمضان", "Ramadan", "Ramadan", Icons.Outlined.NightsStay, "Ramadán", "worship"),
     QuickMenuItem("hajj_umrah", "الحج والعمرة", "Hajj & Omra", "Hajj & Umrah", Icons.Outlined.Mosque, "Hajj y Umrah", "worship"),
+    QuickMenuItem("google_maps", "الخريطة والمساجد", "Google Maps", "Google Maps", Icons.Outlined.Explore, "Google Maps", "worship"),
     QuickMenuItem("asma", "أسماء الله", "99 Noms", "99 Names", Icons.Outlined.StarOutline, "99 Nombres", "knowledge"),
     QuickMenuItem("zakat", "الزكاة", "Zakat", "Zakat", Icons.Outlined.Calculate, "Zakat", "worship"),
     QuickMenuItem("encyclopedia", "الموسوعة", "Encyclopédie", "Encyclopedia", Icons.Outlined.GraphicEq, "Enciclopedia", "knowledge"),

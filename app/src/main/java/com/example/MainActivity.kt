@@ -75,6 +75,7 @@ import com.example.ui.screens.BookReaderScreen
 import com.example.ui.screens.CompanionScreen
 import com.example.ui.screens.DownloadsScreen
 import com.example.ui.screens.EncyclopediaScreen
+import com.example.ui.screens.GoogleMapsHubScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.IslamicCalendarScreen
 import com.example.ui.screens.IstighfarScreen
@@ -92,6 +93,7 @@ import com.example.ui.screens.TajwidGuideScreen
 import com.example.ui.screens.TasbihScreen
 import com.example.ui.screens.WorldRadioScreen
 import com.example.ui.screens.ZakatCalculatorScreen
+import com.example.ui.screens.WidgetGalleryScreen
 import com.example.ui.theme.RafiqIslamTheme
 import com.example.ui.theme.ReadingVisuals
 
@@ -122,6 +124,7 @@ private sealed class ActiveScreen {
     data object Dashboard : ActiveScreen()
     data class Ramadan(val initialTab: Int = 0) : ActiveScreen()
     data object HajjUmrah : ActiveScreen()
+    data object GoogleMaps : ActiveScreen()
     data object Widgets : ActiveScreen()
     data object Onboarding : ActiveScreen()
 }
@@ -259,7 +262,14 @@ fun RafiqAppRoot(
     }
 
     var activeTab by remember { mutableIntStateOf(0) }
-    var activeScreen by remember { mutableStateOf<ActiveScreen>(ActiveScreen.Home) }
+    var activeScreen by remember {
+        mutableStateOf<ActiveScreen>(
+            ActiveScreen.QuranReader(
+                surah = settings.lastSurah.takeIf { it in 1..114 } ?: 1,
+                ayah = settings.lastAyah.takeIf { it > 0 } ?: 1
+            )
+        )
+    }
     var isReaderFullscreen by remember { mutableStateOf(false) }
     var hasAutoNavigatedOnboarding by remember { mutableStateOf(false) }
     var audioPopupMode by remember { mutableStateOf(com.example.ui.components.AudioPopupMode.HIDDEN) }
@@ -357,6 +367,7 @@ fun RafiqAppRoot(
             "ramadan" -> activeScreen = ActiveScreen.Ramadan(initialTab = 0)
             "ramadan_guide" -> activeScreen = ActiveScreen.Ramadan(initialTab = 4)
             "hajj_umrah", "hajj", "omra", "umrah" -> activeScreen = ActiveScreen.HajjUmrah
+            "google_maps" -> activeScreen = ActiveScreen.GoogleMaps
             "widgets" -> activeScreen = ActiveScreen.Widgets
             "onboarding" -> activeScreen = ActiveScreen.Onboarding
             "settings" -> activeScreen = ActiveScreen.Settings
@@ -956,6 +967,24 @@ fun RafiqAppRoot(
                             onOpenQibla = { activeScreen = ActiveScreen.Prayer(startOnQibla = true) },
                             onBack = { navigateToRootTab(activeTab) },
                         )
+                        is ActiveScreen.GoogleMaps -> GoogleMapsHubScreen(
+                            viewModel = viewModel,
+                            settings = settings,
+                            onBack = { navigateToRootTab(activeTab) },
+                        )
+                        is ActiveScreen.Widgets -> WidgetGalleryScreen(
+                            lang = settings.language,
+                            settings = settings,
+                            prayerTimes = prayerTimes,
+                            onSetOpacity = { viewModel.setWidgetOpacityPercent(it) },
+                            onSetThemeKey = { viewModel.setWidgetThemeKey(it) },
+                            onSetAnimatedMotifs = { viewModel.setWidgetAnimatedMotifs(it) },
+                            onSetShowCountdownSeconds = { viewModel.setWidgetShowCountdownSeconds(it) },
+                            onSetHighContrast = { viewModel.setWidgetHighContrast(it) },
+                            onSetTextScale = { viewModel.setWidgetTextScale(it) },
+                            onRefreshWidgets = { viewModel.refreshWidgetsNow() },
+                            onBack = { navigateToRootTab(activeTab) },
+                        )
                     }
 
                     // Intelligent, fully integrated Floating Quick Menu (available across screens, hidden in fullscreen/Onboarding/Assistant)
@@ -986,6 +1015,7 @@ fun RafiqAppRoot(
                             is ActiveScreen.Dashboard -> "dashboard"
                             is ActiveScreen.Ramadan -> "ramadan"
                             is ActiveScreen.HajjUmrah -> "hajj_umrah"
+                            is ActiveScreen.GoogleMaps -> "google_maps"
                             is ActiveScreen.Learning -> "learning"
                             is ActiveScreen.Widgets -> "widgets"
                             is ActiveScreen.Settings -> "settings"

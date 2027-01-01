@@ -194,6 +194,8 @@ fun WidgetGalleryScreen(
     onSetThemeKey: (String) -> Unit = {},
     onSetAnimatedMotifs: (Boolean) -> Unit = {},
     onSetShowCountdownSeconds: (Boolean) -> Unit = {},
+    onSetHighContrast: (Boolean) -> Unit = {},
+    onSetTextScale: (Float) -> Unit = {},
     onRefreshWidgets: () -> Unit = {},
     onBack: () -> Unit,
 ) {
@@ -715,6 +717,42 @@ fun WidgetGalleryScreen(
                                 modifier = Modifier.testTag("widget_countdown_switch")
                             )
                         }
+
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(pickLang(lang, "وضع التباين العالي للودجات", "Mode contraste élevé widgets", "High contrast widgets mode", "Modo alto contraste widgets"), style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    pickLang(lang, "زيادة التباين ووضوح النصوص والألوان", "Augmenter le contraste et la lisibilité", "Boost text contrast and legibility", "Aumentar contraste y legibilidad"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = settings.widgetHighContrast,
+                                onCheckedChange = onSetHighContrast,
+                                modifier = Modifier.testTag("widget_high_contrast_switch")
+                            )
+                        }
+
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(pickLang(lang, "حجم خط الودجت", "Taille du texte widgets", "Widget text scale", "Escala de texto widgets"), style = MaterialTheme.typography.bodySmall)
+                            Text(formatLocalizedDigits("${(settings.widgetTextScale * 100).toInt()}%", arabicDigits), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Slider(
+                            value = settings.widgetTextScale,
+                            onValueChange = onSetTextScale,
+                            valueRange = 0.85f..1.35f,
+                            modifier = Modifier.testTag("widget_text_scale_slider")
+                        )
                     }
                 }
             }

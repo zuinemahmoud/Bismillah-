@@ -51,42 +51,53 @@ object WidgetStyleHelper {
         val pillTextColor: Int,
     )
 
-    fun resolvePalette(themeKey: String): WidgetPalette = when (themeKey) {
-        THEME_MIDNIGHT -> WidgetPalette(
-            bgTintDrawable = R.drawable.bg_widget_tint_midnight,
-            primaryTextColor = Color.parseColor("#FFFFFF"),
-            secondaryTextColor = Color.parseColor("#D4DEEF"),
-            accentTextColor = Color.parseColor("#E5C467"),
-            pillTextColor = Color.parseColor("#FFFFFF"),
-        )
-        THEME_GOLD -> WidgetPalette(
-            bgTintDrawable = R.drawable.bg_widget_tint_gold,
-            primaryTextColor = Color.parseColor("#FFFDF7"),
-            secondaryTextColor = Color.parseColor("#EFE3C8"),
-            accentTextColor = Color.parseColor("#F5D376"),
-            pillTextColor = Color.parseColor("#FFFDF7"),
-        )
-        THEME_PEARL -> WidgetPalette(
-            bgTintDrawable = R.drawable.bg_widget_tint_pearl,
-            primaryTextColor = Color.parseColor("#183229"),
-            secondaryTextColor = Color.parseColor("#3B5248"),
-            accentTextColor = Color.parseColor("#8C6214"),
-            pillTextColor = Color.parseColor("#183229"),
-        )
-        THEME_OBSIDIAN_GOLD -> WidgetPalette(
-            bgTintDrawable = R.drawable.bg_widget_tint_obsidian_gold,
-            primaryTextColor = Color.parseColor("#FFFFFF"),
-            secondaryTextColor = Color.parseColor("#C7CBD6"),
-            accentTextColor = Color.parseColor("#E5BA47"),
-            pillTextColor = Color.parseColor("#FFFFFF"),
-        )
-        else -> WidgetPalette(
-            bgTintDrawable = R.drawable.bg_widget_tint_emerald,
-            primaryTextColor = Color.parseColor("#FFFFFF"),
-            secondaryTextColor = Color.parseColor("#D9EFE8"),
-            accentTextColor = Color.parseColor("#DFB753"),
-            pillTextColor = Color.parseColor("#FFFFFF"),
-        )
+    fun resolvePalette(themeKey: String, highContrast: Boolean = false): WidgetPalette {
+        val base = when (themeKey) {
+            THEME_MIDNIGHT -> WidgetPalette(
+                bgTintDrawable = R.drawable.bg_widget_tint_midnight,
+                primaryTextColor = Color.parseColor("#FFFFFF"),
+                secondaryTextColor = Color.parseColor("#D4DEEF"),
+                accentTextColor = Color.parseColor("#E5C467"),
+                pillTextColor = Color.parseColor("#FFFFFF"),
+            )
+            THEME_GOLD -> WidgetPalette(
+                bgTintDrawable = R.drawable.bg_widget_tint_gold,
+                primaryTextColor = Color.parseColor("#FFFDF7"),
+                secondaryTextColor = Color.parseColor("#EFE3C8"),
+                accentTextColor = Color.parseColor("#F5D376"),
+                pillTextColor = Color.parseColor("#FFFDF7"),
+            )
+            THEME_PEARL -> WidgetPalette(
+                bgTintDrawable = R.drawable.bg_widget_tint_pearl,
+                primaryTextColor = Color.parseColor("#183229"),
+                secondaryTextColor = Color.parseColor("#3B5248"),
+                accentTextColor = Color.parseColor("#8C6214"),
+                pillTextColor = Color.parseColor("#183229"),
+            )
+            THEME_OBSIDIAN_GOLD -> WidgetPalette(
+                bgTintDrawable = R.drawable.bg_widget_tint_obsidian_gold,
+                primaryTextColor = Color.parseColor("#FFFFFF"),
+                secondaryTextColor = Color.parseColor("#C7CBD6"),
+                accentTextColor = Color.parseColor("#E5BA47"),
+                pillTextColor = Color.parseColor("#FFFFFF"),
+            )
+            else -> WidgetPalette(
+                bgTintDrawable = R.drawable.bg_widget_tint_emerald,
+                primaryTextColor = Color.parseColor("#FFFFFF"),
+                secondaryTextColor = Color.parseColor("#D9EFE8"),
+                accentTextColor = Color.parseColor("#DFB753"),
+                pillTextColor = Color.parseColor("#FFFFFF"),
+            )
+        }
+        if (highContrast) {
+            return base.copy(
+                primaryTextColor = Color.parseColor("#FFFFFF"),
+                secondaryTextColor = Color.parseColor("#FFFF00"),
+                accentTextColor = Color.parseColor("#00FFFF"),
+                pillTextColor = Color.parseColor("#FFFFFF")
+            )
+        }
+        return base
     }
 
     fun computeElapsedProgressPercent(nowMs: Long, prevMs: Long, nextMs: Long): Int {
@@ -107,8 +118,9 @@ object WidgetStyleHelper {
     }
 
     fun applyGlassBackground(views: RemoteViews, settings: UserSettings): WidgetPalette {
-        val palette = resolvePalette(settings.widgetThemeKey)
-        val alpha255 = ((settings.widgetOpacityPercent.coerceIn(10, 95) / 100f) * 255f).toInt().coerceIn(26, 242)
+        val palette = resolvePalette(settings.widgetThemeKey, settings.widgetHighContrast)
+        val opacityInput = if (settings.widgetHighContrast) settings.widgetOpacityPercent.coerceAtLeast(65) else settings.widgetOpacityPercent
+        val alpha255 = ((opacityInput.coerceIn(10, 95) / 100f) * 255f).toInt().coerceIn(26, 242)
         views.setImageViewResource(R.id.widget_bg_tint, palette.bgTintDrawable)
         views.setInt(R.id.widget_bg_tint, "setImageAlpha", alpha255)
         if (settings.widgetAnimatedMotifs) {
@@ -119,6 +131,10 @@ object WidgetStyleHelper {
             views.setViewVisibility(R.id.widget_motif_static, View.VISIBLE)
         }
         return palette
+    }
+
+    fun applyScaledTextSize(views: RemoteViews, viewId: Int, baseSp: Float, textScale: Float) {
+        views.setTextViewTextSize(viewId, android.util.TypedValue.COMPLEX_UNIT_SP, baseSp * textScale.coerceIn(0.85f, 1.4f))
     }
 
     fun openRouteIntent(context: Context, reqCode: Int, route: String): PendingIntent {
