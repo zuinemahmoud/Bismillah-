@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
@@ -37,11 +39,14 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.BookmarkRemove
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -414,27 +419,101 @@ fun BookReaderScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
-                            OutlinedButton(
-                                onClick = {
-                                    val bTitle = if (lang == AppLanguage.AR) b.titleAr.ifBlank { b.titleLatin } else b.titleLatin
-                                    onExplainChapterWithAi(
-                                        "$bTitle · ${chapter.title}",
-                                        chapter.content.take(900),
-                                        pickLang(
-                                            lang,
-                                            "لخّص واشرح النقاط الأساسية في هذا الفصل بأمانة علمية دون اختلاق أي اقتباس.",
-                                            "Résume et explique fidèlement les points essentiels de ce chapitre sans inventer de citation.",
-                                            "Accurately summarize and explain the key points of this chapter without inventing citations.",
-                                            "Resume y explica con fidelidad los puntos clave de este capítulo sin inventar citas."
-                                        )
-                                    )
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.testTag("book_explain_ai_btn")
+                            val bTitleForActions = if (lang == AppLanguage.AR) b.titleAr.ifBlank { b.titleLatin } else b.titleLatin.ifBlank { b.titleAr }
+                            val shareText = "$bTitleForActions\n${chapter.title}\n\n${chapter.content}"
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(pickLang(lang, "تلخيص بالذكاء الاصطناعي", "Résumer avec l'IA", "Summarize with AI", "Resumir con IA"))
+                                OutlinedButton(
+                                    onClick = {
+                                        onExplainChapterWithAi(
+                                            "$bTitleForActions · ${chapter.title}",
+                                            chapter.content.take(900),
+                                            pickLang(
+                                                lang,
+                                                "لخّص واشرح النقاط الأساسية في هذا الفصل بأمانة علمية دون اختلاق أي اقتباس.",
+                                                "Résume et explique fidèlement les points essentiels de ce chapitre sans inventer de citation.",
+                                                "Accurately summarize and explain the key points of this chapter without inventing citations.",
+                                                "Resume y explica con fidelidad los puntos clave de este capítulo sin inventar citas."
+                                            )
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f).testTag("book_explain_ai_btn")
+                                ) {
+                                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        pickLang(lang, "تلخيص ذكي", "Résumer IA", "AI Summary", "Resumir IA"),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        context.getSystemService(ClipboardManager::class.java)
+                                            ?.setPrimaryClip(ClipData.newPlainText(chapter.title, shareText))
+                                        viewModel.showMessage(
+                                            pickLang(lang, "تم نسخ الفصل.", "Chapitre copié.", "Chapter copied.", "Capítulo copiado.")
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("book_copy_chapter_btn")
+                                ) {
+                                    Icon(
+                                        Icons.Filled.ContentCopy,
+                                        contentDescription = pickLang(lang, "نسخ", "Copier", "Copy", "Copiar"),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        val send = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_SUBJECT, bTitleForActions)
+                                            putExtra(Intent.EXTRA_TEXT, shareText)
+                                        }
+                                        runCatching {
+                                            context.startActivity(Intent.createChooser(send, bTitleForActions))
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("book_share_chapter_btn")
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Share,
+                                        contentDescription = pickLang(lang, "مشاركة", "Partager", "Share", "Compartir"),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    pickLang(lang, "حجم الخط:", "Police :", "Font size:", "Tamaño:"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                TextButton(
+                                    onClick = { viewModel.setArabicFontSize((settings.arabicFontSizeSp - 2f).coerceAtLeast(18f)) },
+                                    modifier = Modifier.testTag("book_font_dec_btn")
+                                ) {
+                                    Text(if (lang == AppLanguage.AR) "أ-" else "A-", fontWeight = FontWeight.Bold)
+                                }
+                                Text(
+                                    formatLocalizedDigits(settings.arabicFontSizeSp.toInt().toString(), arabicDigits),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                TextButton(
+                                    onClick = { viewModel.setArabicFontSize((settings.arabicFontSizeSp + 2f).coerceAtMost(44f)) },
+                                    modifier = Modifier.testTag("book_font_inc_btn")
+                                ) {
+                                    Text(if (lang == AppLanguage.AR) "أ+" else "A+", fontWeight = FontWeight.Bold)
+                                }
                             }
                             CompositionLocalProvider(
                                 LocalLayoutDirection provides if (isArabicContent) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -556,9 +635,22 @@ fun BookReaderScreen(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("book_search_input"),
                     placeholder = { Text(pickLang(lang, "كلمة أو عبارة...", "Mot ou expression...", "Word or phrase...", "Palabra o frase...")) },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier.testTag("book_search_clear_btn")
+                            ) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = pickLang(lang, "مسح", "Effacer", "Clear", "Limpiar")
+                                )
+                            }
+                        }
+                    },
                     singleLine = true
                 )
                 LazyColumn(modifier = Modifier.height(280.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

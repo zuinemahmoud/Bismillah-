@@ -394,6 +394,7 @@ class OpenAiCompatibleClient {
         history: List<AiChatMessage>,
         userPrompt: String,
         onChunk: ((String) -> Unit)? = null,
+        rawUserQuestion: String? = null,
     ): String = withContext(Dispatchers.IO) {
         val url = validateEndpointUrl(profile.baseUrl, profile.endpointPath).getOrThrow()
         if (profile.modelId.isBlank()) {
@@ -413,7 +414,7 @@ class OpenAiCompatibleClient {
             writeSec = 20L
         )
 
-        val cleanHistory = AiRagQueryHelper.sanitizeChatHistory(history, currentUserQuestion = userPrompt)
+        val cleanHistory = AiRagQueryHelper.sanitizeChatHistory(history, currentUserQuestion = rawUserQuestion ?: userPrompt)
         val messages = JSONArray().apply {
             put(JSONObject().put("role", "system").put("content", systemPrompt))
             cleanHistory.forEach { m ->

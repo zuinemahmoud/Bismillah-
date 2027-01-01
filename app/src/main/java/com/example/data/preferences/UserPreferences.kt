@@ -183,6 +183,7 @@ data class UserSettings(
     val floatingNotifSoundStyle: String = "soft_chime",
     val mushafDarkInkStyle: Boolean = false,
     val mushafKeepScreenOn: Boolean = true,
+    val hasOpenedQuranOnce: Boolean = false,
     val recentQuickRoutesCsv: String = "",
     // Phase 1: World regions, custom GPS/Leaflet coordinates, 12h/24h format, optional AlAdhan source
     val useCustomLocation: Boolean = false,
@@ -454,6 +455,7 @@ class UserPreferencesRepository(private val context: Context) {
         val FLOATING_NOTIF_SOUND_STYLE = stringPreferencesKey("floating_notif_sound_style")
         val MUSHAF_DARK_INK_STYLE = booleanPreferencesKey("mushaf_dark_ink_style")
         val MUSHAF_KEEP_SCREEN_ON = booleanPreferencesKey("mushaf_keep_screen_on")
+        val HAS_OPENED_QURAN_ONCE = booleanPreferencesKey("has_opened_quran_once")
         val RECENT_QUICK_ROUTES_CSV = stringPreferencesKey("recent_quick_routes_csv")
         val USE_CUSTOM_LOCATION = booleanPreferencesKey("p1_use_custom_location")
         val CUSTOM_COUNTRY_CODE = stringPreferencesKey("p1_custom_country_code")
@@ -703,6 +705,7 @@ class UserPreferencesRepository(private val context: Context) {
             floatingNotifSoundStyle = p[Keys.FLOATING_NOTIF_SOUND_STYLE] ?: "soft_chime",
             mushafDarkInkStyle = p[Keys.MUSHAF_DARK_INK_STYLE] ?: false,
             mushafKeepScreenOn = p[Keys.MUSHAF_KEEP_SCREEN_ON] ?: true,
+            hasOpenedQuranOnce = p[Keys.HAS_OPENED_QURAN_ONCE] ?: false,
             recentQuickRoutesCsv = p[Keys.RECENT_QUICK_ROUTES_CSV] ?: "",
             useCustomLocation = p[Keys.USE_CUSTOM_LOCATION] ?: false,
             customCountryCode = p[Keys.CUSTOM_COUNTRY_CODE] ?: "SA",
@@ -1434,6 +1437,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setWidgetTextScale(scale: Float) = context.dataStore.edit { p ->
         p[Keys.WIDGET_TEXT_SCALE] = scale.coerceIn(0.85f, 1.4f)
+    }
+
+    suspend fun setHasOpenedQuranOnce(opened: Boolean) = context.dataStore.edit { p ->
+        p[Keys.HAS_OPENED_QURAN_ONCE] = opened
     }
 
     suspend fun setUseArabicIndicNumerals(useArabicIndic: Boolean) = context.dataStore.edit { p ->

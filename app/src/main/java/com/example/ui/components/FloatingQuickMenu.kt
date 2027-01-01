@@ -254,6 +254,7 @@ fun computeSmartQuickActions(
             ranked.add("adhkar")
         }
         "prayer", "qibla" -> {
+            ranked.add("google_maps")
             ranked.add("adhkar")
             ranked.add("tasbih")
             ranked.add("calendar")
@@ -262,6 +263,55 @@ fun computeSmartQuickActions(
             ranked.add("tasbih")
             ranked.add("resume_quran")
             ranked.add("prayers")
+            ranked.add("asma")
+        }
+        "ramadan" -> {
+            ranked.add("resume_quran")
+            ranked.add("prayers")
+            ranked.add("zakat")
+            ranked.add("adhkar")
+        }
+        "hajj_umrah" -> {
+            ranked.add("google_maps")
+            ranked.add("adhkar")
+            ranked.add("prayers")
+            ranked.add("faqih")
+        }
+        "google_maps" -> {
+            ranked.add("prayers")
+            ranked.add("qibla")
+            ranked.add("hajj_umrah")
+            ranked.add("ramadan")
+        }
+        "learning", "encyclopedia" -> {
+            ranked.add("library")
+            ranked.add("faqih")
+            ranked.add("asma")
+            ranked.add("resume_quran")
+        }
+        "dashboard", "memorization", "tajwid" -> {
+            ranked.add("resume_quran")
+            ranked.add("audio_hub")
+            ranked.add("learning")
+            ranked.add("calendar")
+        }
+        "zakat", "calendar" -> {
+            ranked.add("ramadan")
+            ranked.add("prayers")
+            ranked.add("faqih")
+            ranked.add("library")
+        }
+        "tasbih", "istighfar", "asma" -> {
+            ranked.add("adhkar")
+            ranked.add("resume_quran")
+            ranked.add("prayers")
+            ranked.add("dashboard")
+        }
+        "widgets", "settings" -> {
+            ranked.add("quick_themes")
+            ranked.add("quick_typography")
+            ranked.add("prayers")
+            ranked.add("resume_quran")
         }
         else -> {
             if (context.lastSurahNumber > 0) ranked.add("resume_quran")

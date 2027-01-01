@@ -304,6 +304,66 @@ object LibraryCatalog {
             totalChapters = 2,
             isDownloaded = true
         ),
+        LibraryBookEntity(
+            id = "book_maliki_fiqh_essentials",
+            titleAr = "ملخص فقه العبادات (المذهب المالكي)",
+            titleLatin = "Essentiel du Fiqh malikite (Adorations)",
+            authorAr = "مستمد من مختصر الأخضري والرسالة",
+            authorLatin = "D'après Al-Akhdari & La Risala",
+            category = "fiqh",
+            language = "ar/fr",
+            sourceId = "rafiq_core",
+            sourceName = "Bismillah — Patrimoine malikite libre",
+            edition = "Synthèse pratique hors ligne",
+            officialUrl = "https://shamela.ws/",
+            license = "Domaine public / synthèse pédagogique",
+            rightsNote = "Repères classiques sur la purification, la prière, le jeûne et la zakat selon l'école malikite.",
+            accessType = "OFFLINE_BUNDLED",
+            format = "JSON",
+            description = "Guide concis hors ligne des quatre adorations fondamentales : ablutions (Wudu), prière (Salat), jeûne du Ramadan et Zakât.",
+            totalChapters = 4,
+            isDownloaded = true
+        ),
+        LibraryBookEntity(
+            id = "book_riyad_selection",
+            titleAr = "مختارات من رياض الصالحين",
+            titleLatin = "Sélection de Riyad as-Salihin",
+            authorAr = "الإمام يحيى بن شرف النووي (ت 676 هـ)",
+            authorLatin = "Imam An-Nawawi (d. 676 H)",
+            category = "spirituality",
+            language = "ar/fr",
+            sourceId = "rafiq_core",
+            sourceName = "Patrimoine classique libre (Bismillah)",
+            edition = "Sélection spirituelle hors ligne",
+            officialUrl = "https://shamela.ws/",
+            license = "Domaine public (texte classique)",
+            rightsNote = "Extraits authentifiés sur la sincérité, la patience, la gratitude et la noblesse de caractère.",
+            accessType = "OFFLINE_BUNDLED",
+            format = "JSON",
+            description = "Chapitres choisis du célèbre recueil spirituel d'An-Nawawi pour nourrir le cœur au quotidien.",
+            totalChapters = 4,
+            isDownloaded = true
+        ),
+        LibraryBookEntity(
+            id = "book_sira_milestones",
+            titleAr = "محطات من السيرة النبوية الشريفة",
+            titleLatin = "Grandes étapes de la Sîra prophétique",
+            authorAr = "ملخص موثّق من أمهات كتب السيرة",
+            authorLatin = "Synthèse des sources classiques de la Sîra",
+            category = "sira_history",
+            language = "ar/fr",
+            sourceId = "rafiq_core",
+            sourceName = "Bismillah — Patrimoine historique",
+            edition = "Chronologie hors ligne",
+            officialUrl = "https://shamela.ws/",
+            license = "Domaine public / éducatif",
+            rightsNote = "Repères historiques majeurs de la vie du Prophète ﷺ, de la révélation au sermon d'adieu.",
+            accessType = "OFFLINE_BUNDLED",
+            format = "JSON",
+            description = "Parcours synthétique en quatre étapes : période mecquoise, Hégire, Constitution de Médine et Sermon d'adieu.",
+            totalChapters = 4,
+            isDownloaded = true
+        ),
         // Shamela & partner catalog entries (official links + local import — no unauthorized redistribution)
         LibraryBookEntity(
             id = "shamela_ibn_kathir",
@@ -704,6 +764,182 @@ object LibraryCatalog {
                 - Internet Archive (https://archive.org/) : licence variable à vérifier document par document avant tout téléchargement.
                 - Wikisource (https://ar.wikisource.org/) : textes libres sous CC BY-SA 4.0 / Domaine public.
                 - Quranic Arabic Corpus (https://corpus.quran.com/) : licence GNU GPL (attribution et lien obligatoire, pas de modification des données sources).
+            """.trimIndent()
+        ),
+        // Maliki Fiqh essentials (4 chapters)
+        LibraryChapterEntity(
+            bookId = "book_maliki_fiqh_essentials",
+            chapterIndex = 0,
+            title = "فرائض الوضوء · Les obligations des ablutions (Wudu)",
+            pageLabel = "Ch. 1",
+            content = """
+                فرائض الوضوء في المذهب المالكي سبعة:
+                ١. النية.
+                ٢. غسل الوجه.
+                ٣. غسل اليدين إلى المرفقين.
+                ٤. مسح جميع الرأس.
+                ٥. غسل الرجلين إلى الكعبين.
+                ٦. الدلك (إمرار اليد على العضو مع الماء).
+                ٧. الفور (الموالاة بين الأعضاء).
+
+                Résumé (FR) :
+                Dans l'école malikite, le wudu comporte sept obligations (fara'id) : l'intention, le lavage du visage, des mains jusqu'aux coudes, l'essuyage de toute la tête, le lavage des pieds jusqu'aux chevilles, le frottement (dalk) et la continuité (fawr).
+
+                Référence : Al-Muqaddima al-'Izziyya / Mukhtasar al-Akhdari.
+            """.trimIndent()
+        ),
+        LibraryChapterEntity(
+            bookId = "book_maliki_fiqh_essentials",
+            chapterIndex = 1,
+            title = "شروط وأركان الصلاة · Piliers de la prière",
+            pageLabel = "Ch. 2",
+            content = """
+                من أهم فرائض الصلاة في المذهب المالكي:
+                - النية، وتكبيرة الإحرام، والقيام لها.
+                - قراءة الفاتحة، والقيام لها.
+                - الركوع والرفع منه، والسجود والرفع منه.
+                - الجلوس الأخير بقدر السلام، والسلام، والاطمئنان، والاعتدال، والترتيب.
+
+                Résumé (FR) :
+                Les piliers incluent l'intention, le takbir d'entrée en prière, la récitation d'Al-Fatiha debout, l'inclinaison (ruku'), la prosternation (sujud), la sérénité (tuma'nina), l'ordre et la salutation finale (salam).
+
+                Référence : Risala d'Ibn Abi Zayd al-Qayrawani (domaine public).
+            """.trimIndent()
+        ),
+        LibraryChapterEntity(
+            bookId = "book_maliki_fiqh_essentials",
+            chapterIndex = 2,
+            title = "فقه الصيام ورمضان · Le jeûne du Ramadan",
+            pageLabel = "Ch. 3",
+            content = """
+                فرائض الصوم ركنان أساسيان:
+                ١. النية من الليل (وتكفي نية واحدة لصوم رمضان المتتابع في المذهب المالكي، ويُستحب تجديدها).
+                ٢. الإمساك عن المفطرات (الأكل والشرب والجماع) من طلوع الفجر الصادق إلى غروب الشمس.
+                ويُستحب تعجيل الفطر وتأخير السحور والإكثار من القرآن والذكر والدعاء.
+
+                Résumé (FR) :
+                Les deux piliers du jeûne sont l'intention nocturne (une intention globale en début de mois suffit selon l'avis malikite, le renouvellement restant recommandé) et l'abstention de l'aube véritable au coucher du soleil.
+
+                Référence : Sourate Al-Baqara 2:183–187 · Sources classiques malikites.
+            """.trimIndent()
+        ),
+        LibraryChapterEntity(
+            bookId = "book_maliki_fiqh_essentials",
+            chapterIndex = 3,
+            title = "أركان الزكاة ومصارفها · La Zakât",
+            pageLabel = "Ch. 4",
+            content = """
+                تجب الزكاة في الأموال الزكوية عند بلوغ النصاب وحولان الحول الهجري بقدر ربع العشر (٢٫٥٪) في النقدين وعروض التجارة.
+                مصارف الزكاة ثمانية وردت في قوله تعالى:
+                ﴿إِنَّمَا الصَّدَقَاتُ لِلْفُقَرَاءِ وَالْمَسَاكِينِ وَالْعَامِلِينَ عَلَيْهَا وَالْمُؤَلَّفَةِ قُلُوبُهُمْ وَفِي الرِّقَابِ وَالْغَارِمِينَ وَفِي سَبِيلِ اللَّهِ وَابْنِ السَّبِيلِ﴾ [التوبة: 60].
+
+                Résumé (FR) :
+                La zakât est due à hauteur de 2,5 % sur l'épargne atteignant le nisab après une année lunaire (hawl). Elle est versée aux huit catégories précisées dans le Coran (9:60).
+            """.trimIndent()
+        ),
+        // Riyad as-Salihin selection (4 chapters)
+        LibraryChapterEntity(
+            bookId = "book_riyad_selection",
+            chapterIndex = 0,
+            title = "باب الإخلاص · La sincérité (Al-Ikhlas)",
+            pageLabel = "Ch. 1",
+            content = """
+                قال الله تعالى: ﴿وَمَا أُمِرُوا إِلَّا لِيَعْبُدُوا اللَّهَ مُخْلِصِينَ لَهُ الدِّينَ حُنَفَاءَ﴾ [البينة: 5].
+                وفي الحديث الصحيح: «إِنَّمَا الْأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى» [البخاري 1، مسلم 1907].
+
+                Enseignement (FR) :
+                Toute adoration et toute œuvre tire sa valeur de la sincérité du cœur envers Allah seul, loin de l'ostentation.
+            """.trimIndent()
+        ),
+        LibraryChapterEntity(
+            bookId = "book_riyad_selection",
+            chapterIndex = 1,
+            title = "باب الصبر · La patience (As-Sabr)",
+            pageLabel = "Ch. 2",
+            content = """
+                قال الله تعالى: ﴿يَا أَيُّهَا الَّذِينَ آمَنُوا اصْبِرُوا وَصَابِرُوا وَرَابِطُوا﴾ [آل عمران: 200].
+                وقال ﷺ: «عَجَبًا لِأَمْرِ الْمُؤْمِنِ، إِنَّ أَمْرَهُ كُلَّهُ خَيْرٌ، إِنْ أَصَابَتْهُ سَرَّاءُ شَكَرَ فَكَانَ خَيْرًا لَهُ، وَإِنْ أَصَابَتْهُ ضَرَّاءُ صَبَرَ فَكَانَ خَيْرًا لَهُ» [مسلم 2999].
+
+                Enseignement (FR) :
+                La patience s'exerce dans l'obéissance, dans l'abstention du mal et face aux épreuves avec confiance et sérénité.
+            """.trimIndent()
+        ),
+        LibraryChapterEntity(
+            bookId = "book_riyad_selection",
+            chapterIndex = 2,
+            title = "باب الشكر · La gratitude (Ash-Shukr)",
+            pageLabel = "Ch. 3",
+            content = """
+                قال الله تعالى: ﴿لَئِن شَكَرْتُمْ لَأَزِيدَنَّكُمْ﴾ [إبراهيم: 7].
+                الشكر يكون بالقلب اعترافًا بالنعمة، وباللسان حمدًا وثناءً، وبالجوارح طاعةً وإحسانًا.
+
+                Enseignement (FR) :
+                La gratitude se vit à trois niveaux : la reconnaissance du cœur, la louange de la langue et le bon usage des bienfaits par les actes.
+            """.trimIndent()
+        ),
+        LibraryChapterEntity(
+            bookId = "book_riyad_selection",
+            chapterIndex = 3,
+            title = "باب حسن الخلق · Le bon caractère",
+            pageLabel = "Ch. 4",
+            content = """
+                قال ﷺ: «أَكْمَلُ الْمُؤْمِنِينَ إِيمَانًا أَحْسَنُهُمْ خُلُقًا» [أبو داود 4682، الترمذي 1162].
+                وقال ﷺ: «اتَّقِ اللَّهَ حَيْثُمَا كُنْتَ، وَأَتْبِعِ السَّيِّئَةَ الْحَسَنَةَ تَمْحُهَا، وَخَالِقِ النَّاسَ بِخُلُقٍ حَسَنٍ» [الترمذي 1987].
+
+                Enseignement (FR) :
+                La douceur, l'honnêteté, la retenue face à la colère et la bienveillance envers autrui comptent parmi les fruits les plus précieux de la foi.
+            """.trimIndent()
+        ),
+        // Sira milestones (4 chapters)
+        LibraryChapterEntity(
+            bookId = "book_sira_milestones",
+            chapterIndex = 0,
+            title = "العهد المكي وبداية الوحي · La période mecquoise",
+            pageLabel = "Ch. 1",
+            content = """
+                نزل الوحي على النبي ﷺ في غار حراء وعمره أربعون عامًا بأول آيات سورة العلق: ﴿اقْرَأْ بِاسْمِ رَبِّكَ الَّذِي خَلَقَ﴾.
+                استمر العهد المكي ثلاث عشرة سنة، تركز فيه البناء على التوحيد وتزكية النفوس والصبر على الأذى والثبات على الحق.
+
+                Résumé (FR) :
+                Durant treize années à La Mecque, la révélation a formé les cœurs autour de l'unicité d'Allah (tawhid), de l'éthique et de la constance face à l'épreuve.
+            """.trimIndent()
+        ),
+        LibraryChapterEntity(
+            bookId = "book_sira_milestones",
+            chapterIndex = 1,
+            title = "الهجرة النبوية إلى المدينة · L'Hégire",
+            pageLabel = "Ch. 2",
+            content = """
+                هاجر النبي ﷺ مع أبي بكر الصديق رضي الله عنه من مكة إلى المدينة المنورة في عام 622م، فكان ذلك بداية التقويم الهجري.
+                وبوصوله أسس المسجد النبوي وآخى بين المهاجرين والأنصار على قيم المحبة والتكافل.
+
+                Résumé (FR) :
+                L'Hégire (622) marque le début du calendrier islamique et la fondation d'une communauté unie par la fraternité entre Muhajirun et Ansar.
+            """.trimIndent()
+        ),
+        LibraryChapterEntity(
+            bookId = "book_sira_milestones",
+            chapterIndex = 2,
+            title = "وثيقة المدينة وبناء المجتمع · La Charte de Médine",
+            pageLabel = "Ch. 3",
+            content = """
+                أرسى النبي ﷺ صحيفة المدينة لتنظيم العيش المشترك وحفظ الحقوق والواجبات بين مختلف مكونات المجتمع المدني، على أسس العدل والوفاء بالعهود وحماية المظلوم.
+
+                Résumé (FR) :
+                La Constitution de Médine a posé un cadre juridique précurseur garantissant la justice, le respect mutuel des engagements et la sécurité collective.
+            """.trimIndent()
+        ),
+        LibraryChapterEntity(
+            bookId = "book_sira_milestones",
+            chapterIndex = 3,
+            title = "حجة الوداع وخطبتها الجامعة · Le Sermon d'adieu",
+            pageLabel = "Ch. 4",
+            content = """
+                في السنة العاشرة للهجرة ألقى النبي ﷺ خطبة الوداع في عرفة، وأكد فيها حرمة الدماء والأموال والأعراض، والمساواة بين البشر بالتقوى:
+                «لَا فَضْلَ لِعَرَبِيٍّ عَلَى عَجَمِيٍّ إِلَّا بِالتَّقْوَى»، وأوصى بالتمسك بكتاب الله وإكرام النساء.
+
+                Résumé (FR) :
+                Prononcé à Arafat en l'an 10 H, le Sermon d'adieu rappelle le caractère sacré de la vie, la dignité humaine, l'égalité par la piété et le respect des femmes.
             """.trimIndent()
         ),
     )

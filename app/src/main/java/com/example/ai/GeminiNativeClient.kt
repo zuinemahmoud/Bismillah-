@@ -115,6 +115,7 @@ class GeminiNativeClient {
         history: List<AiChatMessage>,
         userPrompt: String,
         onChunk: ((String) -> Unit)? = null,
+        rawUserQuestion: String? = null,
     ): String = withContext(Dispatchers.IO) {
         val wantStream = onChunk != null
         val url = validateGenerateUrl(profile.baseUrl, profile.modelId, stream = wantStream).getOrThrow()
@@ -123,7 +124,7 @@ class GeminiNativeClient {
             throw AiProviderException("Clé API Gemini manquante pour « ${profile.name.ifBlank { profile.slot }} ».", isTransient = false)
         }
 
-        val cleanHistory = AiRagQueryHelper.sanitizeChatHistory(history, currentUserQuestion = userPrompt)
+        val cleanHistory = AiRagQueryHelper.sanitizeChatHistory(history, currentUserQuestion = rawUserQuestion ?: userPrompt)
         val contents = JSONArray().apply {
             cleanHistory.forEach { msg ->
                 put(

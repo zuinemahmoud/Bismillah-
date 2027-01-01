@@ -114,8 +114,13 @@ import com.example.ui.components.MadinahMushafColors
 import com.example.ui.components.MadinahPageHeaderBar
 import com.example.ui.components.MadinahSurahBanner
 import com.example.ui.components.ThematicTafsirHelper
+import com.example.ui.components.UTHMANI_BASMALA
+import com.example.ui.components.cleanQuranDisplayText
+import com.example.ui.components.detectDoubleTapWithoutConsuming
 import com.example.ui.components.formatArabicWithTajwid
 import com.example.ui.components.formatLocalizedDigits
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.text.TextStyle
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.AmiriQuranFamily
 import com.example.ui.theme.ArabicFontChoice
@@ -184,6 +189,8 @@ fun MushafPagerView(
     externalJumpPage: Int? = null,
     externalJumpTick: Int = 0,
     thematicHighlightEnabled: Boolean = false,
+    isFullscreen: Boolean = false,
+    onToggleFullscreen: () -> Unit = {},
 ) {
     val s = LocalStrings.current
     val visuals = LocalReadingVisuals.current
@@ -275,6 +282,7 @@ fun MushafPagerView(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .detectDoubleTapWithoutConsuming(onDoubleTap = onToggleFullscreen)
         ) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 HorizontalPager(
@@ -293,6 +301,7 @@ fun MushafPagerView(
                         ayahs = pageAyahs,
                         settings = settings,
                         visuals = visuals,
+                        isFullscreen = isFullscreen,
                         audioState = audioState,
                         bookmarks = bookmarks,
                         hifzMaskLevel = hifzMaskLevel,
@@ -348,6 +357,7 @@ fun MushafPagerView(
             }
         }
 
+        if (!isFullscreen) {
         val activePageFirst = currentPageAyahs.firstOrNull()
         if (thematicHighlightEnabled && activePageFirst != null) {
             val surahGroupNums = remember(currentPageAyahs, activePageFirst.surahNumber) {
@@ -572,6 +582,7 @@ fun MushafPagerView(
                 }
             }
         }
+        } // end if (!isFullscreen)
     }
 
     if (showJumpDialog) {
@@ -596,6 +607,7 @@ private fun MushafSinglePage(
     ayahs: List<AyahEntity>,
     settings: UserSettings,
     visuals: com.example.ui.theme.ReadingVisuals,
+    isFullscreen: Boolean,
     audioState: AudioPlaybackState,
     bookmarks: List<BookmarkEntity>,
     hifzMaskLevel: Int,
@@ -619,9 +631,17 @@ private fun MushafSinglePage(
     val activeHighlight = if (darkInk) Color(0xFF234039) else MadinahMushafColors.ActiveAyahSage
     val thematicPalette = if (darkInk) MadinahMushafColors.ThematicBandsDark else MadinahMushafColors.ThematicBandsLight
     val hifzVeilColor = if (darkInk) Color(0xFF283A29) else MadinahMushafColors.HifzVeilSage
+    // Guarantee 100% Hafs Uthmani glyph coverage (never drop waqf/tajwid marks on non-Quranic fonts)
     val activeFont = remember(settings.arabicFont) {
-        if (settings.arabicFont == ArabicFontChoice.AMIRI) AmiriQuranFamily
-        else settings.arabicFont.toFontFamily()
+        when (settings.arabicFont) {
+            ArabicFontChoice.AMIRI_QURAN,
+            ArabicFontChoice.AMIRI,
+            ArabicFontChoice.SCHEHERAZADE,
+            ArabicFontChoice.HARMATTAN,
+            ArabicFontChoice.LATEEF,
+            ArabicFontChoice.NOTO_NASKH -> settings.arabicFont.toFontFamily()
+            else -> AmiriQuranFamily
+        }
     }
     val hasTranslationsOn = settings.showTranslationFr || settings.showTranslationEn
     val pageFirst = ayahs.firstOrNull()
@@ -631,7 +651,8 @@ private fun MushafSinglePage(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .then(if (isFullscreen) Modifier.statusBarsPadding() else Modifier)
+            .padding(horizontal = if (isFullscreen) 2.dp else 4.dp, vertical = 2.dp),
         contentAlignment = Alignment.TopCenter
     ) {
         Surface(
@@ -639,19 +660,19 @@ private fun MushafSinglePage(
                 .fillMaxWidth()
                 .widthIn(max = 760.dp)
                 .heightIn(min = 520.dp),
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(if (isFullscreen) 0.dp else 10.dp),
             color = pageSurface,
-            border = BorderStroke(if (darkInk) 0.7.dp else 1.dp, pageBorder),
-            shadowElevation = if (darkInk) 0.dp else 1.dp
+            border = if (isFullscreen) null else BorderStroke(if (darkInk) 0.7.dp else 1.dp, pageBorder),
+            shadowElevation = if (darkInk || isFullscreen) 0.dp else 1.dp
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 10.dp, vertical = if (isFullscreen) 14.dp else 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (pageFirst != null && pageFirstMeta != null) {
+                if (!isFullscreen && pageFirst != null && pageFirstMeta != null) {
                     val headerSurahName = if (settings.language == AppLanguage.AR) pageFirstMeta.nameArabic else pageFirstMeta.nameLatin
                     MadinahPageHeaderBar(
                         surahNumber = pageFirstMeta.number,
@@ -738,7 +759,7 @@ private fun MushafSinglePage(
                             )
                             if (sn != 1 && sn != 9) {
                                 ArabicQuranText(
-                                    text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
+                                    text = UTHMANI_BASMALA,
                                     textAlign = TextAlign.Center,
                                     fontSizeOverrideSp = (settings.arabicFontSizeSp * 0.88f).coerceIn(19f, 30f),
                                     textColorOverride = inkPrimary,
@@ -812,7 +833,13 @@ private fun MushafSinglePage(
                                             isMasked && hifzMaskLevel == 2 -> hifzVeilColor
                                             else -> thematicBg
                                         }
-                                        val rawText = ayah.textUthmani + if (ayah.sajda) " ۩" else ""
+                                        val cleanedText = cleanQuranDisplayText(
+                                            raw = ayah.textUthmani,
+                                            surahNumber = ayah.surahNumber,
+                                            ayahNumber = ayah.ayahNumber,
+                                            stripLeadingBasmala = true,
+                                        )
+                                        val rawText = cleanedText + if (ayah.sajda) " ۩" else ""
                                         val effectiveText = when {
                                             !isMasked -> rawText
                                             hifzMaskLevel == 1 -> maskAyahForHifz(rawText, 1)
@@ -854,6 +881,10 @@ private fun MushafSinglePage(
                                     fontFamily = activeFont,
                                     fontSize = settings.arabicFontSizeSp.sp,
                                     lineHeight = (settings.arabicFontSizeSp * (settings.lineHeightMultiplier.coerceAtLeast(2.05f))).sp,
+                                    letterSpacing = 0.sp,
+                                    style = TextStyle(
+                                        fontFeatureSettings = "liga, calt, mark, mkmk, ccmp",
+                                    ),
                                     textAlign = TextAlign.Justify,
                                     color = inkPrimary,
                                     modifier = Modifier
@@ -871,7 +902,13 @@ private fun MushafSinglePage(
                                 val isStudySelected = selectedStudyAyah?.globalNumber == ayah.globalNumber
                                 val isBookmarked = (ayah.surahNumber to ayah.ayahNumber) in bookmarkedKeys
                                 val isMasked = hifzMaskLevel > 0 && !(revealedInSession[ayah.globalNumber] ?: false)
-                                val displayText = if (isMasked) maskAyahForHifz(ayah.textUthmani, hifzMaskLevel) else ayah.textUthmani
+                                val cleanedAyah = cleanQuranDisplayText(
+                                    raw = ayah.textUthmani,
+                                    surahNumber = ayah.surahNumber,
+                                    ayahNumber = ayah.ayahNumber,
+                                    stripLeadingBasmala = true,
+                                )
+                                val displayText = if (isMasked) maskAyahForHifz(cleanedAyah, hifzMaskLevel) else cleanedAyah
                                 val segBg = if (thematicHighlightEnabled) {
                                     val cIdx = ThematicTafsirHelper.colorIndexForAyah(groupSegments, ayah.ayahNumber)
                                     thematicPalette[cIdx.coerceIn(0, thematicPalette.lastIndex)]
@@ -990,39 +1027,8 @@ private fun MushafSinglePage(
                         }
                     }
 
-                    // Subtle quick ayah selector row at foot of page for single-tap Tafsir & Study access
-                    Spacer(Modifier.height(6.dp))
-                    HorizontalDivider(color = pageBorder.copy(alpha = 0.25f))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        ayahs.forEach { a ->
-                            val isSaved = (a.surahNumber to a.ayahNumber) in bookmarkedKeys
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (isSaved) goldAccent.copy(alpha = 0.2f)
-                                else if (darkInk) Color(0xFF1A1C21) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                                border = if (isSaved) BorderStroke(0.8.dp, goldAccent) else null,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .combinedClickable(
-                                        onClick = { onOpenStudySheet(a) },
-                                        onLongClick = { onOpenStudySheet(a) }
-                                    )
-                                    .testTag("mushaf_ayah_chip_${a.ayahNumber}")
-                            ) {
-                                Text(
-                                    text = "﴿${formatLocalizedDigits(a.ayahNumber.toString(), settings.useArabicIndicNumerals)}﴾",
-                                    fontFamily = AmiriFontFamily,
-                                    fontSize = 13.sp,
-                                    color = if (isSaved || darkInk) goldAccent else MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                    }
+                    // Bottom ayah number chips intentionally omitted so the Quran page stays completely pure.
+                    Spacer(Modifier.height(if (isFullscreen) 18.dp else 8.dp))
                 }
             }
         }

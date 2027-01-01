@@ -43,6 +43,11 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -70,8 +75,75 @@ fun Int.formatLocalized(useArabicIndic: Boolean): String =
     if (useArabicIndic) toArabicIndicDigits() else toString()
 
 /**
+ * Exact Uthmani Hafs Basmala (with Alif Wasla ٱ U+0671) matching Tanzil / King Fahd Complex.
+ */
+const val UTHMANI_BASMALA = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
+
+private val LEADING_BASMALA_PREFIXES = listOf(
+    "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ ",
+    "بِّسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ ",
+    "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ ",
+    "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ ",
+    "بِسْمِ اِ۬للَّهِ اِ۬لرَّحْمَٰنِ اِ۬لرَّحِيمِ ",
+)
+
+/**
+ * Cleans BOM (U+FEFF) and optionally strips the duplicated leading Basmala from ayah 1
+ * of Surahs 2..114 (except 9) when the reader displays a dedicated Basmala header above it.
+ * Never mutates the verified stored database record.
+ */
+fun cleanQuranDisplayText(
+    raw: String,
+    surahNumber: Int,
+    ayahNumber: Int,
+    stripLeadingBasmala: Boolean = false,
+): String {
+    val noBom = raw.replace("\uFEFF", "").trimStart()
+    if (!stripLeadingBasmala || ayahNumber != 1 || surahNumber == 1 || surahNumber == 9) {
+        return noBom
+    }
+    for (prefix in LEADING_BASMALA_PREFIXES) {
+        if (noBom.startsWith(prefix)) {
+            val trimmed = noBom.removePrefix(prefix).trimStart()
+            if (trimmed.isNotEmpty()) return trimmed
+        }
+    }
+    return noBom
+}
+
+/**
+ * Detects a quick double-tap anywhere on the child subtree without consuming single taps
+ * (preserving ayah selection / LinkAnnotation clicks) or interfering with paging/scrolling.
+ */
+fun Modifier.detectDoubleTapWithoutConsuming(
+    onDoubleTap: () -> Unit,
+): Modifier = pointerInput(onDoubleTap) {
+    awaitEachGesture {
+        val firstDown = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val firstUp = waitForUpOrCancellation(pass = PointerEventPass.Initial) ?: return@awaitEachGesture
+        if ((firstUp.position - firstDown.position).getDistance() > viewConfiguration.touchSlop) {
+            return@awaitEachGesture
+        }
+        val secondDown = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        } ?: return@awaitEachGesture
+        val secondUp = waitForUpOrCancellation(pass = PointerEventPass.Initial) ?: return@awaitEachGesture
+        val moved2 = (secondUp.position - secondDown.position).getDistance() > viewConfiguration.touchSlop
+        val tapDist = (secondDown.position - firstDown.position).getDistance()
+        if (!moved2 && tapDist < viewConfiguration.touchSlop * 4f) {
+            onDoubleTap()
+        }
+    }
+}
+
+private fun isArabicCombiningMark(c: Char): Boolean {
+    val code = c.code
+    return code in 0x064B..0x065F || code == 0x0670 || code in 0x06D6..0x06ED
+}
+
+/**
  * Builds an AnnotatedString with optional indicative Tajwid letter coloring
- * (Qalqala, Ghunna on doubled Nun/Mim, Madd al-laazim/muttasil signs).
+ * (Qalqala, Ghunna on doubled Nun/Mim, Madd signs) without splitting combining marks from base letters.
  */
 fun formatArabicWithTajwid(
     text: String,
@@ -91,18 +163,28 @@ fun formatArabicWithTajwid(
             val ch = text[i]
             val next = text.getOrNull(i + 1)
             val next2 = text.getOrNull(i + 2)
-            // Shaddah on Nun or Mim => Ghunna
+            // Shaddah on Nun or Mim => Ghunna (keep trailing marks with the base letter)
             if ((ch == 'ن' || ch == 'م') && (next == '\u0651' || next2 == '\u0651')) {
-                val end = (i + 3).coerceAtMost(text.length)
+                var end = i + 1
+                while (end < text.length && isArabicCombiningMark(text[end])) end++
                 addStyle(SpanStyle(color = ghunnaColor), i, end)
             }
             // Sukun on Qalqala letters
             if (ch in qalqalaLetters && next == '\u0652') {
-                addStyle(SpanStyle(color = qalqalaColor), i, (i + 2).coerceAtMost(text.length))
+                var end = i + 1
+                while (end < text.length && isArabicCombiningMark(text[end])) end++
+                addStyle(SpanStyle(color = qalqalaColor), i, end)
             }
-            // Maddah sign
+            // Maddah sign / dagger alif: walk back to base letter so combining marks stay attached
             if (ch == '\u0653' || ch == 'آ' || ch == '\u0670') {
-                addStyle(SpanStyle(color = maddColor), (i - 1).coerceAtLeast(0), (i + 1).coerceAtMost(text.length))
+                var start = i
+                if (ch != 'آ') {
+                    while (start > 0 && isArabicCombiningMark(text[start - 1])) start--
+                    if (start > 0 && !text[start - 1].isWhitespace()) start--
+                }
+                var end = i + 1
+                while (end < text.length && isArabicCombiningMark(text[end])) end++
+                addStyle(SpanStyle(color = maddColor), start, end)
             }
             i++
         }
@@ -111,6 +193,7 @@ fun formatArabicWithTajwid(
 
 /**
  * Strict RTL Arabic Quran renderer using the user's selected Mushaf font,
+ * exact OpenType shaping (zero letter spacing, full mark/mkmk/calt/liga features),
  * independent Arabic size, and line height. NEVER replaced by translation.
  */
 @Composable
@@ -127,10 +210,11 @@ fun ArabicQuranText(
 ) {
     val visuals = LocalReadingVisuals.current
     val fontSizeSp = fontSizeOverrideSp ?: visuals.arabicFontSizeSp
+    val cleaned = text.replace("\uFEFF", "")
     val display = if (ayahNumber != null) {
-        "$text  ﴿${ayahNumber.toArabicIndicDigits()}﴾"
+        "$cleaned  ﴿${ayahNumber.toArabicIndicDigits()}﴾"
     } else {
-        text
+        cleaned
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -138,7 +222,11 @@ fun ArabicQuranText(
             text = formatArabicWithTajwid(display, tajwidEnabled, darkInkTealStyle),
             fontFamily = fontFamilyOverride ?: visuals.arabicFontChoice.toFontFamily(),
             fontSize = fontSizeSp.sp,
-            lineHeight = (fontSizeSp * visuals.lineHeightMultiplier).sp,
+            lineHeight = (fontSizeSp * visuals.lineHeightMultiplier.coerceAtLeast(1.9f)).sp,
+            letterSpacing = 0.sp,
+            style = androidx.compose.ui.text.TextStyle(
+                fontFeatureSettings = "liga, calt, mark, mkmk, ccmp",
+            ),
             textAlign = textAlign,
             color = textColorOverride ?: MaterialTheme.colorScheme.onSurface,
             modifier = modifier.fillMaxWidth()

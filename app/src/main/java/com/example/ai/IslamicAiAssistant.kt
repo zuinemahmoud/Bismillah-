@@ -106,6 +106,7 @@ class IslamicAiAssistant(
     @Volatile
     private var cachedCustomFallback: GenerativeModel? = null
 
+    @Synchronized
     private fun resolveFirebaseModels(activeSystemPrompt: String): Pair<GenerativeModel, GenerativeModel> {
         val clean = activeSystemPrompt.trim()
         if (clean.isBlank() || clean == systemPromptText) {
@@ -136,7 +137,13 @@ class IslamicAiAssistant(
         onChunk: (String) -> Unit,
     ): AiReplyResult {
         val active = primary ?: throw AiProviderException(
-            "Aucune connexion IA configurée. Ouvrez Paramètres → Intelligence artificielle → Ajouter une API.",
+            com.example.i18n.pickLang(
+                lang,
+                "لم يتم إعداد أي اتصال بالذكاء الاصطناعي. افتح الإعدادات ← الذكاء الاصطناعي ← إضافة مزوّد.",
+                "Aucune connexion IA configurée. Ouvrez Paramètres → Intelligence artificielle → Ajouter une API.",
+                "No AI connection configured. Open Settings → AI → Add API connection.",
+                "No hay conexión de IA configurada. Abre Ajustes → IA → Añadir API."
+            ),
             isTransient = false
         )
         val fallbackProfile = backup?.first?.copy(enabled = autoFailover && backup.first.enabled)
@@ -176,30 +183,38 @@ class IslamicAiAssistant(
 
         if (!primaryProfile.enabled && !fallbackProfile.enabled) {
             throw AiProviderException(
-                "Aucune connexion IA active. Configurez une API dans Paramètres → Intelligence artificielle.",
+                com.example.i18n.pickLang(
+                    lang,
+                    "لا يوجد اتصال ذكاء اصطناعي نشط. فعّل مزوّداً من الإعدادات ← الذكاء الاصطناعي.",
+                    "Aucune connexion IA active. Configurez une API dans Paramètres → Intelligence artificielle.",
+                    "No active AI connection. Configure an API in Settings → AI.",
+                    "No hay conexión de IA activa. Configura una API en Ajustes → IA."
+                ),
                 isTransient = false
             )
         }
 
         // If primary is disabled but fallback is enabled, use fallback directly
         if (!primaryProfile.enabled) {
-            val text = executeProfile(fallbackProfile, fallbackApiKey, history, prompt, activeSysPrompt, lang, onChunk)
-            return AiReplyResult(text, labelFor(fallbackProfile), didFailover = false)
+            val text = executeProfile(fallbackProfile, fallbackApiKey, history, prompt, question, activeSysPrompt, lang, onChunk)
+            return AiReplyResult(text, labelFor(fallbackProfile, lang), didFailover = false)
         }
 
         try {
-            val text = executeProfile(primaryProfile, primaryApiKey, history, prompt, activeSysPrompt, lang, onChunk)
-            return AiReplyResult(text, labelFor(primaryProfile), didFailover = false)
+            val text = executeProfile(primaryProfile, primaryApiKey, history, prompt, question, activeSysPrompt, lang, onChunk)
+            return AiReplyResult(text, labelFor(primaryProfile, lang), didFailover = false)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
             val transient = isTransientError(e)
             if (!transient || !fallbackProfile.enabled || fallbackProfile.slot == primaryProfile.slot) {
                 throw e
             }
             Log.w(TAG, "Primary AI provider failed transiently (${e.message}); failing over to backup")
-            val text = executeProfile(fallbackProfile, fallbackApiKey, history, prompt, activeSysPrompt, lang, onChunk)
-            return AiReplyResult(text, "${labelFor(fallbackProfile)} (secours)", didFailover = true)
+            val text = executeProfile(fallbackProfile, fallbackApiKey, history, prompt, question, activeSysPrompt, lang, onChunk)
+            val backupSuffix = com.example.i18n.pickLang(lang, "احتياطي", "secours", "fallback", "respaldo")
+            return AiReplyResult(text, "${labelFor(fallbackProfile, lang)} ($backupSuffix)", didFailover = true)
         }
     }
 
@@ -208,6 +223,7 @@ class IslamicAiAssistant(
         apiKey: String,
         history: List<AiChatMessage>,
         userPrompt: String,
+        rawUserQuestion: String,
         activeSystemPrompt: String,
         lang: AppLanguage,
         onChunk: (String) -> Unit,
@@ -220,6 +236,7 @@ class IslamicAiAssistant(
                 history = history,
                 userPrompt = userPrompt,
                 onChunk = onChunk,
+                rawUserQuestion = rawUserQuestion,
             )
             AiProviderType.GEMINI_NATIVE -> geminiClient.chat(
                 profile = profile,
@@ -228,10 +245,12 @@ class IslamicAiAssistant(
                 history = history,
                 userPrompt = userPrompt,
                 onChunk = onChunk,
+                rawUserQuestion = rawUserQuestion,
             )
             AiProviderType.FIREBASE_GEMINI -> askFirebaseStream(
                 history = history,
                 userPrompt = userPrompt,
+                rawUserQuestion = rawUserQuestion,
                 activeSystemPrompt = activeSystemPrompt,
                 lang = lang,
                 onChunk = onChunk,
@@ -242,6 +261,7 @@ class IslamicAiAssistant(
     private suspend fun askFirebaseStream(
         history: List<AiChatMessage>,
         userPrompt: String,
+        rawUserQuestion: String,
         activeSystemPrompt: String,
         lang: AppLanguage,
         onChunk: (String) -> Unit,
@@ -263,7 +283,7 @@ class IslamicAiAssistant(
             )
         }
         val (primaryModel, fallbackModel) = resolveFirebaseModels(activeSystemPrompt)
-        val sanitized = AiRagQueryHelper.sanitizeChatHistory(history, currentUserQuestion = userPrompt)
+        val sanitized = AiRagQueryHelper.sanitizeChatHistory(history, currentUserQuestion = rawUserQuestion)
         val chatHistory = sanitized.map { msg ->
             content(if (msg.isUser) "user" else "model") { text(msg.text) }
         }
@@ -276,6 +296,7 @@ class IslamicAiAssistant(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
             if (!isTransientError(e)) throw e
             Log.w(TAG, "Primary Firebase AI hit transient error; failing over", e)
             withTimeout(FALLBACK_TIMEOUT_MS) { streamWith(fallbackModel, chatHistory, userPrompt, onChunk) }
@@ -300,10 +321,11 @@ class IslamicAiAssistant(
         return buffer.toString()
     }
 
-    private fun labelFor(profile: AiProviderProfile): String =
+    private fun labelFor(profile: AiProviderProfile, lang: AppLanguage = AppLanguage.FR): String =
         profile.name.ifBlank {
-            if (profile.type == AiProviderType.FIREBASE_GEMINI) "Gemini (Firebase)"
-            else profile.modelId.ifBlank { profile.slot }
+            if (profile.type == AiProviderType.FIREBASE_GEMINI) {
+                com.example.i18n.pickLang(lang, "المزوّد السحابي الذكي", "Gemini (Firebase)", "Gemini (Firebase)", "Gemini (Firebase)")
+            } else profile.modelId.ifBlank { profile.slot }
         }
 
     companion object {

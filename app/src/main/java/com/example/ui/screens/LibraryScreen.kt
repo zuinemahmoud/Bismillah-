@@ -24,10 +24,14 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.UploadFile
@@ -58,7 +62,9 @@ import androidx.compose.ui.unit.dp
 import com.example.data.catalog.IslamicCatalog
 import com.example.data.catalog.LibraryCatalog
 import com.example.data.local.LibraryBookEntity
+import com.example.data.local.LibraryProgressEntity
 import com.example.data.preferences.UserSettings
+import com.example.domain.DailyPrayerTimes
 import com.example.i18n.AppLanguage
 import com.example.i18n.LocalStrings
 import com.example.i18n.formatLocalizedSize
@@ -73,6 +79,8 @@ fun LibraryScreen(
     viewModel: RafiqViewModel,
     settings: UserSettings,
     books: List<LibraryBookEntity> = emptyList(),
+    libraryProgress: List<LibraryProgressEntity> = emptyList(),
+    prayerTimes: DailyPrayerTimes? = null,
     libraryBytesUsed: Long = 0L,
     initialTab: Int = 0,
     onOpenBook: (String) -> Unit = {},
@@ -81,6 +89,7 @@ fun LibraryScreen(
     onOpenDownloads: () -> Unit = {},
     onOpenPodcasts: () -> Unit = {},
     onOpenAudioHub: () -> Unit = {},
+    onNavigateRoute: (String) -> Unit = {},
     onExplainHadithWithAi: (label: String, excerpt: String, question: String) -> Unit = { _, _, _ -> },
 ) {
     val s = LocalStrings.current
@@ -91,14 +100,47 @@ fun LibraryScreen(
     var search by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("all") }
     var selectedSource by remember { mutableStateOf("all") }
+    var onlyFavorites by remember { mutableStateOf(false) }
+    var onlyOffline by remember { mutableStateOf(false) }
     var hisnCategory by remember { mutableStateOf(com.example.data.catalog.HisnCategory.ALL) }
     var hisnStudentMode by remember(settings.homeMode) { mutableStateOf(settings.homeMode == "student") }
     val hisnRepeatCounts = remember { androidx.compose.runtime.mutableStateMapOf<String, Int>() }
     var hisnActiveSpeakingId by remember { mutableStateOf<String?>(null) }
     var selectedMatn by remember { mutableStateOf<com.example.data.catalog.MatnEntry?>(null) }
     val hisnSpeechManager = rememberHisnSpeechManager(lang)
-    val todayPrayers = remember(settings) {
-        viewModel.computeTodayPrayers(settings)
+    val computedPrayers = remember(
+        prayerTimes,
+        settings.selectedCityId, settings.useCustomLocation, settings.customLat, settings.customLng, settings.customTimeZoneId,
+        settings.autoSyncNearestMosque, settings.nearestMosqueActive, settings.nearestMosqueLat, settings.nearestMosqueLng,
+        settings.calculationMethodId, settings.asrJuristic, settings.highLatitudeRule, settings.prayerSource, settings.alAdhanCachedJson,
+        settings.fajrOffsetMin, settings.dhuhrOffsetMin, settings.asrOffsetMin, settings.maghribOffsetMin, settings.ishaOffsetMin
+    ) {
+        prayerTimes ?: viewModel.computeTodayPrayers(settings)
+    }
+    val todayPrayers = computedPrayers
+    val latestResumePair = remember(libraryProgress, books) {
+        val booksById = books.associateBy { it.id }
+        libraryProgress
+            .sortedByDescending { it.updatedAt }
+            .firstNotNullOfOrNull { p -> booksById[p.bookId]?.let { it to p } }
+    }
+    val filteredBooks = remember(books, selectedCategory, selectedSource, onlyFavorites, onlyOffline, search) {
+        val qRaw = search.trim()
+        val q = qRaw.lowercase()
+        books.filter { b ->
+            val catOk = selectedCategory == "all" || b.category == selectedCategory
+            val srcOk = selectedSource == "all" || b.sourceId == selectedSource
+            val favOk = !onlyFavorites || b.isFavorite
+            val offlineReady = b.isDownloaded || b.accessType == "OFFLINE_BUNDLED" || b.accessType == "LOCAL_IMPORT"
+            val offOk = !onlyOffline || offlineReady
+            val qOk = q.isBlank() ||
+                b.titleAr.contains(qRaw) ||
+                b.titleLatin.lowercase().contains(q) ||
+                b.authorAr.contains(qRaw) ||
+                b.authorLatin.lowercase().contains(q) ||
+                b.sourceName.lowercase().contains(q)
+            catOk && srcOk && favOk && offOk && qOk
+        }
     }
 
     // Zero-permission Android Storage Access Framework document picker (Google Play compliant)
@@ -178,9 +220,22 @@ fun LibraryScreen(
                 OutlinedTextField(
                     value = search,
                     onValueChange = { search = it },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("library_search_input"),
                     placeholder = { Text(s.searchHint) },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (search.isNotEmpty()) {
+                            IconButton(
+                                onClick = { search = "" },
+                                modifier = Modifier.testTag("library_search_clear_btn")
+                            ) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = pickLang(lang, "مسح البحث", "Effacer la recherche", "Clear search", "Limpiar búsqueda")
+                                )
+                            }
+                        }
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(8.dp)
                 )
@@ -216,6 +271,77 @@ fun LibraryScreen(
                 when (tabIndex) {
                     // ===== TAB 0: Local & Offline Islamic Library Books =====
                     0 -> {
+                        latestResumePair?.let { (resumeBook, progress) ->
+                            item(key = "resume_last_read") {
+                                val rTitle = if (lang == AppLanguage.AR) resumeBook.titleAr.ifBlank { resumeBook.titleLatin } else resumeBook.titleLatin.ifBlank { resumeBook.titleAr }
+                                val chapNum = formatLocalizedDigits((progress.lastChapterIndex + 1).toString(), arabicDigits)
+                                val totNum = formatLocalizedDigits(resumeBook.totalChapters.coerceAtLeast(1).toString(), arabicDigits)
+                                val mins = progress.readingTimeSeconds / 60L
+                                val minsLabel = if (mins > 0L) {
+                                    " · " + pickLang(
+                                        lang,
+                                        "${formatLocalizedDigits(mins.toString(), arabicDigits)} د",
+                                        "$mins min",
+                                        "$mins min",
+                                        "$mins min"
+                                    )
+                                } else ""
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onOpenBook(resumeBook.id) }
+                                        .testTag("library_resume_card")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.History,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                pickLang(lang, "متابعة آخر قراءة", "Reprendre la lecture", "Resume reading", "Continuar leyendo"),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                formatLocalizedDigits(rTitle, arabicDigits),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                pickLang(
+                                                    lang,
+                                                    "الفصل $chapNum / $totNum$minsLabel",
+                                                    "Ch. $chapNum / $totNum$minsLabel",
+                                                    "Ch. $chapNum / $totNum$minsLabel",
+                                                    "Cap. $chapNum / $totNum$minsLabel"
+                                                ),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+                                        Button(
+                                            onClick = { onOpenBook(resumeBook.id) },
+                                            shape = RoundedCornerShape(8.dp),
+                                            modifier = Modifier.testTag("library_resume_btn")
+                                        ) {
+                                            Text(pickLang(lang, "متابعة", "Reprendre", "Resume", "Seguir"))
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         item {
                             val offlineBooksCount = books.count { it.isDownloaded || it.sourceId == "local" || it.sourceId == "rafiq_core" }
                             val offlineCountStr = formatLocalizedDigits(offlineBooksCount.toString(), arabicDigits)
@@ -277,11 +403,45 @@ fun LibraryScreen(
                                             Text(pickLang(lang, "الصوتيات", "Audio", "Audio", "Audio"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        val links = listOf(
+                                            "resume_quran" to pickLang(lang, "المصحف", "Coran", "Quran", "Corán"),
+                                            "ramadan" to pickLang(lang, "رمضان", "Ramadan", "Ramadan", "Ramadán"),
+                                            "encyclopedia" to pickLang(lang, "الموسوعة", "Encyclopédie", "Encyclopedia", "Enciclopedia"),
+                                            "faqih" to pickLang(lang, "الفقيه", "Al-Faqih", "Al-Faqih", "Al-Faqih"),
+                                        )
+                                        items(links, key = { it.first }) { (route, label) ->
+                                            FilterChip(
+                                                selected = false,
+                                                onClick = { onNavigateRoute(route) },
+                                                label = { Text(label, maxLines = 1) },
+                                                modifier = Modifier.testTag("library_link_$route")
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                         item {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                item {
+                                    FilterChip(
+                                        selected = onlyFavorites,
+                                        onClick = { onlyFavorites = !onlyFavorites },
+                                        leadingIcon = { Icon(Icons.Filled.Favorite, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                        label = { Text(pickLang(lang, "المفضلة", "Favoris", "Favorites", "Favoritos")) },
+                                        modifier = Modifier.testTag("library_filter_favorites")
+                                    )
+                                }
+                                item {
+                                    FilterChip(
+                                        selected = onlyOffline,
+                                        onClick = { onlyOffline = !onlyOffline },
+                                        leadingIcon = { Icon(Icons.Filled.CloudDone, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                        label = { Text(pickLang(lang, "متاح دون إنترنت", "Hors ligne", "Offline ready", "Sin conexión")) },
+                                        modifier = Modifier.testTag("library_filter_offline")
+                                    )
+                                }
                                 item {
                                     val catNum = formatLocalizedDigits(LibraryCatalog.categories.size.toString(), arabicDigits)
                                     FilterChip(
@@ -318,18 +478,6 @@ fun LibraryScreen(
                                     )
                                 }
                             }
-                        }
-                        val q = search.trim().lowercase()
-                        val filteredBooks = books.filter { b ->
-                            val catOk = selectedCategory == "all" || b.category == selectedCategory
-                            val srcOk = selectedSource == "all" || b.sourceId == selectedSource
-                            val qOk = q.isBlank() ||
-                                b.titleAr.contains(search.trim()) ||
-                                b.titleLatin.lowercase().contains(q) ||
-                                b.authorAr.contains(search.trim()) ||
-                                b.authorLatin.lowercase().contains(q) ||
-                                b.sourceName.lowercase().contains(q)
-                            catOk && srcOk && qOk
                         }
                         if (filteredBooks.isEmpty()) {
                             item {
@@ -418,14 +566,23 @@ fun LibraryScreen(
                                 Text(s.tafsirDisclaimer, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(14.dp))
                             }
                         }
-                        items(IslamicCatalog.tafsirEditions, key = { it.id }) { t ->
+                        val qTafsir = search.trim().lowercase()
+                        val filteredTafsirs = IslamicCatalog.tafsirEditions.filter { t ->
+                            qTafsir.isBlank() ||
+                                t.titleAr.contains(search.trim()) ||
+                                t.titleFr.lowercase().contains(qTafsir) ||
+                                t.titleEn.lowercase().contains(qTafsir) ||
+                                t.authorAr.contains(search.trim()) ||
+                                t.authorLatin.lowercase().contains(qTafsir)
+                        }
+                        items(filteredTafsirs, key = { it.id }) { t ->
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(18.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
                             ) {
-                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(
                                         text = t.title(lang),
                                         style = MaterialTheme.typography.titleMedium,
@@ -458,6 +615,15 @@ fun LibraryScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.secondary
                                     )
+                                    OutlinedButton(
+                                        onClick = { onNavigateRoute("resume_quran") },
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.testTag("tafsir_open_quran_${t.id}")
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(pickLang(lang, "فتح المصحف", "Ouvrir le Coran", "Open Quran", "Abrir el Corán"))
+                                    }
                                 }
                             }
                         }
@@ -555,7 +721,20 @@ fun LibraryScreen(
 
                     // ===== TAB 7: Sciences =====
                     7 -> {
-                        items(IslamicCatalog.libraryArticles, key = { it.id }) { art ->
+                        val qSci = search.trim().lowercase()
+                        val filteredArticles = IslamicCatalog.libraryArticles.filter { art ->
+                            qSci.isBlank() ||
+                                art.titleAr.contains(search.trim()) ||
+                                art.titleFr.lowercase().contains(qSci) ||
+                                art.titleEn.lowercase().contains(qSci) ||
+                                art.bodyAr.contains(search.trim()) ||
+                                art.bodyFr.lowercase().contains(qSci) ||
+                                art.bodyEn.lowercase().contains(qSci) ||
+                                art.category.lowercase().contains(qSci)
+                        }
+                        items(filteredArticles, key = { it.id }) { art ->
+                            val artTitle = pickLang(lang, art.titleAr, art.titleFr, art.titleEn, art.titleEn)
+                            val artBody = pickLang(lang, art.bodyAr, art.bodyFr, art.bodyEn, art.bodyEn)
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(18.dp),
@@ -564,7 +743,7 @@ fun LibraryScreen(
                             ) {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(
-                                        pickLang(lang, art.titleAr, art.titleFr, art.titleEn, art.titleEn),
+                                        artTitle,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -572,11 +751,32 @@ fun LibraryScreen(
                                         ArabicQuranText(text = art.bodyAr, fontSizeOverrideSp = 19f)
                                     } else {
                                         Text(
-                                            if (lang == AppLanguage.EN || lang == AppLanguage.ES) art.bodyEn else art.bodyFr,
+                                            artBody,
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         Text("${art.reference} · ${art.author}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            onExplainHadithWithAi(
+                                                artTitle,
+                                                artBody.take(900),
+                                                pickLang(
+                                                    lang,
+                                                    "اشرح هذا الموضوع بأمانة علمية مع ذكر الأدلة والمصادر الموثّقة.",
+                                                    "Explique et approfondis ce sujet avec rigueur et sources authentifiées.",
+                                                    "Explain and expand on this topic accurately with authenticated sources.",
+                                                    "Explica y profundiza este tema con rigor y fuentes auténticas."
+                                                )
+                                            )
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.testTag("science_ask_ai_${art.id}")
+                                    ) {
+                                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(pickLang(lang, "اسأل الفقيه", "Expliquer avec Al-Faqih", "Explain with Al-Faqih", "Explicar con Al-Faqih"))
                                     }
                                 }
                             }

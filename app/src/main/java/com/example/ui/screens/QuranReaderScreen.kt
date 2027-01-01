@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -45,12 +46,14 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.outlined.Info
@@ -115,9 +118,15 @@ import com.example.service.AudioPlaybackState
 import com.example.ui.RafiqViewModel
 import com.example.ui.components.ArabicQuranText
 import com.example.ui.components.ProvenancePill
+import com.example.ui.components.UTHMANI_BASMALA
+import com.example.ui.components.cleanQuranDisplayText
+import com.example.ui.components.detectDoubleTapWithoutConsuming
 import com.example.ui.components.formatLocalizedDigits
 import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.AmiriQuranFamily
+import com.example.ui.theme.ArabicFontChoice
 import com.example.ui.theme.LocalReadingVisuals
+import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
@@ -127,6 +136,7 @@ fun QuranReaderScreen(
     initialAyah: Int,
     viewModel: RafiqViewModel,
     settings: UserSettings,
+    settingsLoaded: Boolean = true,
     audioState: AudioPlaybackState,
     bookmarks: List<BookmarkEntity>,
     collections: List<CollectionEntity>,
@@ -175,6 +185,7 @@ fun QuranReaderScreen(
         )
     }
     var isFullscreen by remember { mutableStateOf(false) }
+    var initialAutoFullscreenHandled by remember { mutableStateOf(false) }
     var showRiwayaSheet by remember { mutableStateOf(false) }
     var showIndexDrawer by remember { mutableStateOf(false) }
     var showUserLog by remember { mutableStateOf(false) }
@@ -195,6 +206,18 @@ fun QuranReaderScreen(
     var hifzMaskLevel by remember { mutableIntStateOf(0) }
     val revealedInteractive = remember { androidx.compose.runtime.mutableStateMapOf<Int, Boolean>() }
     val hideTextForMemorization = hifzMaskLevel > 0
+
+    // Auto-fullscreen starting from the 2nd time the Quran reader is opened
+    LaunchedEffect(settingsLoaded) {
+        if (settingsLoaded && !initialAutoFullscreenHandled) {
+            initialAutoFullscreenHandled = true
+            if (settings.hasOpenedQuranOnce) {
+                isFullscreen = true
+            } else {
+                viewModel.setHasOpenedQuranOnce(true)
+            }
+        }
+    }
 
     // Resolve authentic page when entering Mushaf mode for a specific surah/ayah
     LaunchedEffect(surahNumber, initialAyah) {
@@ -266,10 +289,34 @@ fun QuranReaderScreen(
     }
 
     val useDarkMushafChrome = mushafMode && settings.mushafDarkInkStyle
+    val isReaderDarkNow = if (mushafMode) settings.mushafDarkInkStyle else visuals.isDark
     val readerBgColor = if (useDarkMushafChrome) androidx.compose.ui.graphics.Color(0xFF0A0B0D) else MaterialTheme.colorScheme.background
     val topBarBgColor = if (useDarkMushafChrome) androidx.compose.ui.graphics.Color(0xFF101114) else MaterialTheme.colorScheme.surfaceContainerLow
     val topBarInkColor = if (useDarkMushafChrome) androidx.compose.ui.graphics.Color(0xFFEBE6D9) else MaterialTheme.colorScheme.onSurface
     val goldAccent = androidx.compose.ui.graphics.Color(0xFFD4AA49)
+    val warshSafeFont = remember(settings.arabicFont) {
+        when (settings.arabicFont) {
+            ArabicFontChoice.AMIRI,
+            ArabicFontChoice.SCHEHERAZADE,
+            ArabicFontChoice.NOTO_NASKH -> settings.arabicFont.toFontFamily()
+            else -> AmiriFontFamily
+        }
+    }
+    val readerSafeFont = remember(settings.arabicFont, settings.activeRiwayaId) {
+        if (settings.activeRiwayaId != RiwayaCatalog.HAFS_ID) {
+            warshSafeFont
+        } else {
+            when (settings.arabicFont) {
+                ArabicFontChoice.AMIRI_QURAN,
+                ArabicFontChoice.AMIRI,
+                ArabicFontChoice.SCHEHERAZADE,
+                ArabicFontChoice.HARMATTAN,
+                ArabicFontChoice.LATEEF,
+                ArabicFontChoice.NOTO_NASKH -> settings.arabicFont.toFontFamily()
+                else -> AmiriQuranFamily
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -281,6 +328,7 @@ fun QuranReaderScreen(
         if (!isFullscreen) {
         Surface(
             color = topBarBgColor,
+            contentColor = topBarInkColor,
             tonalElevation = if (useDarkMushafChrome) 0.dp else 2.dp
         ) {
             Column {
@@ -397,6 +445,24 @@ fun QuranReaderScreen(
                         modifier = Modifier.testTag("riwaya_selector_chip")
                     )
                     Spacer(Modifier.weight(1f))
+                    IconButton(
+                        onClick = {
+                            val nextDark = !isReaderDarkNow
+                            viewModel.setMushafDarkInkStyle(nextDark)
+                            viewModel.setThemeMode(if (nextDark) ThemeMode.DARK else ThemeMode.LIGHT)
+                        },
+                        modifier = Modifier.testTag("reader_theme_toggle_btn")
+                    ) {
+                        Icon(
+                            imageVector = if (isReaderDarkNow) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                            contentDescription = if (isReaderDarkNow) {
+                                pickLang(settings.language, "الوضع الفاتح", "Mode clair", "Light mode", "Modo claro")
+                            } else {
+                                pickLang(settings.language, "الوضع الداكن", "Mode sombre", "Dark mode", "Modo oscuro")
+                            },
+                            tint = if (isReaderDarkNow) goldAccent else MaterialTheme.colorScheme.primary
+                        )
+                    }
                     IconButton(
                         onClick = { viewModel.setTajwidColors(!settings.tajwidColorsEnabled) },
                         modifier = Modifier.testTag("reader_tajwid_toggle")
@@ -665,51 +731,59 @@ fun QuranReaderScreen(
                 externalJumpPage = jumpRequestPage,
                 externalJumpTick = jumpRequestTick,
                 thematicHighlightEnabled = thematicHighlightEnabled,
+                isFullscreen = isFullscreen,
+                onToggleFullscreen = { isFullscreen = !isFullscreen },
             )
         } else if (mushafMode) {
             // Honest non-Hafs riwaya fallback: never fabricate or borrow Hafs 604-page pagination for Warsh
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(if (isFullscreen) Modifier.statusBarsPadding() else Modifier)
+                    .detectDoubleTapWithoutConsuming { isFullscreen = !isFullscreen }
                     .verticalScroll(rememberScrollState())
-                    .padding(14.dp),
+                    .padding(if (isFullscreen) 4.dp else 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f))
-                ) {
-                    val pages604 = formatLocalizedDigits("604", settings.useArabicIndicNumerals)
-                    Text(
-                        text = pickLang(
-                            settings.language,
-                            "ترقيم الصفحات الرسمي غير موثّق لرواية ${activeRiwaya.nameAr}: التزاماً بالدقة التوثيقية لا يُطبَّق ترقيم حفص ($pages604 صفحات) على هذه الرواية. القراءة الكاملة بالسورة متاحة أدناه.",
-                            "Pagination officielle non vérifiée pour ${activeRiwaya.nameFr} : par rigueur documentaire, la numérotation Hafs ($pages604 pages) n'est pas appliquée à cette riwaya. Lecture intégrale par sourate conservée ci-dessous.",
-                            "Official pagination is not verified for ${activeRiwaya.nameEn}: for documentary accuracy, Hafs $pages604-page numbering is not applied to this riwaya. Full surah reading remains available below.",
-                            "La paginación oficial no está verificada para ${activeRiwaya.nameEn}: por rigor documental, no se aplica la numeración Hafs ($pages604 páginas). La lectura por sura sigue disponible abajo."
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(12.dp)
-                    )
+                if (!isFullscreen) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f))
+                    ) {
+                        val pages604 = formatLocalizedDigits("604", settings.useArabicIndicNumerals)
+                        Text(
+                            text = pickLang(
+                                settings.language,
+                                "ترقيم الصفحات الرسمي غير موثّق لرواية ${activeRiwaya.nameAr}: التزاماً بالدقة التوثيقية لا يُطبَّق ترقيم حفص ($pages604 صفحات) على هذه الرواية. القراءة الكاملة بالسورة متاحة أدناه.",
+                                "Pagination officielle non vérifiée pour ${activeRiwaya.nameFr} : par rigueur documentaire, la numérotation Hafs ($pages604 pages) n'est pas appliquée à cette riwaya. Lecture intégrale par sourate conservée ci-dessous.",
+                                "Official pagination is not verified for ${activeRiwaya.nameEn}: for documentary accuracy, Hafs $pages604-page numbering is not applied to this riwaya. Full surah reading remains available below.",
+                                "La paginación oficial no está verificada para ${activeRiwaya.nameEn}: por rigor documental, no se aplica la numeración Hafs ($pages604 páginas). La lectura por sura sigue disponible abajo."
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
                 }
+                val nonHafsPaper = if (settings.mushafDarkInkStyle) androidx.compose.ui.graphics.Color(0xFF0D0E10) else visuals.mushafPaper
+                val nonHafsInk = if (settings.mushafDarkInkStyle) androidx.compose.ui.graphics.Color(0xFFF3EFE4) else MaterialTheme.colorScheme.onSurface
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = visuals.mushafPaper,
-                    border = BorderStroke(1.6.dp, visuals.mushafBorder)
+                    shape = RoundedCornerShape(if (isFullscreen) 0.dp else 18.dp),
+                    color = nonHafsPaper,
+                    border = if (isFullscreen) null else BorderStroke(1.6.dp, visuals.mushafBorder)
                 ) {
                     Column(
-                        modifier = Modifier.padding(18.dp),
+                        modifier = Modifier.padding(horizontal = if (isFullscreen) 12.dp else 18.dp, vertical = 18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                            border = BorderStroke(1.dp, visuals.mushafBorder)
+                            color = if (settings.mushafDarkInkStyle) androidx.compose.ui.graphics.Color(0xFF1A1E24) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, if (settings.mushafDarkInkStyle) goldAccent.copy(alpha = 0.45f) else visuals.mushafBorder)
                         ) {
                             Column(
                                 modifier = Modifier.padding(vertical = 10.dp),
@@ -717,16 +791,16 @@ fun QuranReaderScreen(
                             ) {
                                 Text(
                                     text = "سُورَةُ ${surah.nameArabic}",
-                                    fontFamily = AmiriFontFamily,
+                                    fontFamily = warshSafeFont,
                                     fontSize = 26.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = if (settings.mushafDarkInkStyle) goldAccent else MaterialTheme.colorScheme.primary
                                 )
                                 val ayahsDisp = formatLocalizedDigits(surah.ayahCount.toString(), settings.useArabicIndicNumerals)
                                 Text(
                                     text = if (settings.language == AppLanguage.AR) "${activeRiwaya.nameAr} · $ayahsDisp ${s.versesCount}" else "${surah.nameLatin} · ${activeRiwaya.name(settings.language)} · $ayahsDisp ${s.versesCount}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (settings.mushafDarkInkStyle) nonHafsInk.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -734,76 +808,61 @@ fun QuranReaderScreen(
                         if (surahNumber != 1 && surahNumber != 9) {
                             Spacer(Modifier.height(14.dp))
                             ArabicQuranText(
-                                text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
+                                text = UTHMANI_BASMALA,
                                 textAlign = TextAlign.Center,
-                                fontSizeOverrideSp = (settings.arabicFontSizeSp * 0.9f)
+                                fontSizeOverrideSp = (settings.arabicFontSizeSp * 0.9f),
+                                textColorOverride = nonHafsInk,
+                                fontFamilyOverride = warshSafeFont
                             )
                         }
 
                         Spacer(Modifier.height(16.dp))
                         val combined = displayAyahs.joinToString("  ") { a ->
+                            val cleanText = cleanQuranDisplayText(
+                                raw = a.textUthmani,
+                                surahNumber = a.surahNumber,
+                                ayahNumber = a.ayahNumber,
+                                stripLeadingBasmala = true
+                            )
                             val aDisp = formatLocalizedDigits(a.ayahNumber.toString(), settings.useArabicIndicNumerals)
-                            if (hideTextForMemorization) "${maskAyahForHifz(a.textUthmani, hifzMaskLevel)} ﴿$aDisp﴾"
-                            else "${a.textUthmani} ﴿$aDisp﴾"
+                            if (hideTextForMemorization) "${maskAyahForHifz(cleanText, hifzMaskLevel)} ﴿$aDisp﴾"
+                            else "$cleanText ﴿$aDisp﴾"
                         }
                         if (combined.isNotBlank()) {
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                 ArabicQuranText(
                                     text = combined,
                                     tajwidEnabled = settings.tajwidColorsEnabled && !hideTextForMemorization,
-                                    textAlign = TextAlign.Justify
+                                    darkInkTealStyle = settings.mushafDarkInkStyle,
+                                    textAlign = TextAlign.Justify,
+                                    textColorOverride = nonHafsInk,
+                                    fontFamilyOverride = warshSafeFont
                                 )
-                            }
-                            Spacer(Modifier.height(12.dp))
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                displayAyahs.forEach { a ->
-                                    val isStudySelected = studyAyah?.globalNumber == a.globalNumber
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = if (isStudySelected) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                                        modifier = Modifier
-                                            .combinedClickable(
-                                                onClick = { studyAyah = a },
-                                                onLongClick = { studyAyah = a }
-                                            )
-                                            .testTag("mushaf_ayah_chip_${a.ayahNumber}")
-                                    ) {
-                                        Text(
-                                            text = "﴿${formatLocalizedDigits(a.ayahNumber.toString(), settings.useArabicIndicNumerals)}﴾",
-                                            fontFamily = AmiriFontFamily,
-                                            fontSize = 15.sp,
-                                            color = if (isStudySelected) MaterialTheme.colorScheme.onPrimary
-                                            else MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                        )
-                                    }
-                                }
                             }
                         }
                     }
                 }
-                Spacer(Modifier.height(84.dp))
+                Spacer(Modifier.height(if (isFullscreen) 24.dp else 84.dp))
             }
         } else {
             // Interactive Verse-by-Verse Mode
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 100.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (isFullscreen) Modifier.statusBarsPadding() else Modifier)
+                    .detectDoubleTapWithoutConsuming { isFullscreen = !isFullscreen },
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = if (isFullscreen) 18.dp else 8.dp, bottom = if (isFullscreen) 32.dp else 100.dp),
                 verticalArrangement = Arrangement.spacedBy(settings.ayahSpacingDp.dp)
             ) {
                 // Basmala header (except Al-Fatihah where it is ayah 1, and At-Tawbah)
                 if (surahNumber != 1 && surahNumber != 9) {
                     item {
                         ArabicQuranText(
-                            text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
+                            text = UTHMANI_BASMALA,
                             textAlign = TextAlign.Center,
                             fontSizeOverrideSp = 24f,
+                            fontFamilyOverride = readerSafeFont,
                             modifier = Modifier.padding(vertical = 8.dp)
                         )
                     }
@@ -913,6 +972,12 @@ fun QuranReaderScreen(
                                 }
                             }
 
+                            val cleanAyahText = cleanQuranDisplayText(
+                                raw = ayah.textUthmani,
+                                surahNumber = ayah.surahNumber,
+                                ayahNumber = ayah.ayahNumber,
+                                stripLeadingBasmala = true
+                            )
                             val isMasked = hifzMaskLevel > 0 && !(revealedInteractive[ayah.globalNumber] ?: false)
                             if (isMasked) {
                                 Box(
@@ -926,9 +991,10 @@ fun QuranReaderScreen(
                                 ) {
                                     if (hifzMaskLevel == 1) {
                                         ArabicQuranText(
-                                            text = maskAyahForHifz(ayah.textUthmani, 1),
+                                            text = maskAyahForHifz(cleanAyahText, 1),
                                             ayahNumber = ayah.ayahNumber,
-                                            tajwidEnabled = false
+                                            tajwidEnabled = false,
+                                            fontFamilyOverride = readerSafeFont
                                         )
                                     } else {
                                         Text(
@@ -946,9 +1012,11 @@ fun QuranReaderScreen(
                                 }
                             } else {
                                 ArabicQuranText(
-                                    text = ayah.textUthmani,
+                                    text = cleanAyahText,
                                     ayahNumber = ayah.ayahNumber,
-                                    tajwidEnabled = settings.tajwidColorsEnabled
+                                    tajwidEnabled = settings.tajwidColorsEnabled,
+                                    darkInkTealStyle = visuals.isDark,
+                                    fontFamilyOverride = readerSafeFont
                                 )
                             }
 
@@ -974,58 +1042,32 @@ fun QuranReaderScreen(
         }
     } // end Column
 
-        // Discrete floating controls ONLY while in true immersive fullscreen
+        // Single discrete expand/exit icon button ONLY while in immersive fullscreen
         if (isFullscreen) {
-            Row(
+            Surface(
+                shape = CircleShape,
+                color = (if (isReaderDarkNow) androidx.compose.ui.graphics.Color(0xFF1A1C20) else MaterialTheme.colorScheme.surfaceContainerHigh).copy(alpha = 0.72f),
+                border = BorderStroke(0.7.dp, if (isReaderDarkNow) goldAccent.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .statusBarsPadding()
+                    .padding(12.dp)
             ) {
-                if (audioState.hasActiveTrack) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
-                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        IconButton(
-                            onClick = { viewModel.audio.togglePlayPause() },
-                            modifier = Modifier.testTag("fullscreen_audio_toggle")
-                        ) {
-                            Icon(
-                                imageVector = if (audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                contentDescription = if (audioState.isPlaying) s.pause else s.play,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f),
-                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier
-                        .clickable { isFullscreen = false }
-                        .testTag("exit_fullscreen_pill")
+                IconButton(
+                    onClick = { isFullscreen = false },
+                    modifier = Modifier.testTag("exit_fullscreen_pill")
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.FullscreenExit,
-                            contentDescription = pickLang(settings.language, "إنهاء ملء الشاشة", "Quitter le plein écran", "Exit fullscreen", "Salir de pantalla completa"),
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = pickLang(settings.language, "خروج", "Quitter", "Exit", "Salir"),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Filled.FullscreenExit,
+                        contentDescription = pickLang(
+                            settings.language,
+                            "إنهاء ملء الشاشة",
+                            "Quitter le plein écran",
+                            "Exit fullscreen",
+                            "Salir de pantalla completa"
+                        ),
+                        tint = if (isReaderDarkNow) androidx.compose.ui.graphics.Color(0xFFF3EFE4) else MaterialTheme.colorScheme.onSurface
+                    )
                 }
             }
         }
@@ -1197,7 +1239,8 @@ fun QuranReaderScreen(
                             if (settings.showTranslationEn && ayah.translationEn.isNotBlank()) append("\n\n${ayah.translationEn}")
                         }
                         val refName = if (settings.language == AppLanguage.AR) "سورة ${surah.nameArabic}" else surah.nameLatin
-                        val copyStr = "${ayah.textUthmani}$trPart\n— $refName $refDigits"
+                        val cleanCopyText = cleanQuranDisplayText(ayah.textUthmani, ayah.surahNumber, ayah.ayahNumber, stripLeadingBasmala = false)
+                        val copyStr = "$cleanCopyText$trPart\n— $refName $refDigits"
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         cm.setPrimaryClip(ClipData.newPlainText(if (settings.language == AppLanguage.AR) "آية" else "Quran", copyStr))
                         viewModel.showMessage(s.copiedMsg)
@@ -1214,7 +1257,8 @@ fun QuranReaderScreen(
                             AppLanguage.EN -> "Quran ${surah.nameLatin}"
                             AppLanguage.FR -> "Coran ${surah.nameLatin}"
                         }
-                        val shareStr = "${ayah.textUthmani}$trPart\n— $refName $refDigits"
+                        val cleanShareText = cleanQuranDisplayText(ayah.textUthmani, ayah.surahNumber, ayah.ayahNumber, stripLeadingBasmala = false)
+                        val shareStr = "$cleanShareText$trPart\n— $refName $refDigits"
                         val intent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, shareStr)

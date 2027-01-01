@@ -23,15 +23,17 @@ class LibraryRepository(private val libraryDao: LibraryDao) {
             libraryDao.upsertBooks(LibraryCatalog.seedBooks())
             libraryDao.upsertChapters(LibraryCatalog.seedChapters())
         } else {
-            // Non-destructively insert any newly added bundled reference metadata without overwriting user favorites/imports
+            // Non-destructively insert any newly added bundled reference metadata & chapters without overwriting user favorites/imports
             val bundled = LibraryCatalog.seedBooks()
+            val chaptersByBook = LibraryCatalog.seedChapters().groupBy { it.bookId }
             bundled.forEach { b ->
                 if (libraryDao.getBook(b.id) == null) {
                     libraryDao.upsertBook(b)
                 }
-            }
-            if (libraryDao.getChapter("book_nawawi_40", 0) == null) {
-                libraryDao.upsertChapters(LibraryCatalog.seedChapters())
+                val bookChapters = chaptersByBook[b.id]
+                if (!bookChapters.isNullOrEmpty() && libraryDao.getChapter(b.id, 0) == null) {
+                    libraryDao.upsertChapters(bookChapters)
+                }
             }
         }
     }

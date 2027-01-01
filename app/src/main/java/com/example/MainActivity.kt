@@ -171,6 +171,7 @@ fun RafiqAppRoot(
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
     val totalDownloadBytes by viewModel.totalDownloadBytes.collectAsStateWithLifecycle()
     val libraryBooks by viewModel.libraryBooks.collectAsStateWithLifecycle()
+    val libraryProgress by viewModel.libraryProgress.collectAsStateWithLifecycle()
     val libraryBytesUsed by viewModel.libraryBytesUsed.collectAsStateWithLifecycle()
     val reports by viewModel.reports.collectAsStateWithLifecycle()
     val audioState by viewModel.audioState.collectAsStateWithLifecycle()
@@ -293,6 +294,8 @@ fun RafiqAppRoot(
             hasAutoNavigatedOnboarding = true
             if (!settings.onboardingCompleted && pendingRoute.isNullOrBlank()) {
                 activeScreen = ActiveScreen.Onboarding
+            } else if (settings.hasOpenedQuranOnce && activeScreen is ActiveScreen.QuranReader) {
+                isReaderFullscreen = true
             }
         }
     }
@@ -685,6 +688,7 @@ fun RafiqAppRoot(
                             initialAyah = screen.ayah,
                             viewModel = viewModel,
                             settings = settings,
+                            settingsLoaded = settingsLoaded,
                             audioState = audioState,
                             bookmarks = bookmarks,
                             collections = collections,
@@ -750,6 +754,8 @@ fun RafiqAppRoot(
                             viewModel = viewModel,
                             settings = settings,
                             books = libraryBooks,
+                            libraryProgress = libraryProgress,
+                            prayerTimes = prayerTimes,
                             libraryBytesUsed = libraryBytesUsed,
                             initialTab = screen.initialTab,
                             onOpenBook = { id -> activeScreen = ActiveScreen.BookReader(id) },
@@ -758,6 +764,7 @@ fun RafiqAppRoot(
                             onOpenDownloads = { activeScreen = ActiveScreen.Downloads },
                             onOpenPodcasts = { activeScreen = ActiveScreen.AudioHub(initialTab = 2) },
                             onOpenAudioHub = { activeScreen = ActiveScreen.AudioHub(initialTab = 0) },
+                            onNavigateRoute = ::navigateRoute,
                             onExplainHadithWithAi = { l, ex, q ->
                                 viewModel.askContextualAi(l, ex, q)
                                 navigateToRootTab(4)

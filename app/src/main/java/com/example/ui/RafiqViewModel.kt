@@ -149,6 +149,9 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     val libraryBooks: StateFlow<List<LibraryBookEntity>> = libraryRepo.books
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val libraryProgress: StateFlow<List<LibraryProgressEntity>> = libraryRepo.allProgress
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val libraryBytesUsed: StateFlow<Long> = libraryRepo.totalLibraryBytes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
 
@@ -1175,7 +1178,7 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                             items = IslamicCatalog.hadiths,
                             keywords = keywords,
                             limit = 2,
-                            titleSelector = { "${it.topic} ${it.collection}" },
+                            titleSelector = { "${it.topic} ${it.collection} ${it.collectionAr}" },
                             bodySelector = { "${it.arabic} ${it.fr} ${it.en}" }
                         )
                     }
@@ -1185,21 +1188,22 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                             items = IslamicCatalog.libraryArticles,
                             keywords = keywords,
                             limit = 2,
-                            titleSelector = { "${it.titleAr} ${it.titleFr} ${it.category}" },
-                            bodySelector = { "${it.bodyFr} ${it.author} ${it.reference}" }
+                            titleSelector = { "${it.titleAr} ${it.titleFr} ${it.titleEn} ${it.category}" },
+                            bodySelector = { "${it.bodyAr} ${it.bodyFr} ${it.bodyEn} ${it.author} ${it.reference}" }
                         )
                     }
 
                     val foundCitations = mutableListOf<AiSourceCitation>()
                     val excerptLines = mutableListOf<String>()
 
+                    val quranHits = quranDef.await()
                     val matchingAyahs = com.example.ai.AiRagQueryHelper.rankAndTake(
-                        items = quranDef.await(),
+                        items = quranHits,
                         keywords = keywords,
                         limit = 3,
                         titleSelector = { "${it.surahNumber}:${it.ayahNumber}" },
                         bodySelector = { "${it.textUthmani} ${it.translationFr} ${it.translationEn} ${it.tafsirMuyassar}" }
-                    ).ifEmpty { quranDef.await().take(3) }
+                    ).ifEmpty { quranHits.take(3) }
 
                     matchingAyahs.forEach { a ->
                         val surahObj = QuranCatalog.surahByNumber(a.surahNumber)
@@ -1210,8 +1214,13 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         foundCitations += AiSourceCitation("QURAN", label, a.source)
                         val tafsirPart = a.tafsirMuyassar.ifBlank { a.tafsirIbnKathir.ifBlank { a.tafsirSadi } }
+                        val transPart = when (lNow) {
+                            AppLanguage.AR -> ""
+                            AppLanguage.FR -> " | FR: ${a.translationFr}"
+                            AppLanguage.EN, AppLanguage.ES -> " | EN: ${a.translationEn.ifBlank { a.translationFr }}"
+                        }
                         excerptLines += com.example.ai.AiRagQueryHelper.compactSnippet(
-                            "Surah ${surahObj?.nameLatin ?: a.surahNumber} (${a.surahNumber}:${a.ayahNumber}) — ${a.textUthmani} | FR: ${a.translationFr} | Tafsir: $tafsirPart"
+                            "${if (lNow == AppLanguage.AR) "سورة ${surahObj?.nameArabic ?: a.surahNumber}" else "Surah ${surahObj?.nameLatin ?: a.surahNumber}"} (${a.surahNumber}:${a.ayahNumber}) — ${a.textUthmani}$transPart | Tafsir: $tafsirPart"
                         )
                     }
 
@@ -1219,25 +1228,32 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                         val colLabel = if (lNow == AppLanguage.AR) h.collectionLabel(lNow) else h.collection
                         val refLabel = if (lNow == AppLanguage.AR) h.referenceLabel(lNow, sNow.useArabicIndicNumerals) else h.reference
                         foundCitations += AiSourceCitation("HADITH", "$colLabel ($refLabel)", h.gradingLabel(lNow))
+                        val transPart = when (lNow) {
+                            AppLanguage.AR -> ""
+                            AppLanguage.FR -> " | FR: ${h.fr}"
+                            AppLanguage.EN, AppLanguage.ES -> " | EN: ${h.en.ifBlank { h.fr }}"
+                        }
                         excerptLines += com.example.ai.AiRagQueryHelper.compactSnippet(
-                            "Hadith [${h.collection} - ${h.reference} - ${h.grading}]: ${h.arabic} | FR: ${h.fr}"
+                            "Hadith [$colLabel - $refLabel - ${h.gradingLabel(lNow)}]: ${h.arabic}$transPart"
                         )
                     }
 
                     articlesDef.await().forEach { art ->
-                        val artTitle = if (lNow == AppLanguage.AR) art.titleAr else art.titleFr
+                        val artTitle = pickLang(lNow, art.titleAr, art.titleFr, art.titleEn, art.titleEn)
+                        val artBody = pickLang(lNow, art.bodyAr, art.bodyFr, art.bodyEn, art.bodyEn)
                         foundCitations += AiSourceCitation("ARTICLE", artTitle, "${art.author} · ${art.reference}")
                         excerptLines += com.example.ai.AiRagQueryHelper.compactSnippet(
-                            "Article [${art.titleFr} - ${art.author} - ${art.reference}]: ${art.bodyFr}"
+                            "Article [$artTitle - ${art.author} - ${art.reference}]: $artBody"
                         )
                     }
 
                     chaptersDef.await().forEach { ch ->
                         val bookMeta = libraryRepo.getBook(ch.bookId)
                         val bookLabel = if (lNow == AppLanguage.AR) (bookMeta?.titleAr ?: ch.bookId) else (bookMeta?.titleLatin ?: ch.bookId)
-                        foundCitations += AiSourceCitation("BOOK", "$bookLabel (${ch.pageLabel.ifBlank { ch.title }})", bookMeta?.authorLatin ?: "")
+                        val authorLabel = if (lNow == AppLanguage.AR) (bookMeta?.authorAr ?: "") else (bookMeta?.authorLatin ?: "")
+                        foundCitations += AiSourceCitation("BOOK", "$bookLabel (${ch.pageLabel.ifBlank { ch.title }})", authorLabel)
                         excerptLines += com.example.ai.AiRagQueryHelper.compactSnippet(
-                            "Book [${bookMeta?.titleLatin ?: ch.bookId} - ${bookMeta?.authorLatin ?: ""} - ${ch.title}]: ${ch.content}"
+                            "Book [$bookLabel - $authorLabel - ${ch.title}]: ${ch.content}"
                         )
                     }
 
@@ -1246,7 +1262,7 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
                         val col = if (lNow == AppLanguage.AR) (colObj?.titleAr ?: h.collectionId) else (colObj?.titleLatin ?: h.collectionId)
                         foundCitations += AiSourceCitation("HADITH", "$col #${h.hadithNumber}", h.grading.ifBlank { h.source })
                         excerptLines += com.example.ai.AiRagQueryHelper.compactSnippet(
-                            "Hadith [${colObj?.titleLatin ?: h.collectionId} #${h.hadithNumber} - ${h.bookName}]: ${h.text}"
+                            "Hadith [$col #${h.hadithNumber} - ${h.bookName}]: ${h.text}"
                         )
                     }
                     foundCitations.distinctBy { it.label } to com.example.ai.AiRagQueryHelper.joinWithBudget(excerptLines)
@@ -1374,8 +1390,11 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun askContextualAi(contextLabel: String, contextExcerpt: String, question: String) {
+        val lang = settings.value.language
         val composed = if (contextExcerpt.isNotBlank()) {
-            "[$contextLabel]\nExtrait local vérifié :\n${contextExcerpt.take(900)}\n\nQuestion : $question"
+            val header = pickLang(lang, "مقتطف محلي موثّق:", "Extrait local vérifié :", "Verified local excerpt:", "Extracto local verificado:")
+            val qLabel = pickLang(lang, "السؤال:", "Question :", "Question:", "Pregunta:")
+            "[$contextLabel]\n$header\n${contextExcerpt.take(900)}\n\n$qLabel $question"
         } else {
             "[$contextLabel] $question"
         }
@@ -1755,6 +1774,9 @@ class RafiqViewModel(application: Application) : AndroidViewModel(application) {
     fun setWidgetTextScale(scale: Float) = viewModelScope.launch {
         prefs.setWidgetTextScale(scale)
         com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
+    }
+    fun setHasOpenedQuranOnce(opened: Boolean) = viewModelScope.launch {
+        prefs.setHasOpenedQuranOnce(opened)
     }
     fun refreshWidgetsNow() {
         com.example.widget.WidgetStyleHelper.refreshAllWidgets(getApplication())
